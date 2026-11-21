@@ -19,6 +19,7 @@ import { SnapGuide } from './SnappingEngine';
 import { TransformManager, BoundingBox } from './TransformManager';
 import { RulerRenderer } from './RulerRenderer';
 import { VectorShapeRenderer } from './VectorShapeRenderer';
+import { PaintEffectsEngine } from './PaintEffectsEngine';
 
 export interface MarqueeSelection {
   startX: number;
@@ -164,6 +165,16 @@ export class CanvasEngine {
     ctx.save();
     ctx.globalAlpha = node.opacity ?? 1;
 
+    // Blend mode
+    if (node.blendMode) {
+      ctx.globalCompositeOperation = PaintEffectsEngine.mapBlendMode(node.blendMode);
+    }
+
+    // Drop shadow and layer blur effects
+    if (node.effects && node.effects.length > 0) {
+      PaintEffectsEngine.applyEffects(ctx, node.effects);
+    }
+
     // Rotation transform around node center
     if (node.rotation) {
       const cx = node.x + node.width / 2;
@@ -212,6 +223,7 @@ export class CanvasEngine {
         break;
     }
 
+    PaintEffectsEngine.resetEffects(ctx);
     ctx.restore();
   }
 
@@ -265,8 +277,10 @@ export class CanvasEngine {
 
   private renderRectangle(ctx: CanvasRenderingContext2D, node: RectangleNode) {
     ctx.beginPath();
-    const r = typeof node.cornerRadius === 'number' ? node.cornerRadius : 0;
-    if (r > 0 && typeof ctx.roundRect === 'function') {
+    const r = node.cornerRadius;
+    if (Array.isArray(r) && typeof ctx.roundRect === 'function') {
+      ctx.roundRect(node.x, node.y, node.width, node.height, r);
+    } else if (typeof r === 'number' && r > 0 && typeof ctx.roundRect === 'function') {
       ctx.roundRect(node.x, node.y, node.width, node.height, r);
     } else {
       ctx.rect(node.x, node.y, node.width, node.height);
@@ -274,14 +288,20 @@ export class CanvasEngine {
 
     for (const fill of node.fills) {
       if (!fill.visible) continue;
-      ctx.fillStyle = fill.color || '#3b82f6';
+      ctx.fillStyle = PaintEffectsEngine.getFillStyle(
+        ctx,
+        fill,
+        node.x,
+        node.y,
+        node.width,
+        node.height
+      );
       ctx.fill();
     }
 
     for (const stroke of node.strokes) {
       if (!stroke.visible) continue;
-      ctx.strokeStyle = stroke.color || '#000000';
-      ctx.lineWidth = stroke.width || 1;
+      PaintEffectsEngine.applyStroke(ctx, stroke);
       ctx.stroke();
     }
   }
@@ -296,36 +316,26 @@ export class CanvasEngine {
 
     for (const fill of node.fills) {
       if (!fill.visible) continue;
-      ctx.fillStyle = fill.color || '#3b82f6';
+      ctx.fillStyle = PaintEffectsEngine.getFillStyle(
+        ctx,
+        fill,
+        node.x,
+        node.y,
+        node.width,
+        node.height
+      );
       ctx.fill();
     }
 
     for (const stroke of node.strokes) {
       if (!stroke.visible) continue;
-      ctx.strokeStyle = stroke.color || '#000000';
-      ctx.lineWidth = stroke.width || 1;
+      PaintEffectsEngine.applyStroke(ctx, stroke);
       ctx.stroke();
     }
   }
 
   private renderText(ctx: CanvasRenderingContext2D, node: TextNode) {
-    const fontSize = node.fontSize || 16;
-    const fontFamily = node.fontFamily || 'Inter, sans-serif';
-    const fontWeight = node.fontWeight || 400;
-
-    ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
-    const align = node.textAlign === 'justify' ? 'left' : (node.textAlign || 'left');
-    ctx.textAlign = align as CanvasTextAlign;
-    ctx.textBaseline = 'top';
-
-    const fill = node.fills.find(f => f.visible);
-    ctx.fillStyle = fill ? (fill.color || '#ffffff') : '#ffffff';
-
-    let renderX = node.x;
-    if (node.textAlign === 'center') renderX = node.x + node.width / 2;
-    else if (node.textAlign === 'right') renderX = node.x + node.width;
-
-    ctx.fillText(node.text, renderX, node.y);
+    PaintEffectsEngine.renderTextNode(ctx, node);
   }
 
   private renderLine(ctx: CanvasRenderingContext2D, node: LineNode) {

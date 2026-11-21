@@ -1,13 +1,17 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Sliders,
   Type,
   Palette,
   Eye,
-  CornerDownRight,
-  Maximize,
+  EyeOff,
+  Plus,
+  Trash2,
   RotateCw,
-  Image as ImageIcon,
+  Sparkles,
+  Layers,
+  Underline,
+  Strikethrough,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import {
@@ -18,6 +22,10 @@ import {
   ArrowNode,
   TextNode,
   ImageNode,
+  PaintStyle,
+  StrokeStyle,
+  EffectStyle,
+  BlendMode,
 } from '../../core/document/types';
 
 export const RightInspector: React.FC = () => {
@@ -26,6 +34,8 @@ export const RightInspector: React.FC = () => {
     selectedIds,
     updateNode,
   } = useDocumentStore();
+
+  const [expandedRadii, setExpandedRadii] = useState(false);
 
   const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
 
@@ -44,7 +54,7 @@ export const RightInspector: React.FC = () => {
 
   if (!selectedNode) {
     return (
-      <aside className="w-64 bg-ui-panel border-l border-ui-border flex flex-col select-none text-xs text-ui-text z-30 p-3">
+      <aside className="w-72 bg-ui-panel border-l border-ui-border flex flex-col select-none text-xs text-ui-text z-30 p-3">
         <div className="text-[11px] font-semibold text-ui-muted tracking-wider mb-2">PAGE PROPERTIES</div>
         <div className="p-2.5 rounded bg-ui-bg border border-ui-border flex flex-col gap-2">
           <div className="flex items-center justify-between">
@@ -69,12 +79,116 @@ export const RightInspector: React.FC = () => {
   const isArrow = selectedNode.type === 'arrow';
   const isText = selectedNode.type === 'text';
   const isImage = selectedNode.type === 'image';
-  const currentFill = selectedNode.fills?.[0]?.color || '#ffffff';
-  const currentStroke = selectedNode.strokes?.[0]?.color || '#000000';
-  const strokeWidth = selectedNode.strokes?.[0]?.width || 1;
+
+  // Helper for Fills
+  const addFill = () => {
+    const newFill: PaintStyle = {
+      id: `f_${Date.now()}`,
+      type: 'solid',
+      color: '#0d99ff',
+      opacity: 1,
+      visible: true,
+    };
+    updateNode(selectedNode.id, { fills: [...(selectedNode.fills || []), newFill] });
+  };
+
+  const updateFill = (index: number, updates: Partial<PaintStyle>) => {
+    const fills = [...(selectedNode.fills || [])];
+    fills[index] = { ...fills[index], ...updates };
+    updateNode(selectedNode.id, { fills });
+  };
+
+  const removeFill = (index: number) => {
+    const fills = selectedNode.fills.filter((_, i) => i !== index);
+    updateNode(selectedNode.id, { fills });
+  };
+
+  // Helper for Strokes
+  const addStroke = () => {
+    const newStroke: StrokeStyle = {
+      id: `s_${Date.now()}`,
+      color: '#000000',
+      width: 1,
+      align: 'inside',
+      style: 'solid',
+      opacity: 1,
+      visible: true,
+    };
+    updateNode(selectedNode.id, { strokes: [...(selectedNode.strokes || []), newStroke] });
+  };
+
+  const updateStroke = (index: number, updates: Partial<StrokeStyle>) => {
+    const strokes = [...(selectedNode.strokes || [])];
+    strokes[index] = { ...strokes[index], ...updates };
+    updateNode(selectedNode.id, { strokes });
+  };
+
+  const removeStroke = (index: number) => {
+    const strokes = selectedNode.strokes.filter((_, i) => i !== index);
+    updateNode(selectedNode.id, { strokes });
+  };
+
+  // Helper for Effects
+  const addEffect = (type: 'drop-shadow' | 'layer-blur' = 'drop-shadow') => {
+    const newEffect: EffectStyle = {
+      id: `eff_${Date.now()}`,
+      type,
+      color: 'rgba(0, 0, 0, 0.4)',
+      x: 0,
+      y: 4,
+      blur: 12,
+      spread: 0,
+      visible: true,
+    };
+    updateNode(selectedNode.id, { effects: [...(selectedNode.effects || []), newEffect] });
+  };
+
+  const updateEffect = (index: number, updates: Partial<EffectStyle>) => {
+    const effects = [...(selectedNode.effects || [])];
+    effects[index] = { ...effects[index], ...updates };
+    updateNode(selectedNode.id, { effects });
+  };
+
+  const removeEffect = (index: number) => {
+    const effects = selectedNode.effects.filter((_, i) => i !== index);
+    updateNode(selectedNode.id, { effects });
+  };
+
+  // Corner radii handling
+  const getCornerRadii = (): [number, number, number, number] => {
+    if (!isRect) return [0, 0, 0, 0];
+    const r = (selectedNode as RectangleNode).cornerRadius;
+    if (Array.isArray(r)) return r;
+    const n = Number(r || 0);
+    return [n, n, n, n];
+  };
+
+  const setUnifiedRadius = (val: number) => {
+    updateNode(selectedNode.id, { cornerRadius: Math.max(0, val) });
+  };
+
+  const setIndividualRadius = (index: 0 | 1 | 2 | 3, val: number) => {
+    const current = [...getCornerRadii()] as [number, number, number, number];
+    current[index] = Math.max(0, val);
+    updateNode(selectedNode.id, { cornerRadius: current });
+  };
+
+  const blendModes: BlendMode[] = [
+    'normal',
+    'multiply',
+    'screen',
+    'overlay',
+    'darken',
+    'lighten',
+    'color-dodge',
+    'color-burn',
+    'hard-light',
+    'soft-light',
+    'difference',
+  ];
 
   return (
-    <aside className="w-64 bg-ui-panel border-l border-ui-border flex flex-col select-none text-xs text-ui-text z-30 overflow-y-auto">
+    <aside className="w-72 bg-ui-panel border-l border-ui-border flex flex-col select-none text-xs text-ui-text z-30 overflow-y-auto">
       {/* Header */}
       <div className="p-3 border-b border-ui-border font-semibold flex items-center justify-between">
         <span className="truncate">{selectedNode.name}</span>
@@ -126,30 +240,73 @@ export const RightInspector: React.FC = () => {
             </div>
           </div>
 
-          {/* Rotation */}
-          <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1 mt-2">
-            <span className="text-ui-muted text-[11px] w-20 flex items-center gap-1">
-              <RotateCw className="w-3 h-3" /> Angle
-            </span>
-            <input
-              type="number"
-              value={Math.round(selectedNode.rotation || 0)}
-              onChange={(e) => updateNode(selectedNode.id, { rotation: Number(e.target.value) })}
-              className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-            />
-            <span className="text-ui-muted text-[10px] ml-1">°</span>
+          {/* Rotation & Blend Mode */}
+          <div className="grid grid-cols-2 gap-2 mt-2">
+            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+              <span className="text-ui-muted text-[11px] w-12 flex items-center gap-1">
+                <RotateCw className="w-3 h-3" />
+              </span>
+              <input
+                type="number"
+                value={Math.round(selectedNode.rotation || 0)}
+                onChange={(e) => updateNode(selectedNode.id, { rotation: Number(e.target.value) })}
+                className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
+              />
+              <span className="text-ui-muted text-[10px] ml-0.5">°</span>
+            </div>
+            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+              <select
+                value={selectedNode.blendMode || 'normal'}
+                onChange={(e) => updateNode(selectedNode.id, { blendMode: e.target.value as BlendMode })}
+                className="w-full bg-transparent outline-none capitalize text-ui-text text-[11px]"
+              >
+                {blendModes.map((bm) => (
+                  <option key={bm} value={bm} className="bg-ui-panel text-ui-text">
+                    {bm}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {/* Corner radius for rectangles */}
           {isRect && (
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1 mt-2">
-              <span className="text-ui-muted text-[11px] w-20">Radius</span>
-              <input
-                type="number"
-                value={Number((selectedNode as RectangleNode).cornerRadius || 0)}
-                onChange={(e) => updateNode(selectedNode.id, { cornerRadius: Math.max(0, Number(e.target.value)) })}
-                className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-              />
+            <div className="mt-2">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-ui-muted text-[11px]">Corner Radius</span>
+                <button
+                  onClick={() => setExpandedRadii(!expandedRadii)}
+                  className="text-[10px] text-ui-accent hover:underline"
+                >
+                  {expandedRadii ? 'Unified' : 'Individual'}
+                </button>
+              </div>
+
+              {!expandedRadii ? (
+                <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+                  <span className="text-ui-muted text-[11px] w-16">All</span>
+                  <input
+                    type="number"
+                    value={getCornerRadii()[0]}
+                    onChange={(e) => setUnifiedRadius(Number(e.target.value))}
+                    className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
+                  />
+                </div>
+              ) : (
+                <div className="grid grid-cols-4 gap-1">
+                  {(['TL', 'TR', 'BR', 'BL'] as const).map((lbl, idx) => (
+                    <div key={lbl} className="flex flex-col bg-ui-bg border border-ui-border rounded p-1">
+                      <span className="text-[9px] text-ui-muted text-center">{lbl}</span>
+                      <input
+                        type="number"
+                        value={getCornerRadii()[idx as 0 | 1 | 2 | 3]}
+                        onChange={(e) => setIndividualRadius(idx as 0 | 1 | 2 | 3, Number(e.target.value))}
+                        className="w-full bg-transparent text-center outline-none font-mono text-ui-text text-[11px]"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -189,7 +346,11 @@ export const RightInspector: React.FC = () => {
                   min="10"
                   max="90"
                   value={Math.round(((selectedNode as StarNode).innerRadiusRatio ?? 0.38) * 100)}
-                  onChange={(e) => updateNode(selectedNode.id, { innerRadiusRatio: Math.max(0.1, Number(e.target.value) / 100) })}
+                  onChange={(e) =>
+                    updateNode(selectedNode.id, {
+                      innerRadiusRatio: Math.max(0.1, Number(e.target.value) / 100),
+                    })
+                  }
                   className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
                 />
               </div>
@@ -212,25 +373,7 @@ export const RightInspector: React.FC = () => {
           )}
         </div>
 
-        {/* Image Inspector */}
-        {isImage && (
-          <div>
-            <div className="text-[11px] font-semibold text-ui-muted tracking-wider mb-2">IMAGE PROPERTIES</div>
-            <div className="p-2 bg-ui-bg border border-ui-border rounded flex items-center gap-2">
-              <img
-                src={(selectedNode as ImageNode).src}
-                alt="preview"
-                className="w-12 h-12 object-cover rounded border border-ui-border"
-              />
-              <div className="text-[10px] text-ui-muted font-mono">
-                <div>Natural: {(selectedNode as ImageNode).naturalWidth || '—'} × {(selectedNode as ImageNode).naturalHeight || '—'}</div>
-                <div>Rendered: {Math.round(selectedNode.width)} × {Math.round(selectedNode.height)}</div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Typography properties */}
+        {/* Typography */}
         {isText && (
           <div>
             <div className="text-[11px] font-semibold text-ui-muted tracking-wider mb-2">TYPOGRAPHY</div>
@@ -241,103 +384,438 @@ export const RightInspector: React.FC = () => {
                 rows={2}
                 className="w-full bg-ui-bg border border-ui-border rounded p-1.5 text-xs text-ui-text outline-none resize-none"
               />
-              <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-                <span className="text-ui-muted text-[11px] w-20">Font Size</span>
-                <input
-                  type="number"
-                  value={(selectedNode as TextNode).fontSize || 16}
-                  onChange={(e) => updateNode(selectedNode.id, { fontSize: Math.max(8, Number(e.target.value)) })}
-                  className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-                />
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+                  <span className="text-ui-muted text-[11px] w-12">Font</span>
+                  <select
+                    value={(selectedNode as TextNode).fontFamily || 'Inter, sans-serif'}
+                    onChange={(e) => updateNode(selectedNode.id, { fontFamily: e.target.value })}
+                    className="w-full bg-transparent outline-none text-ui-text text-[11px]"
+                  >
+                    <option value="Inter, sans-serif" className="bg-ui-panel">Inter</option>
+                    <option value="Roboto, sans-serif" className="bg-ui-panel">Roboto</option>
+                    <option value="Helvetica, Arial, sans-serif" className="bg-ui-panel">Helvetica</option>
+                    <option value="Georgia, serif" className="bg-ui-panel">Georgia</option>
+                    <option value="monospace" className="bg-ui-panel">Monospace</option>
+                  </select>
+                </div>
+                <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+                  <span className="text-ui-muted text-[11px] w-10">Size</span>
+                  <input
+                    type="number"
+                    value={(selectedNode as TextNode).fontSize || 16}
+                    onChange={(e) => updateNode(selectedNode.id, { fontSize: Math.max(8, Number(e.target.value)) })}
+                    className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
+                  />
+                </div>
               </div>
-              <div className="flex items-center justify-between bg-ui-bg border border-ui-border rounded p-1 text-[11px]">
-                <button
-                  onClick={() => updateNode(selectedNode.id, { textAlign: 'left' })}
-                  className={`flex-1 py-1 rounded text-center ${
-                    (selectedNode as TextNode).textAlign === 'left' ? 'bg-ui-active text-white' : 'text-ui-muted'
-                  }`}
-                >
-                  Left
-                </button>
-                <button
-                  onClick={() => updateNode(selectedNode.id, { textAlign: 'center' })}
-                  className={`flex-1 py-1 rounded text-center ${
-                    (selectedNode as TextNode).textAlign === 'center' ? 'bg-ui-active text-white' : 'text-ui-muted'
-                  }`}
-                >
-                  Center
-                </button>
-                <button
-                  onClick={() => updateNode(selectedNode.id, { textAlign: 'right' })}
-                  className={`flex-1 py-1 rounded text-center ${
-                    (selectedNode as TextNode).textAlign === 'right' ? 'bg-ui-active text-white' : 'text-ui-muted'
-                  }`}
-                >
-                  Right
-                </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+                  <span className="text-ui-muted text-[11px] w-14">Weight</span>
+                  <select
+                    value={(selectedNode as TextNode).fontWeight || 400}
+                    onChange={(e) => updateNode(selectedNode.id, { fontWeight: Number(e.target.value) })}
+                    className="w-full bg-transparent outline-none text-ui-text text-[11px]"
+                  >
+                    <option value={300} className="bg-ui-panel">300 (Light)</option>
+                    <option value={400} className="bg-ui-panel">400 (Regular)</option>
+                    <option value={500} className="bg-ui-panel">500 (Medium)</option>
+                    <option value={600} className="bg-ui-panel">600 (Semi-Bold)</option>
+                    <option value={700} className="bg-ui-panel">700 (Bold)</option>
+                  </select>
+                </div>
+                <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+                  <span className="text-ui-muted text-[11px] w-12">Height</span>
+                  <input
+                    type="number"
+                    value={Math.round((selectedNode as TextNode).lineHeight || 20)}
+                    onChange={(e) => updateNode(selectedNode.id, { lineHeight: Math.max(8, Number(e.target.value)) })}
+                    className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
+                  />
+                </div>
+              </div>
+
+              {/* Text align and decorations */}
+              <div className="flex items-center justify-between gap-1">
+                <div className="flex items-center bg-ui-bg border border-ui-border rounded p-0.5 flex-1">
+                  <button
+                    onClick={() => updateNode(selectedNode.id, { textAlign: 'left' })}
+                    className={`flex-1 py-1 rounded text-center text-[10px] ${
+                      (selectedNode as TextNode).textAlign === 'left' ? 'bg-ui-active text-white font-medium' : 'text-ui-muted'
+                    }`}
+                  >
+                    Left
+                  </button>
+                  <button
+                    onClick={() => updateNode(selectedNode.id, { textAlign: 'center' })}
+                    className={`flex-1 py-1 rounded text-center text-[10px] ${
+                      (selectedNode as TextNode).textAlign === 'center' ? 'bg-ui-active text-white font-medium' : 'text-ui-muted'
+                    }`}
+                  >
+                    Center
+                  </button>
+                  <button
+                    onClick={() => updateNode(selectedNode.id, { textAlign: 'right' })}
+                    className={`flex-1 py-1 rounded text-center text-[10px] ${
+                      (selectedNode as TextNode).textAlign === 'right' ? 'bg-ui-active text-white font-medium' : 'text-ui-muted'
+                    }`}
+                  >
+                    Right
+                  </button>
+                </div>
+                <div className="flex items-center bg-ui-bg border border-ui-border rounded p-0.5">
+                  <button
+                    onClick={() =>
+                      updateNode(selectedNode.id, {
+                        textDecoration: (selectedNode as TextNode).textDecoration === 'underline' ? 'none' : 'underline',
+                      })
+                    }
+                    className={`p-1 rounded ${
+                      (selectedNode as TextNode).textDecoration === 'underline' ? 'bg-ui-active text-white' : 'text-ui-muted'
+                    }`}
+                  >
+                    <Underline className="w-3 h-3" />
+                  </button>
+                  <button
+                    onClick={() =>
+                      updateNode(selectedNode.id, {
+                        textDecoration: (selectedNode as TextNode).textDecoration === 'line-through' ? 'none' : 'line-through',
+                      })
+                    }
+                    className={`p-1 rounded ${
+                      (selectedNode as TextNode).textDecoration === 'line-through' ? 'bg-ui-active text-white' : 'text-ui-muted'
+                    }`}
+                  >
+                    <Strikethrough className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         )}
 
-        {/* Fill Properties */}
+        {/* FILLS SECTION (Multiple Fills & Gradients) */}
         {!isImage && (
           <div>
-            <div className="text-[11px] font-semibold text-ui-muted tracking-wider mb-2">FILL</div>
-            <div className="flex items-center justify-between bg-ui-bg border border-ui-border rounded p-2">
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={currentFill.startsWith('#') ? currentFill : '#3b82f6'}
-                  onChange={(e) => {
-                    const newFills = [{ id: 'f_1', type: 'solid' as const, color: e.target.value, opacity: 1, visible: true }];
-                    updateNode(selectedNode.id, { fills: newFills });
-                  }}
-                  className="w-5 h-5 rounded border-0 cursor-pointer p-0 bg-transparent"
-                />
-                <span className="font-mono text-xs uppercase">{currentFill}</span>
-              </div>
-              <span className="text-ui-muted text-[11px] font-mono">100%</span>
+            <div className="flex items-center justify-between text-[11px] font-semibold text-ui-muted tracking-wider mb-2">
+              <span>FILLS ({selectedNode.fills?.length || 0})</span>
+              <button
+                onClick={addFill}
+                title="Add Fill"
+                className="p-1 rounded hover:bg-ui-hover text-ui-muted hover:text-ui-text"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              {(selectedNode.fills || []).map((fill, idx) => (
+                <div key={fill.id || idx} className="p-2 bg-ui-bg border border-ui-border rounded flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={fill.type}
+                        onChange={(e) => updateFill(idx, { type: e.target.value as any })}
+                        className="bg-transparent text-[11px] text-ui-text font-medium outline-none"
+                      >
+                        <option value="solid" className="bg-ui-panel">Solid</option>
+                        <option value="gradient-linear" className="bg-ui-panel">Linear Gradient</option>
+                        <option value="gradient-radial" className="bg-ui-panel">Radial Gradient</option>
+                      </select>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => updateFill(idx, { visible: !fill.visible })}
+                        className="p-0.5 text-ui-muted hover:text-ui-text"
+                      >
+                        {fill.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3 text-ui-danger" />}
+                      </button>
+                      <button
+                        onClick={() => removeFill(idx)}
+                        className="p-0.5 text-ui-muted hover:text-ui-danger"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Fill Details */}
+                  {fill.type === 'solid' && (
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={fill.color?.startsWith('#') ? fill.color : '#3b82f6'}
+                          onChange={(e) => updateFill(idx, { color: e.target.value })}
+                          className="w-5 h-5 rounded border-0 cursor-pointer p-0 bg-transparent"
+                        />
+                        <span className="font-mono text-[11px] uppercase">{fill.color || '#3b82f6'}</span>
+                      </div>
+                      <span className="text-ui-muted text-[10px] font-mono">100%</span>
+                    </div>
+                  )}
+
+                  {fill.type === 'gradient-linear' && (
+                    <div className="flex flex-col gap-1.5 text-[11px]">
+                      <div className="flex items-center justify-between">
+                        <span className="text-ui-muted">Stops</span>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="color"
+                            value={fill.stops?.[0]?.color || '#3b82f6'}
+                            onChange={(e) =>
+                              updateFill(idx, {
+                                stops: [
+                                  { color: e.target.value, position: 0 },
+                                  { color: fill.stops?.[1]?.color || '#8b5cf6', position: 1 },
+                                ],
+                              })
+                            }
+                            className="w-4 h-4 rounded border-0 cursor-pointer p-0 bg-transparent"
+                          />
+                          <span className="text-ui-muted">→</span>
+                          <input
+                            type="color"
+                            value={fill.stops?.[1]?.color || '#8b5cf6'}
+                            onChange={(e) =>
+                              updateFill(idx, {
+                                stops: [
+                                  { color: fill.stops?.[0]?.color || '#3b82f6', position: 0 },
+                                  { color: e.target.value, position: 1 },
+                                ],
+                              })
+                            }
+                            className="w-4 h-4 rounded border-0 cursor-pointer p-0 bg-transparent"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-ui-muted">Angle</span>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min="0"
+                            max="360"
+                            value={fill.angle ?? 180}
+                            onChange={(e) => updateFill(idx, { angle: Number(e.target.value) })}
+                            className="w-12 bg-ui-panel border border-ui-border rounded px-1 text-right font-mono text-[10px]"
+                          />
+                          <span>°</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {fill.type === 'gradient-radial' && (
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-ui-muted">Radial Colors</span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={fill.stops?.[0]?.color || '#ffffff'}
+                          onChange={(e) =>
+                            updateFill(idx, {
+                              stops: [
+                                { color: e.target.value, position: 0 },
+                                { color: fill.stops?.[1]?.color || '#3b82f6', position: 1 },
+                              ],
+                            })
+                          }
+                          className="w-4 h-4 rounded border-0 cursor-pointer p-0 bg-transparent"
+                        />
+                        <span className="text-ui-muted">→</span>
+                        <input
+                          type="color"
+                          value={fill.stops?.[1]?.color || '#3b82f6'}
+                          onChange={(e) =>
+                            updateFill(idx, {
+                              stops: [
+                                { color: fill.stops?.[0]?.color || '#ffffff', position: 0 },
+                                { color: e.target.value, position: 1 },
+                              ],
+                            })
+                          }
+                          className="w-4 h-4 rounded border-0 cursor-pointer p-0 bg-transparent"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
         )}
 
-        {/* Stroke Properties */}
+        {/* STROKES SECTION (Multiple Strokes & Dash Styles) */}
         <div>
-          <div className="text-[11px] font-semibold text-ui-muted tracking-wider mb-2">STROKE</div>
+          <div className="flex items-center justify-between text-[11px] font-semibold text-ui-muted tracking-wider mb-2">
+            <span>STROKES ({selectedNode.strokes?.length || 0})</span>
+            <button
+              onClick={addStroke}
+              title="Add Stroke"
+              className="p-1 rounded hover:bg-ui-hover text-ui-muted hover:text-ui-text"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
           <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between bg-ui-bg border border-ui-border rounded p-2">
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={currentStroke.startsWith('#') ? currentStroke : '#000000'}
-                  onChange={(e) => {
-                    const newStrokes = [{ id: 's_1', color: e.target.value, width: strokeWidth, align: 'inside' as const, style: 'solid' as const, opacity: 1, visible: true }];
-                    updateNode(selectedNode.id, { strokes: newStrokes });
-                  }}
-                  className="w-5 h-5 rounded border-0 cursor-pointer p-0 bg-transparent"
-                />
-                <span className="font-mono text-xs uppercase">{currentStroke}</span>
+            {(selectedNode.strokes || []).map((stroke, idx) => (
+              <div key={stroke.id || idx} className="p-2 bg-ui-bg border border-ui-border rounded flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={stroke.color?.startsWith('#') ? stroke.color : '#000000'}
+                      onChange={(e) => updateStroke(idx, { color: e.target.value })}
+                      className="w-5 h-5 rounded border-0 cursor-pointer p-0 bg-transparent"
+                    />
+                    <span className="font-mono text-[11px] uppercase">{stroke.color}</span>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => updateStroke(idx, { visible: !stroke.visible })}
+                      className="p-0.5 text-ui-muted hover:text-ui-text"
+                    >
+                      {stroke.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3 text-ui-danger" />}
+                    </button>
+                    <button
+                      onClick={() => removeStroke(idx)}
+                      className="p-0.5 text-ui-muted hover:text-ui-danger"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="flex items-center bg-ui-panel border border-ui-border rounded px-1.5 py-0.5">
+                    <span className="text-ui-muted text-[10px] w-10">Width</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="64"
+                      value={stroke.width || 1}
+                      onChange={(e) => updateStroke(idx, { width: Math.max(0, Number(e.target.value)) })}
+                      className="w-full bg-transparent text-right outline-none font-mono text-ui-text text-[11px]"
+                    />
+                  </div>
+                  <div className="flex items-center bg-ui-panel border border-ui-border rounded px-1.5 py-0.5">
+                    <select
+                      value={stroke.style || 'solid'}
+                      onChange={(e) => updateStroke(idx, { style: e.target.value as any })}
+                      className="w-full bg-transparent outline-none capitalize text-ui-text text-[11px]"
+                    >
+                      <option value="solid" className="bg-ui-panel">Solid</option>
+                      <option value="dashed" className="bg-ui-panel">Dashed</option>
+                      <option value="dotted" className="bg-ui-panel">Dotted</option>
+                    </select>
+                  </div>
+                </div>
               </div>
-            </div>
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-              <span className="text-ui-muted text-[11px] w-20">Width</span>
-              <input
-                type="number"
-                min="0"
-                max="64"
-                value={strokeWidth}
-                onChange={(e) => {
-                  const newStrokes = [{ id: 's_1', color: currentStroke, width: Number(e.target.value), align: 'inside' as const, style: 'solid' as const, opacity: 1, visible: true }];
-                  updateNode(selectedNode.id, { strokes: newStrokes });
-                }}
-                className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-              />
-            </div>
+            ))}
           </div>
         </div>
 
-        {/* Opacity */}
+        {/* EFFECTS SECTION (Drop Shadows & Layer Blurs) */}
+        <div>
+          <div className="flex items-center justify-between text-[11px] font-semibold text-ui-muted tracking-wider mb-2">
+            <span>EFFECTS ({selectedNode.effects?.length || 0})</span>
+            <button
+              onClick={() => addEffect('drop-shadow')}
+              title="Add Drop Shadow"
+              className="p-1 rounded hover:bg-ui-hover text-ui-muted hover:text-ui-text"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            {(selectedNode.effects || []).map((eff, idx) => (
+              <div key={eff.id || idx} className="p-2 bg-ui-bg border border-ui-border rounded flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <select
+                    value={eff.type}
+                    onChange={(e) => updateEffect(idx, { type: e.target.value as any })}
+                    className="bg-transparent text-[11px] text-ui-text font-medium outline-none capitalize"
+                  >
+                    <option value="drop-shadow" className="bg-ui-panel">Drop Shadow</option>
+                    <option value="layer-blur" className="bg-ui-panel">Layer Blur</option>
+                  </select>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => updateEffect(idx, { visible: !eff.visible })}
+                      className="p-0.5 text-ui-muted hover:text-ui-text"
+                    >
+                      {eff.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3 text-ui-danger" />}
+                    </button>
+                    <button
+                      onClick={() => removeEffect(idx)}
+                      className="p-0.5 text-ui-muted hover:text-ui-danger"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+
+                {eff.type === 'drop-shadow' && (
+                  <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                    <div className="flex items-center bg-ui-panel border border-ui-border rounded px-1.5 py-0.5">
+                      <span className="text-ui-muted">X</span>
+                      <input
+                        type="number"
+                        value={eff.x ?? 0}
+                        onChange={(e) => updateEffect(idx, { x: Number(e.target.value) })}
+                        className="w-full bg-transparent text-right outline-none font-mono"
+                      />
+                    </div>
+                    <div className="flex items-center bg-ui-panel border border-ui-border rounded px-1.5 py-0.5">
+                      <span className="text-ui-muted">Y</span>
+                      <input
+                        type="number"
+                        value={eff.y ?? 4}
+                        onChange={(e) => updateEffect(idx, { y: Number(e.target.value) })}
+                        className="w-full bg-transparent text-right outline-none font-mono"
+                      />
+                    </div>
+                    <div className="flex items-center bg-ui-panel border border-ui-border rounded px-1.5 py-0.5">
+                      <span className="text-ui-muted">Blur</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={eff.blur ?? 12}
+                        onChange={(e) => updateEffect(idx, { blur: Math.max(0, Number(e.target.value)) })}
+                        className="w-full bg-transparent text-right outline-none font-mono"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {eff.type === 'layer-blur' && (
+                  <div className="flex items-center bg-ui-panel border border-ui-border rounded px-2 py-1 text-[11px]">
+                    <span className="text-ui-muted w-16">Radius</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      value={eff.blur ?? 8}
+                      onChange={(e) => updateEffect(idx, { blur: Math.max(1, Number(e.target.value)) })}
+                      className="w-full bg-transparent text-right outline-none font-mono"
+                    />
+                    <span className="text-ui-muted text-[10px] ml-1">px</span>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* LAYER OPACITY */}
         <div>
           <div className="text-[11px] font-semibold text-ui-muted tracking-wider mb-2">LAYER OPACITY</div>
           <div className="flex items-center gap-2">

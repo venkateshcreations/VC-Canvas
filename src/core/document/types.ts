@@ -21,11 +21,11 @@ export type PaintType = 'solid' | 'gradient-linear' | 'gradient-radial' | 'image
 export interface PaintStyle {
   id: string;
   type: PaintType;
-  color?: string; // hex or rgba
+  color?: string; // hex or rgba for solid
   opacity: number; // 0 to 1
   visible: boolean;
-  stops?: ColorStop[];
-  angle?: number; // degrees for linear gradients
+  stops?: ColorStop[]; // for linear and radial gradients
+  angle?: number; // degrees for linear gradients (default: 180)
   imageUrl?: string;
 }
 
@@ -50,6 +50,20 @@ export interface EffectStyle {
   visible: boolean;
 }
 
+export type BlendMode =
+  | 'normal'
+  | 'multiply'
+  | 'screen'
+  | 'overlay'
+  | 'darken'
+  | 'lighten'
+  | 'color-dodge'
+  | 'color-burn'
+  | 'hard-light'
+  | 'soft-light'
+  | 'difference'
+  | 'exclusion';
+
 export interface BaseNode {
   id: string;
   name: string;
@@ -60,6 +74,7 @@ export interface BaseNode {
   height: number;
   rotation: number; // Degrees
   opacity: number; // 0 to 1
+  blendMode?: BlendMode;
   visible: boolean;
   locked: boolean;
   fills: PaintStyle[];
@@ -122,6 +137,7 @@ export interface TextNode extends BaseNode {
   textAlign: 'left' | 'center' | 'right' | 'justify';
   letterSpacing: number;
   lineHeight: number;
+  textDecoration?: 'none' | 'underline' | 'line-through';
 }
 
 export interface VectorPoint {

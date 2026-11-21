@@ -1,4 +1,5 @@
 import { VectorPoint, PolygonNode, StarNode, ArrowNode, PathNode, ImageNode } from '../document/types';
+import { PaintEffectsEngine } from './PaintEffectsEngine';
 
 const imageCache: Map<string, HTMLImageElement> = new Map();
 
@@ -18,7 +19,6 @@ export class VectorShapeRenderer {
 
     ctx.beginPath();
     for (let i = 0; i < sides; i++) {
-      // Start from top (-PI / 2)
       const angle = (i * 2 * Math.PI) / sides - Math.PI / 2;
       const px = cx + rx * Math.cos(angle);
       const py = cy + ry * Math.sin(angle);
@@ -29,14 +29,20 @@ export class VectorShapeRenderer {
 
     for (const fill of node.fills) {
       if (!fill.visible) continue;
-      ctx.fillStyle = fill.color || '#3b82f6';
+      ctx.fillStyle = PaintEffectsEngine.getFillStyle(
+        ctx,
+        fill,
+        node.x,
+        node.y,
+        node.width,
+        node.height
+      );
       ctx.fill();
     }
 
     for (const stroke of node.strokes) {
       if (!stroke.visible) continue;
-      ctx.strokeStyle = stroke.color || '#000000';
-      ctx.lineWidth = stroke.width || 1;
+      PaintEffectsEngine.applyStroke(ctx, stroke);
       ctx.stroke();
     }
   }
@@ -73,14 +79,20 @@ export class VectorShapeRenderer {
 
     for (const fill of node.fills) {
       if (!fill.visible) continue;
-      ctx.fillStyle = fill.color || '#f59e0b';
+      ctx.fillStyle = PaintEffectsEngine.getFillStyle(
+        ctx,
+        fill,
+        node.x,
+        node.y,
+        node.width,
+        node.height
+      );
       ctx.fill();
     }
 
     for (const stroke of node.strokes) {
       if (!stroke.visible) continue;
-      ctx.strokeStyle = stroke.color || '#000000';
-      ctx.lineWidth = stroke.width || 1;
+      PaintEffectsEngine.applyStroke(ctx, stroke);
       ctx.stroke();
     }
   }
@@ -155,13 +167,19 @@ export class VectorShapeRenderer {
     if (path2d) {
       for (const fill of node.fills) {
         if (!fill.visible) continue;
-        ctx.fillStyle = fill.color || '#3b82f6';
+        ctx.fillStyle = PaintEffectsEngine.getFillStyle(
+          ctx,
+          fill,
+          node.x,
+          node.y,
+          node.width,
+          node.height
+        );
         ctx.fill(path2d);
       }
       for (const stroke of node.strokes) {
         if (!stroke.visible) continue;
-        ctx.strokeStyle = stroke.color || '#000000';
-        ctx.lineWidth = stroke.width || 1;
+        PaintEffectsEngine.applyStroke(ctx, stroke);
         ctx.stroke(path2d);
       }
     } else if (node.points && node.points.length > 0) {
@@ -196,14 +214,20 @@ export class VectorShapeRenderer {
 
       for (const fill of node.fills) {
         if (!fill.visible) continue;
-        ctx.fillStyle = fill.color || '#3b82f6';
+        ctx.fillStyle = PaintEffectsEngine.getFillStyle(
+          ctx,
+          fill,
+          node.x,
+          node.y,
+          node.width,
+          node.height
+        );
         ctx.fill();
       }
 
       for (const stroke of node.strokes) {
         if (!stroke.visible) continue;
-        ctx.strokeStyle = stroke.color || '#000000';
-        ctx.lineWidth = stroke.width || 1;
+        PaintEffectsEngine.applyStroke(ctx, stroke);
         ctx.stroke();
       }
     }
@@ -253,8 +277,7 @@ export class VectorShapeRenderer {
     // Apply optional border stroke
     for (const stroke of node.strokes) {
       if (!stroke.visible) continue;
-      ctx.strokeStyle = stroke.color || '#000000';
-      ctx.lineWidth = stroke.width || 1;
+      PaintEffectsEngine.applyStroke(ctx, stroke);
       ctx.strokeRect(node.x, node.y, node.width, node.height);
     }
 

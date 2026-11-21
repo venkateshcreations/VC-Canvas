@@ -1,8 +1,8 @@
 # CANVASFORGE STUDIO — DEVELOPMENT STATUS
 
 **Last Updated:** 2026-11-21  
-**Current Phase:** Phase 3 — Design Tools (COMPLETED & VERIFIED)  
-**Next Phase:** Phase 4 — Design Properties  
+**Current Phase:** Phase 4 — Design Properties (COMPLETED & VERIFIED)  
+**Next Phase:** Phase 5 — Auto Layout and Responsive Design  
 **Architecture Status:** Technical Architecture Approved (`05_TECHNICAL_ARCHITECTURE.md`)  
 **Git Repository:** Active, with commits per verified phase  
 
@@ -15,8 +15,8 @@
 | **Phase 1** | Application Foundation (Desktop Shell, Menus, Toolbars, Sidebars, Basic Infinite Canvas, Project New/Save/Open, Autosave) | **COMPLETED** | Verified (19/19 tests passing, production bundle built) |
 | **Phase 2** | Core Canvas Engine (Transformations, Multi-Select, Snapping, Alignment Guides, History/Undo-Redo) | **COMPLETED** | Verified (32/32 tests passing, production bundle built) |
 | **Phase 3** | Design Tools (Vector Pen/Pencil, Shapes, Text, Image Import, SVG Support) | **COMPLETED** | Verified (41/41 tests passing, production bundle built) |
-| **Phase 4** | Design Properties (Fills, Gradients, Strokes, Typography, Effects, Shadows) | Pending | Next phase |
-| **Phase 5** | Auto Layout & Responsive Design (Flex layout, Constraints, Presets) | Pending | Not started |
+| **Phase 4** | Design Properties (Fills, Gradients, Strokes, Typography, Effects, Shadows, Blend Modes) | **COMPLETED** | Verified (51/51 tests passing, production bundle built) |
+| **Phase 5** | Auto Layout & Responsive Design (Flex layout, Constraints, Presets) | Pending | Next phase |
 | **Phase 6** | Components & Design Systems (Master/Instance, Variants, Tokens) | Pending | Not started |
 | **Phase 7** | Interactive Prototyping (Triggers, Transitions, Player) | Pending | Not started |
 | **Phase 8** | Import & Export (PNG, SVG, PDF, Native `.canvasforge` format) | Pending | Not started |
@@ -29,42 +29,51 @@
 
 ---
 
-## Phase 3 Completed Deliverables
+## Phase 4 Completed Deliverables
 
-1. **Shape Tools Engine**:
-   - `Rectangle`: Single or 4-corner radius, fills, and strokes.
-   - `Ellipse`: Smooth circular and oval geometry with fills and strokes.
-   - `Polygon`: Regular polygons with configurable number of sides (3 for triangle, 5 for pentagon, 6 for hexagon, up to 24).
-   - `Star`: Stars with configurable point count (3 to 32) and inner-to-outer radius ratio (0.1 to 0.9).
-   - `Line`: Straight line segments with custom stroke widths and styling.
-   - `Arrow`: Directional arrows with calculated geometric arrowheads and customizable head size.
+1. **Multiple Fills & Advanced Gradient Engine**:
+   - Built `PaintEffectsEngine`:
+     - **Solid Colors**: Hex color picker with opacity and visibility toggling.
+     - **Linear Gradients**: Angle controls (0° to 360°) with dynamic trigonometric start/end vector calculations and multi-stop color ramps.
+     - **Radial Gradients**: Centered circular/oval gradients with custom radius and color stops.
+     - Support for multiple ordered fills per node with Add, Remove, and Visibility controls.
 
-2. **Vector Tools (Pen & Pencil)**:
-   - Built `VectorShapeRenderer`:
-     - **Pen Tool**: Point-by-point path creation with Bézier tangents. Clicking near the start point closes the path; pressing Enter or Escape finishes the path and persists it as a `PathNode`.
-     - **Pencil Tool**: Freehand stroke capture with Catmull-Rom/quadratic Bézier curve smoothing converting mouse moves into SVG `pathData`.
-     - **Bézier Curves & Vector Nodes**: Full support for SVG path commands (`M`, `L`, `C`, `Q`, `Z`) using native `Path2D` acceleration for 60 FPS rendering.
+2. **Multiple Strokes & Line Dash Styles**:
+   - Multiple strokes support per node.
+   - Dash styles: `solid`, `dashed` (proportional dash/gap), and `dotted`.
+   - Dynamic stroke width (0 to 64px) and inside/center/outside alignment.
 
-3. **Typography Engine**:
-   - `TextNode` creation and editing.
-   - Inspector controls for font family, font size, font weight, line height, letter spacing, and text alignment (left, center, right).
+3. **Corner Radius (Unified & 4-Corner Individual)**:
+   - Unified corner radius.
+   - Individual 4-corner radii (`[TL, TR, BR, BL]`) with expandable inspector UI and Canvas 2D `ctx.roundRect` array support.
 
-4. **Image Import & Cropping**:
-   - Toolbar image picker accepting PNG, JPG, WebP, and SVG.
-   - Automatic natural dimensions resolution and base64 storage.
-   - In-memory `HTMLImageElement` caching preventing repeated decoding during canvas redraws.
-   - Support for `ImageCrop` viewport offsets.
+4. **Effects Subsystem (Shadows & Blurs)**:
+   - **Drop Shadows**: Configurable X offset, Y offset, Blur radius, Spread, and rgba color.
+   - **Layer Blurs**: Pixel radius blur filters applied during node rendering.
+   - Leak-free effect resetting avoiding canvas state pollution.
 
-5. **Automated Testing & Build Verification**:
-   - 41 automated tests in Vitest across 7 test suites, all passing with zero errors.
-   - Clean production bundle compilation in Vite (`2.80s`).
+5. **Layer Blend Modes**:
+   - Full support for 11 blend modes: `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, and `difference` mapped to Canvas 2D `globalCompositeOperation`.
+
+6. **Advanced Typography Controls**:
+   - Font family selection (Inter, Roboto, Helvetica, Georgia, monospace).
+   - Font weight selection (300 to 700).
+   - Multi-line rendering with calculated line-height spacing.
+   - Letter-spacing tracking in world units.
+   - Text decorations: Underline, Strikethrough, and None.
+   - Horizontal text alignment: Left, Center, Right.
+
+7. **Automated Testing & Build Verification**:
+   - 51 automated tests in Vitest across 8 test suites, all passing with zero errors.
+   - Clean production bundle compilation in Vite (`2.86s`).
 
 ---
 
 ## Next Action
-Begin **Phase 4 — Design Properties**:
-- Advanced Fills: solid colors, linear gradients (with angle and color stops), radial gradients.
-- Advanced Strokes: inside/center/outside alignment, stroke widths, solid/dashed/dotted styles.
-- Effects engine: Drop shadows (X, Y, blur, spread, color), Inner shadows, Layer blur, Background blur.
-- Advanced Typography: Google Fonts selection, letter-spacing, line-height, text decorations (underline, strikethrough).
-- Layer Blend Modes: normal, multiply, screen, overlay, darken, lighten, color-dodge.
+Begin **Phase 5 — Auto Layout and Responsive Design**:
+- Horizontal and Vertical auto layout flow modes.
+- Gap and padding controls (uniform or individual top/right/bottom/left).
+- Layout alignment (Start, Center, End, Space-Between) and Distribution.
+- Sizing modes: Fixed sizing, Hug contents, Fill container.
+- Min/max dimension constraints.
+- Frame presets for Desktop, Laptop, Tablet, and Mobile.
