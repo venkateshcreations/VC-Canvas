@@ -109,6 +109,11 @@ interface DocumentState {
   openAi: () => void;
   closeAi: () => void;
 
+  // Plugin System
+  isPluginsOpen: boolean;
+  openPlugins: () => void;
+  closePlugins: () => void;
+
   // Grouping & Organization
   groupSelected: () => void;
   ungroupSelected: () => void;
@@ -162,6 +167,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isExportOpen: false,
   isMcpOpen: false,
   isAiOpen: false,
+  isPluginsOpen: false,
 
   isDarkTheme: true,
   autosaveStatus: 'idle',
@@ -981,6 +987,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   openAi: () => set({ isAiOpen: true }),
   closeAi: () => set({ isAiOpen: false }),
+
+  openPlugins: () => set({ isPluginsOpen: true }),
+  closePlugins: () => set({ isPluginsOpen: false }),
 
   deleteSelected: () => {
     const { document, selectedIds } = get();

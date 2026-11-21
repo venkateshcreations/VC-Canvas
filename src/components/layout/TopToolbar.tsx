@@ -23,6 +23,7 @@ import {
   Redo2,
   Cpu,
   Sparkles,
+  Puzzle,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import { ToolType, ImageNode } from '../../core/document/types';
@@ -49,6 +50,7 @@ export const TopToolbar: React.FC = () => {
     openExport,
     openMcp,
     openAi,
+    openPlugins,
     document: doc,
   } = useDocumentStore();
 
@@ -295,6 +297,16 @@ export const TopToolbar: React.FC = () => {
         >
           <Sparkles className="w-3.5 h-3.5 text-purple-400" />
           <span>AI</span>
+        </button>
+
+        {/* Plugins Manager Button */}
+        <button
+          onClick={openPlugins}
+          title="Plugin Manager & Extensions"
+          className="px-2.5 py-1 bg-ui-hover hover:bg-ui-active text-ui-text rounded flex items-center gap-1.5 transition-colors font-medium text-[11px]"
+        >
+          <Puzzle className="w-3.5 h-3.5 text-amber-400" />
+          <span>Plugins</span>
         </button>
 
         {/* Export Button */}
