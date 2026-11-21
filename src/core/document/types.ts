@@ -11,7 +11,9 @@ export type SceneNodeType =
   | 'image'
   | 'path'
   | 'component'
-  | 'instance';
+  | 'instance'
+  | 'section'
+  | 'slice';
 
 export interface ColorStop {
   color: string;
@@ -258,6 +260,18 @@ export interface InstanceNode extends BaseNode {
   children: SceneNode[]; // Resolved from master + overrides
 }
 
+export interface SectionNode extends BaseNode {
+  type: 'section';
+  children: SceneNode[];
+  sectionColor?: string;
+}
+
+export interface SliceNode extends BaseNode {
+  type: 'slice';
+  exportFormat?: 'png' | 'jpg' | 'svg' | 'pdf';
+  exportScale?: number;
+}
+
 export type SceneNode =
   | RectangleNode
   | EllipseNode
@@ -271,7 +285,9 @@ export type SceneNode =
   | PathNode
   | ImageNode
   | ComponentNode
-  | InstanceNode;
+  | InstanceNode
+  | SectionNode
+  | SliceNode;
 
 export interface ColorToken {
   id: string;
@@ -337,8 +353,11 @@ export interface CanvasForgeDocument {
 
 export type ToolType =
   | 'select'
+  | 'scale'
   | 'hand'
   | 'frame'
+  | 'section'
+  | 'slice'
   | 'rectangle'
   | 'ellipse'
   | 'polygon'

@@ -309,6 +309,7 @@ export class ExportEngine {
         }
 
         case 'frame':
+        case 'section':
         case 'group':
         case 'component':
         case 'instance': {

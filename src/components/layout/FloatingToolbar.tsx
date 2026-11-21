@@ -19,6 +19,9 @@ import {
   Puzzle,
   ChevronDown,
   GripVertical,
+  Maximize2,
+  LayoutGrid,
+  Crop,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import { ToolType, ImageNode } from '../../core/document/types';
@@ -213,38 +216,98 @@ export const FloatingToolbar: React.FC = () => {
           <GripVertical className="w-3.5 h-3.5" />
         </div>
 
-        {/* 1. Select / Move Tool */}
-        <button
-          onClick={() => {
-            setActiveTool('select');
-            setOpenMenu(null);
-          }}
-          className={`p-2 rounded-xl flex items-center justify-center transition-all ${
-            activeTool === 'select'
-              ? 'bg-[#0c8ce9] text-white shadow-md'
-              : 'text-zinc-300 hover:bg-white/10 hover:text-white'
-          }`}
-          title="Move (V)"
-        >
-          <MousePointer className="w-4 h-4" />
-        </button>
-
-        {/* 2. Frame Tool with Presets Flyout */}
+        {/* 1. Select / Move / Scale Tool */}
         <div className="relative">
           <div className="flex items-center">
             <button
               onClick={() => {
-                setActiveTool('frame');
+                setActiveTool(activeTool === 'scale' ? 'scale' : 'select');
                 setOpenMenu(null);
               }}
               className={`p-2 rounded-l-xl flex items-center justify-center transition-all ${
-                activeTool === 'frame'
+                activeTool === 'select' || activeTool === 'scale'
                   ? 'bg-[#0c8ce9] text-white shadow-md'
                   : 'text-zinc-300 hover:bg-white/10 hover:text-white'
               }`}
-              title="Frame (F)"
+              title={activeTool === 'scale' ? 'Scale (K)' : 'Move (V)'}
             >
-              <Layout className="w-4 h-4" />
+              {activeTool === 'scale' ? (
+                <Maximize2 className="w-4 h-4" />
+              ) : (
+                <MousePointer className="w-4 h-4" />
+              )}
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpenMenu(openMenu === 'select' ? null : 'select');
+              }}
+              className={`px-1 py-2 rounded-r-xl transition-all ${
+                activeTool === 'select' || activeTool === 'scale'
+                  ? 'bg-[#0c8ce9] text-white'
+                  : 'text-zinc-400 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <ChevronDown className="w-3 h-3" />
+            </button>
+          </div>
+
+          {openMenu === 'select' && (
+            <div className="absolute bottom-full mb-2 left-0 w-44 bg-[#1e1e20] border border-white/10 rounded-xl shadow-2xl p-1.5 z-50 flex flex-col gap-0.5">
+              <button
+                onClick={() => {
+                  setActiveTool('select');
+                  setOpenMenu(null);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors ${
+                  activeTool === 'select' ? 'bg-[#0c8ce9] text-white' : 'text-zinc-200 hover:bg-white/10'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <MousePointer className="w-3.5 h-3.5" /> Move
+                </span>
+                <span className="text-[10px] text-zinc-400 font-mono">V</span>
+              </button>
+              <button
+                onClick={() => {
+                  setActiveTool('scale');
+                  setOpenMenu(null);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors ${
+                  activeTool === 'scale' ? 'bg-[#0c8ce9] text-white' : 'text-zinc-200 hover:bg-white/10'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Maximize2 className="w-3.5 h-3.5" /> Scale
+                </span>
+                <span className="text-[10px] text-zinc-400 font-mono">K</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* 2. Region Tools (Frame, Section, Slice) with Presets */}
+        <div className="relative">
+          <div className="flex items-center">
+            <button
+              onClick={() => {
+                setActiveTool(activeTool === 'section' ? 'section' : activeTool === 'slice' ? 'slice' : 'frame');
+                setOpenMenu(null);
+              }}
+              className={`p-2 rounded-l-xl flex items-center justify-center transition-all ${
+                activeTool === 'frame' || activeTool === 'section' || activeTool === 'slice'
+                  ? 'bg-[#0c8ce9] text-white shadow-md'
+                  : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+              }`}
+              title={activeTool === 'section' ? 'Section (Shift+S)' : activeTool === 'slice' ? 'Slice (S)' : 'Frame (F)'}
+            >
+              {activeTool === 'section' ? (
+                <LayoutGrid className="w-4 h-4" />
+              ) : activeTool === 'slice' ? (
+                <Crop className="w-4 h-4" />
+              ) : (
+                <Layout className="w-4 h-4" />
+              )}
             </button>
             <button
               onClick={(e) => {
@@ -252,7 +315,7 @@ export const FloatingToolbar: React.FC = () => {
                 setOpenMenu(openMenu === 'frame' ? null : 'frame');
               }}
               className={`px-1 py-2 rounded-r-xl transition-all ${
-                activeTool === 'frame'
+                activeTool === 'frame' || activeTool === 'section' || activeTool === 'slice'
                   ? 'bg-[#0c8ce9] text-white'
                   : 'text-zinc-400 hover:bg-white/10 hover:text-white'
               }`}
@@ -263,6 +326,53 @@ export const FloatingToolbar: React.FC = () => {
 
           {openMenu === 'frame' && (
             <div className="absolute bottom-full mb-2 left-0 w-64 bg-[#1e1e20] border border-white/10 rounded-xl shadow-2xl p-1.5 z-50 flex flex-col gap-1">
+              <div className="px-2 py-1 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+                Region Tools
+              </div>
+              <button
+                onClick={() => {
+                  setActiveTool('frame');
+                  setOpenMenu(null);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors ${
+                  activeTool === 'frame' ? 'bg-[#0c8ce9] text-white' : 'text-zinc-200 hover:bg-white/10'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Layout className="w-3.5 h-3.5" /> Frame
+                </span>
+                <span className="text-[10px] text-zinc-400 font-mono">F</span>
+              </button>
+              <button
+                onClick={() => {
+                  setActiveTool('section');
+                  setOpenMenu(null);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors ${
+                  activeTool === 'section' ? 'bg-[#0c8ce9] text-white' : 'text-zinc-200 hover:bg-white/10'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <LayoutGrid className="w-3.5 h-3.5" /> Section
+                </span>
+                <span className="text-[10px] text-zinc-400 font-mono">Shift+S</span>
+              </button>
+              <button
+                onClick={() => {
+                  setActiveTool('slice');
+                  setOpenMenu(null);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors ${
+                  activeTool === 'slice' ? 'bg-[#0c8ce9] text-white' : 'text-zinc-200 hover:bg-white/10'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Crop className="w-3.5 h-3.5" /> Slice
+                </span>
+                <span className="text-[10px] text-zinc-400 font-mono">S</span>
+              </button>
+
+              <div className="h-px bg-white/10 my-1" />
               <div className="px-2 py-1 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
                 Device Presets
               </div>

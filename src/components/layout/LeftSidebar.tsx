@@ -28,6 +28,9 @@ import {
   Search,
   ArrowUp,
   ArrowDown,
+  Folder,
+  LayoutGrid,
+  Crop,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import { SceneNode, ComponentNode, DesignTokenLibrary } from '../../core/document/types';
@@ -89,6 +92,12 @@ export const LeftSidebar: React.FC = () => {
     switch (type) {
       case 'frame':
         return <Hash className="w-3.5 h-3.5 text-ui-accent" />;
+      case 'section':
+        return <LayoutGrid className="w-3.5 h-3.5 text-blue-400" />;
+      case 'slice':
+        return <Crop className="w-3.5 h-3.5 text-cyan-400" />;
+      case 'group':
+        return <Folder className="w-3.5 h-3.5 text-zinc-400" />;
       case 'component':
         return <Component className="w-3.5 h-3.5 text-purple-400 font-bold" />;
       case 'instance':

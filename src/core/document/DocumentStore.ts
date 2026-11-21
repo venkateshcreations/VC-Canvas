@@ -9,6 +9,8 @@ import {
   ComponentNode,
   InstanceNode,
   PathNode,
+  SectionNode,
+  SliceNode,
   ComponentProperty,
   DesignTokenLibrary,
   PrototypeInteraction,
@@ -73,6 +75,8 @@ interface DocumentState {
 
   // Scene Graph Mutations
   addNode: (node: SceneNode, parentFrameId?: string) => void;
+  addSection: (bounds: { x: number; y: number; width: number; height: number }, name?: string) => void;
+  addSlice: (bounds: { x: number; y: number; width: number; height: number }, name?: string) => void;
   updateNode: (id: string, updates: Partial<SceneNode>, skipHistory?: boolean) => void;
   deleteSelected: () => void;
   createFrameFromPreset: (preset: FramePreset, pos?: { x: number; y: number }) => void;
@@ -605,15 +609,85 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     get().triggerAutosave();
   },
 
+  addSection: (bounds: { x: number; y: number; width: number; height: number }, name?: string) => {
+    const { document } = get();
+    history.push(document);
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const newSection: SectionNode = {
+      id: `section_${Date.now()}`,
+      name: name || `Section ${activePage.nodes.filter((n) => n.type === 'section').length + 1}`,
+      type: 'section',
+      x: bounds.x,
+      y: bounds.y,
+      width: Math.max(80, bounds.width),
+      height: Math.max(80, bounds.height),
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      children: [],
+      fills: [{ id: 'f_sec', type: 'solid', color: '#27272a', opacity: 0.35, visible: true }],
+      strokes: [{ id: 's_sec', color: '#3f3f46', width: 1, align: 'inside', style: 'solid', opacity: 1, visible: true }],
+      effects: [],
+    };
+    get().addNode(newSection);
+    set({ selectedIds: [newSection.id] });
+  },
+
+  addSlice: (bounds: { x: number; y: number; width: number; height: number }, name?: string) => {
+    const { document } = get();
+    history.push(document);
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const newSlice: SliceNode = {
+      id: `slice_${Date.now()}`,
+      name: name || `Slice ${activePage.nodes.filter((n) => n.type === 'slice').length + 1}`,
+      type: 'slice',
+      x: bounds.x,
+      y: bounds.y,
+      width: Math.max(20, bounds.width),
+      height: Math.max(20, bounds.height),
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      exportFormat: 'png',
+      exportScale: 1,
+      fills: [],
+      strokes: [{ id: 's_slice', color: '#00c4b4', width: 1, align: 'center', style: 'dashed', opacity: 1, visible: true }],
+      effects: [],
+    };
+    get().addNode(newSlice);
+    set({ selectedIds: [newSlice.id] });
+  },
+
   updateAutoLayout: (frameId: string, updates: Partial<FrameNode>) => {
     get().updateNode(frameId, updates);
   },
 
   moveNodeToParent: (nodeId: string, targetParentId: string | null) => {
-    const { document } = get();
-    history.push(document);
+    if (targetParentId === nodeId) return;
 
+    const { document } = get();
     const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+
+    // Helper to check circular descendant references
+    const isDescendant = (parent: SceneNode, searchId: string): boolean => {
+      if (!parent.children) return false;
+      for (const child of parent.children) {
+        if (child.id === searchId || isDescendant(child, searchId)) return true;
+      }
+      return false;
+    };
+
+    if (targetParentId) {
+      const sourceNode = get().findNode(nodeId);
+      if (sourceNode && isDescendant(sourceNode, targetParentId)) {
+        // Prevent circular reference (e.g. moving a parent frame into one of its children)
+        return;
+      }
+    }
+
+    history.push(document);
 
     let targetNode: SceneNode | null = null;
     const findAndRemove = (list: SceneNode[]): SceneNode[] => {

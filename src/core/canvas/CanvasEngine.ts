@@ -14,6 +14,8 @@ import {
   ImageNode,
   ComponentNode,
   InstanceNode,
+  SectionNode,
+  SliceNode,
 } from '../document/types';
 import { CoordinateTransform } from './CoordinateTransform';
 import { GridRenderer } from './GridRenderer';
@@ -242,6 +244,12 @@ export class CanvasEngine {
       case 'frame':
         this.renderFrame(ctx, node as FrameNode, visibleWorld);
         break;
+      case 'section':
+        this.renderSection(ctx, node as SectionNode, visibleWorld);
+        break;
+      case 'slice':
+        this.renderSlice(ctx, node as SliceNode);
+        break;
       case 'group':
         this.renderGroup(ctx, node as GroupNode, visibleWorld);
         break;
@@ -353,6 +361,101 @@ export class CanvasEngine {
         ctx.restore();
       }
     }
+  }
+
+  private renderSection(
+    ctx: CanvasRenderingContext2D,
+    node: SectionNode,
+    visibleWorld: { x: number; y: number; width: number; height: number }
+  ) {
+    const isSelected = this.selectedIds.includes(node.id);
+    const isHovered = this.hoveredId === node.id;
+    const zoom = Math.max(0.01, this.currentZoom);
+
+    // 1. Render Section Header Tab Banner (Figma Standard)
+    ctx.save();
+    const titleFontSize = Math.round(11 / zoom);
+    const tabHeight = Math.round(22 / zoom);
+    const tabWidth = Math.max(
+      60 / zoom,
+      (node.name || 'Section').length * titleFontSize * 0.75 + 20 / zoom
+    );
+    const tabY = node.y - tabHeight;
+
+    ctx.fillStyle = isSelected ? '#0c8ce9' : isHovered ? '#3b82f6' : '#27272a';
+    if (typeof ctx.roundRect === 'function') {
+      ctx.beginPath();
+      ctx.roundRect(node.x, tabY, tabWidth, tabHeight, [6 / zoom, 6 / zoom, 0, 0]);
+      ctx.fill();
+    } else {
+      ctx.fillRect(node.x, tabY, tabWidth, tabHeight);
+    }
+
+    ctx.font = `600 ${titleFontSize}px Inter, -apple-system, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(node.name || 'Section', node.x + 8 / zoom, tabY + tabHeight / 2);
+    ctx.restore();
+
+    // 2. Render Section Body Fill
+    if (node.fills && node.fills.length > 0) {
+      for (const fill of node.fills) {
+        if (!fill.visible) continue;
+        ctx.fillStyle = PaintEffectsEngine.getFillStyle(
+          ctx,
+          fill,
+          node.x,
+          node.y,
+          node.width,
+          node.height
+        );
+        ctx.fillRect(node.x, node.y, node.width, node.height);
+      }
+    } else {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.fillRect(node.x, node.y, node.width, node.height);
+    }
+
+    // 3. Render Section Boundary
+    if (node.strokes && node.strokes.length > 0) {
+      for (const stroke of node.strokes) {
+        if (!stroke.visible) continue;
+        PaintEffectsEngine.applyStroke(ctx, stroke);
+        ctx.strokeRect(node.x, node.y, node.width, node.height);
+      }
+    } else {
+      ctx.strokeStyle = isSelected ? '#0c8ce9' : 'rgba(255, 255, 255, 0.15)';
+      ctx.lineWidth = 1 / zoom;
+      ctx.strokeRect(node.x, node.y, node.width, node.height);
+    }
+
+    // 4. Render Children Nodes inside Section
+    if (node.children && node.children.length > 0) {
+      for (const child of node.children) {
+        if (child.visible) {
+          this.renderNode(ctx, child, visibleWorld);
+        }
+      }
+    }
+  }
+
+  private renderSlice(ctx: CanvasRenderingContext2D, node: SliceNode) {
+    const isSelected = this.selectedIds.includes(node.id);
+    const zoom = Math.max(0.01, this.currentZoom);
+
+    ctx.save();
+    ctx.strokeStyle = isSelected ? '#0c8ce9' : '#00c4b4';
+    ctx.lineWidth = 1.5 / zoom;
+    ctx.setLineDash([4 / zoom, 4 / zoom]);
+    ctx.strokeRect(node.x, node.y, node.width, node.height);
+
+    // Slice label badge
+    const badgeFontSize = Math.round(10 / zoom);
+    ctx.font = `600 ${badgeFontSize}px Inter, sans-serif`;
+    ctx.fillStyle = isSelected ? '#0c8ce9' : '#00c4b4';
+    ctx.fillText(node.name || 'Slice', node.x + 4 / zoom, node.y + 13 / zoom);
+    ctx.restore();
   }
 
   private renderGroup(

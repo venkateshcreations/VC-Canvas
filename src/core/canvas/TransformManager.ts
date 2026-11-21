@@ -64,20 +64,35 @@ export class TransformManager {
   }
 
   /**
-   * Hit test a handle given world coordinates
+   * Hit test a handle given world coordinates, supporting rotated nodes
    */
   static hitTestHandle(
     worldX: number,
     worldY: number,
     bounds: BoundingBox,
     zoom: number,
-    handleSizePx: number = 8
+    handleSizePx: number = 8,
+    rotation: number = 0
   ): HandleType | null {
+    let testX = worldX;
+    let testY = worldY;
+    if (rotation) {
+      const cx = bounds.x + bounds.width / 2;
+      const cy = bounds.y + bounds.height / 2;
+      const rad = (-rotation * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const dx = worldX - cx;
+      const dy = worldY - cy;
+      testX = cx + (dx * cos - dy * sin);
+      testY = cy + (dx * sin + dy * cos);
+    }
+
     const handleWorldRadius = (handleSizePx / zoom) * 1.2;
     const handles = this.getHandles(bounds, zoom);
 
     for (const handle of handles) {
-      const dist = Math.hypot(worldX - handle.x, worldY - handle.y);
+      const dist = Math.hypot(testX - handle.x, testY - handle.y);
       if (dist <= handleWorldRadius) {
         return handle.type;
       }

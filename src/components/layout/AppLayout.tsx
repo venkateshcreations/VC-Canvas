@@ -283,7 +283,10 @@ export const AppLayout: React.FC = () => {
             store.updateNode(id, { opacity: opacityVal });
           }
         } else if (e.shiftKey && e.key.toUpperCase() === 'P') store.setActiveTool('pencil');
+        else if (e.shiftKey && e.key.toUpperCase() === 'S') store.setActiveTool('section');
         else if (e.key.toLowerCase() === 'v') store.setActiveTool('select');
+        else if (e.key.toLowerCase() === 'k') store.setActiveTool('scale');
+        else if (e.key.toLowerCase() === 's') store.setActiveTool('slice');
         else if (e.key.toLowerCase() === 'h') store.setActiveTool('hand');
         else if (e.key.toLowerCase() === 'r') store.setActiveTool('rectangle');
         else if (e.key.toLowerCase() === 'o') store.setActiveTool('ellipse');

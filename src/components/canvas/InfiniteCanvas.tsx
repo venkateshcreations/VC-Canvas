@@ -15,6 +15,9 @@ import {
   LineNode,
   PathNode,
   TextNode,
+  FrameNode,
+  SectionNode,
+  SliceNode,
 } from '../../core/document/types';
 
 export const InfiniteCanvas: React.FC = () => {
@@ -40,6 +43,8 @@ export const InfiniteCanvas: React.FC = () => {
     snapToObjects,
     isDarkTheme,
     addNode,
+    addSection,
+    addSlice,
     updateNode,
     duplicateSelected,
     moveNodeToParent,
@@ -61,12 +66,20 @@ export const InfiniteCanvas: React.FC = () => {
   const [editingTextValue, setEditingTextValue] = useState<string>('');
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  // In-canvas frame / section title rename on double-click
+  const [editingTitleNodeId, setEditingTitleNodeId] = useState<string | null>(null);
+  const [editingTitleValue, setEditingTitleValue] = useState<string>('');
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+
   // Clear text editing when selection changes
   useEffect(() => {
     if (editingTextNodeId && !selectedIds.includes(editingTextNodeId)) {
       setEditingTextNodeId(null);
     }
-  }, [selectedIds, editingTextNodeId]);
+    if (editingTitleNodeId && !selectedIds.includes(editingTitleNodeId)) {
+      setEditingTitleNodeId(null);
+    }
+  }, [selectedIds, editingTextNodeId, editingTitleNodeId]);
 
   // Dragging and interaction state
   const isDraggingRef = useRef(false);
@@ -76,6 +89,7 @@ export const InfiniteCanvas: React.FC = () => {
     | 'pan'
     | 'drag-nodes'
     | 'resize-nodes'
+    | 'scale-nodes'
     | 'rotate-nodes'
     | 'create-shape'
     | 'pencil-draw'
@@ -89,6 +103,7 @@ export const InfiniteCanvas: React.FC = () => {
   const initialNodesStateRef = useRef<
     Record<string, { x: number; y: number; width: number; height: number; rotation: number }>
   >({});
+  const initialNodesFullSnapshotRef = useRef<SceneNode[]>([]);
   const [marquee, setMarquee] = useState<MarqueeSelection | null>(null);
 
   // Pen tool anchor points
@@ -314,20 +329,29 @@ export const InfiniteCanvas: React.FC = () => {
   // 3. Frame Borders check (fallback when clicking frame edge)
   const hitTest = useCallback(
     (worldX: number, worldY: number, _isDeepClick: boolean = false): SceneNode | null => {
-      // 1. Frame Title check across all frames (recursive) - Figma Parity
+      // 1. Frame / Section Title check across all frames (recursive) - Figma Parity
       const checkFrameTitles = (nodes: SceneNode[]): SceneNode | null => {
         for (let i = nodes.length - 1; i >= 0; i--) {
           const node = nodes[i];
           if (!node.visible || node.locked) continue;
-          if (node.type === 'frame' || node.type === 'component' || node.type === 'instance') {
-            const titleFontSize = Math.max(12, Math.round(11 / Math.max(0.01, viewport.zoom)));
-            const titleWidth = Math.max(90, (node.name || 'Frame').length * titleFontSize * 0.7 + 24);
-            const titleHeight = titleFontSize + Math.round(10 / Math.max(0.01, viewport.zoom));
+          if (
+            node.type === 'frame' ||
+            node.type === 'section' ||
+            node.type === 'component' ||
+            node.type === 'instance'
+          ) {
+            const fontWorldSize = 11 / Math.max(0.01, viewport.zoom);
+            const titleWidth = Math.max(
+              60 / Math.max(0.01, viewport.zoom),
+              (node.name || (node.type === 'section' ? 'Section' : 'Frame')).length * fontWorldSize * 0.75 +
+                20 / Math.max(0.01, viewport.zoom)
+            );
+            const titleHeight = 22 / Math.max(0.01, viewport.zoom);
             if (
-              worldX >= node.x - 8 &&
+              worldX >= node.x - 4 / Math.max(0.01, viewport.zoom) &&
               worldX <= node.x + titleWidth &&
               worldY >= node.y - titleHeight &&
-              worldY <= node.y + 4
+              worldY <= node.y + 4 / Math.max(0.01, viewport.zoom)
             ) {
               return node;
             }
@@ -349,11 +373,26 @@ export const InfiniteCanvas: React.FC = () => {
           const node = nodes[i];
           if (!node.visible || node.locked) continue;
 
+          // Inverse rotation coordinate mapping for rotated objects - 100% precision
+          let testX = worldX;
+          let testY = worldY;
+          if (node.rotation) {
+            const cx = node.x + node.width / 2;
+            const cy = node.y + node.height / 2;
+            const rad = (-node.rotation * Math.PI) / 180;
+            const cos = Math.cos(rad);
+            const sin = Math.sin(rad);
+            const dx = worldX - cx;
+            const dy = worldY - cy;
+            testX = cx + (dx * cos - dy * sin);
+            testY = cy + (dx * sin + dy * cos);
+          }
+
           const insideBounds =
-            worldX >= node.x &&
-            worldX <= node.x + node.width &&
-            worldY >= node.y &&
-            worldY <= node.y + node.height;
+            testX >= node.x &&
+            testX <= node.x + node.width &&
+            testY >= node.y &&
+            testY <= node.y + node.height;
 
           // In Figma: A Group is a cohesive unit on canvas.
           // Single-click on a group selects the GROUP itself so the whole group moves together.
@@ -369,7 +408,7 @@ export const InfiniteCanvas: React.FC = () => {
             continue;
           }
 
-          // If node has children (e.g. frame), check if a child was hit first
+          // If node has children (e.g. frame, section), check if a child was hit first
           if (node.children && node.children.length > 0) {
             const childHit = hitTestList(node.children);
             if (childHit) return childHit;
@@ -386,13 +425,13 @@ export const InfiniteCanvas: React.FC = () => {
       const directHit = hitTestList(activePage.nodes);
       if (directHit) return directHit;
 
-      // 3. Frame Borders check (Figma standard: 4 edges pick the frame when clicking edge)
+      // 3. Frame / Section Borders check (Figma standard: 4 edges pick the frame when clicking edge)
       const borderTolerance = Math.max(6, 8 / viewport.zoom);
       const checkFrameBorders = (nodes: SceneNode[]): SceneNode | null => {
         for (let i = nodes.length - 1; i >= 0; i--) {
           const node = nodes[i];
           if (!node.visible || node.locked) continue;
-          if (node.type === 'frame' || node.type === 'component') {
+          if (node.type === 'frame' || node.type === 'section' || node.type === 'component') {
             const onLeft =
               Math.abs(worldX - node.x) <= borderTolerance &&
               worldY >= node.y - borderTolerance &&
@@ -424,7 +463,7 @@ export const InfiniteCanvas: React.FC = () => {
 
       return checkFrameBorders(activePage.nodes);
     },
-    [activePage.nodes, viewport.zoom]
+    [activePage.nodes, viewport.zoom, selectedIds]
   );
 
   // Wheel event for smooth panning & zoom
@@ -495,7 +534,7 @@ export const InfiniteCanvas: React.FC = () => {
     }
 
     // Shape creation tools
-    if (['rectangle', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'frame', 'text'].includes(activeTool)) {
+    if (['rectangle', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'frame', 'section', 'slice', 'text'].includes(activeTool)) {
       dragModeRef.current = 'create-shape';
       return;
     }
@@ -508,11 +547,14 @@ export const InfiniteCanvas: React.FC = () => {
       const collectiveBounds = TransformManager.getCollectiveBounds(selectedNodes);
 
       if (collectiveBounds) {
+        const rotation = selectedNodes.length === 1 ? selectedNodes[0].rotation || 0 : 0;
         const handleHit = TransformManager.hitTestHandle(
           worldPoint.x,
           worldPoint.y,
           collectiveBounds,
-          viewport.zoom
+          viewport.zoom,
+          8,
+          rotation
         );
 
         if (handleHit) {
@@ -530,8 +572,15 @@ export const InfiniteCanvas: React.FC = () => {
             collectPositions(n);
           }
           initialNodesStateRef.current = nodeMap;
+          initialNodesFullSnapshotRef.current = JSON.parse(JSON.stringify(selectedNodes));
 
-          dragModeRef.current = handleHit === 'rot' ? 'rotate-nodes' : 'resize-nodes';
+          if (handleHit === 'rot') {
+            dragModeRef.current = 'rotate-nodes';
+          } else if (activeTool === 'scale') {
+            dragModeRef.current = 'scale-nodes';
+          } else {
+            dragModeRef.current = 'resize-nodes';
+          }
           return;
         }
       }
@@ -547,6 +596,16 @@ export const InfiniteCanvas: React.FC = () => {
       setEditingTextNodeId(null);
     }
 
+    // Commit any active inline title editing if clicking elsewhere
+    if (editingTitleNodeId) {
+      const editingNode = findNodeRecursive(activePage.nodes, editingTitleNodeId);
+      if (editingNode && editingTitleValue.trim()) {
+        updateNode(editingNode.id, { name: editingTitleValue.trim() });
+        commitHistory();
+      }
+      setEditingTitleNodeId(null);
+    }
+
     // Select Tool: Hit test nodes
     const isDoubleClick = e.detail >= 2;
     const isDeepClick = e.ctrlKey || e.metaKey || isDoubleClick;
@@ -555,6 +614,10 @@ export const InfiniteCanvas: React.FC = () => {
       if (hit.type === 'text' && isDoubleClick) {
         setEditingTextNodeId(hit.id);
         setEditingTextValue((hit as TextNode).text || '');
+      } else if ((hit.type === 'frame' || hit.type === 'section') && isDoubleClick) {
+        // Double-clicking frame/section title triggers inline title rename
+        setEditingTitleNodeId(hit.id);
+        setEditingTitleValue(hit.name || '');
       }
       dragModeRef.current = 'drag-nodes';
       const isAlreadySelected = selectedIds.includes(hit.id);
@@ -627,15 +690,16 @@ export const InfiniteCanvas: React.FC = () => {
           canvasRef.current.style.cursor = 'grab';
         } else if (activeTool === 'pen' || activeTool === 'pencil') {
           canvasRef.current.style.cursor = 'crosshair';
-        } else if (['rectangle', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'text'].includes(activeTool)) {
+        } else if (['rectangle', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'frame', 'section', 'slice', 'text'].includes(activeTool)) {
           canvasRef.current.style.cursor = 'crosshair';
         } else if (selectedIds.length > 0) {
           const selectedNodes = selectedIds
             .map((id) => findNodeRecursive(activePage.nodes, id))
             .filter((n): n is SceneNode => n !== null);
           const bounds = TransformManager.getCollectiveBounds(selectedNodes);
+          const rotation = selectedNodes.length === 1 ? selectedNodes[0].rotation || 0 : 0;
           const handle = bounds
-            ? TransformManager.hitTestHandle(worldPoint.x, worldPoint.y, bounds, viewport.zoom)
+            ? TransformManager.hitTestHandle(worldPoint.x, worldPoint.y, bounds, viewport.zoom, 8, rotation)
             : null;
 
           if (handle) {
@@ -737,6 +801,82 @@ export const InfiniteCanvas: React.FC = () => {
           },
           true
         );
+      }
+    } else if (dragModeRef.current === 'scale-nodes' && initialBoundsRef.current && activeHandleRef.current) {
+      // Figma Scale Tool (K): Proportional scaling of dimensions, strokes, typography, and corner radius
+      const worldDeltaX = deltaX / viewport.zoom;
+      const worldDeltaY = deltaY / viewport.zoom;
+
+      const newBounds = TransformManager.calculateResize(
+        initialBoundsRef.current,
+        activeHandleRef.current,
+        worldDeltaX,
+        worldDeltaY,
+        true, // Always proportional in Scale tool
+        e.altKey
+      );
+
+      const scale = newBounds.width / Math.max(1, initialBoundsRef.current.width);
+
+      const scaleNodeRecursive = (initialNode: SceneNode, parentOrigX: number, parentOrigY: number) => {
+        const relX = initialNode.x - parentOrigX;
+        const relY = initialNode.y - parentOrigY;
+        const updates: Partial<SceneNode> = {
+          x: Math.round(newBounds.x + relX * scale),
+          y: Math.round(newBounds.y + relY * scale),
+          width: Math.max(1, Math.round(initialNode.width * scale)),
+          height: Math.max(1, Math.round(initialNode.height * scale)),
+        };
+
+        // Proportional Stroke Scaling
+        if (initialNode.strokes && initialNode.strokes.length > 0) {
+          updates.strokes = initialNode.strokes.map((s) => ({
+            ...s,
+            width: Math.max(0.5, Math.round(s.width * scale * 10) / 10),
+          }));
+        }
+
+        // Proportional Typography Scaling
+        if (initialNode.type === 'text') {
+          const tn = initialNode as TextNode;
+          (updates as Partial<TextNode>).fontSize = Math.max(1, Math.round(tn.fontSize * scale));
+          (updates as Partial<TextNode>).lineHeight = Math.max(1, Math.round(tn.lineHeight * scale));
+        }
+
+        // Proportional Corner Radius Scaling
+        if ('cornerRadius' in initialNode && initialNode.cornerRadius !== undefined) {
+          const cr = (initialNode as any).cornerRadius;
+          if (typeof cr === 'number') {
+            (updates as any).cornerRadius = Math.max(0, Math.round(cr * scale));
+          } else if (Array.isArray(cr)) {
+            (updates as any).cornerRadius = cr.map((r: number) => Math.max(0, Math.round(r * scale)));
+          }
+        }
+
+        // Proportional Auto-Layout Padding and Spacing
+        if (initialNode.type === 'frame') {
+          const fn = initialNode as FrameNode;
+          if (fn.itemSpacing !== undefined) {
+            (updates as Partial<FrameNode>).itemSpacing = Math.round(fn.itemSpacing * scale);
+          }
+          if (typeof fn.padding === 'number') {
+            (updates as Partial<FrameNode>).padding = Math.round(fn.padding * scale);
+          } else if (Array.isArray(fn.padding)) {
+            (updates as Partial<FrameNode>).padding = fn.padding.map((p) => Math.round(p * scale)) as [number, number, number, number];
+          }
+        }
+
+        updateNode(initialNode.id, updates, true);
+
+        if (initialNode.children) {
+          for (const child of initialNode.children) {
+            scaleNodeRecursive(child, parentOrigX, parentOrigY);
+          }
+        }
+      };
+
+      for (const rootNode of initialNodesFullSnapshotRef.current) {
+        scaleNodeRecursive(rootNode, initialBoundsRef.current.x, initialBoundsRef.current.y);
       }
     } else if (dragModeRef.current === 'rotate-nodes' && initialBoundsRef.current) {
       const centerX = initialBoundsRef.current.x + initialBoundsRef.current.width / 2;
@@ -972,6 +1112,14 @@ export const InfiniteCanvas: React.FC = () => {
           }, parentFrameId);
           break;
 
+        case 'section':
+          addSection({ x, y, width, height });
+          break;
+
+        case 'slice':
+          addSlice({ x, y, width, height });
+          break;
+
         case 'text':
           addNode({
             id: newId,
@@ -1021,6 +1169,7 @@ export const InfiniteCanvas: React.FC = () => {
       }
     } else if (
       dragModeRef.current === 'resize-nodes' ||
+      dragModeRef.current === 'scale-nodes' ||
       dragModeRef.current === 'rotate-nodes'
     ) {
       commitHistory();
@@ -1139,6 +1288,9 @@ export const InfiniteCanvas: React.FC = () => {
       if (deepHit.type === 'text') {
         setEditingTextNodeId(deepHit.id);
         setEditingTextValue((deepHit as TextNode).text || '');
+      } else if (deepHit.type === 'frame' || deepHit.type === 'section') {
+        setEditingTitleNodeId(deepHit.id);
+        setEditingTitleValue(deepHit.name || '');
       }
     }
   };
@@ -1200,6 +1352,59 @@ export const InfiniteCanvas: React.FC = () => {
                 e.preventDefault();
                 (e.target as HTMLTextAreaElement).blur();
               }
+            }}
+          />
+        );
+      })()}
+      {editingTitleNodeId && (() => {
+        const editingNode = findNodeRecursive(activePage.nodes, editingTitleNodeId);
+        if (!editingNode) return null;
+        const fontWorldSize = 11 / Math.max(0.01, viewport.zoom);
+        const titleHeightWorld = 22 / Math.max(0.01, viewport.zoom);
+        const screenPos = CoordinateTransform.worldToScreen(editingNode.x, editingNode.y - titleHeightWorld, viewport);
+        const screenWidth = Math.max(120, Math.min(320, (editingNode.name || '').length * 10 + 40));
+        return (
+          <input
+            ref={titleInputRef}
+            type="text"
+            autoFocus
+            value={editingTitleValue}
+            style={{
+              position: 'absolute',
+              left: `${screenPos.x}px`,
+              top: `${screenPos.y}px`,
+              width: `${screenWidth}px`,
+              height: '24px',
+              fontSize: '11px',
+              fontWeight: 600,
+              fontFamily: 'Inter, -apple-system, sans-serif',
+              color: '#ffffff',
+              background: '#0c8ce9',
+              border: '1px solid #ffffff',
+              borderRadius: '4px',
+              outline: 'none',
+              padding: '2px 6px',
+              zIndex: 45,
+            }}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => setEditingTitleValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                if (editingTitleValue.trim()) {
+                  updateNode(editingNode.id, { name: editingTitleValue.trim() });
+                  commitHistory();
+                }
+                setEditingTitleNodeId(null);
+              } else if (e.key === 'Escape') {
+                setEditingTitleNodeId(null);
+              }
+            }}
+            onBlur={() => {
+              if (editingTitleValue.trim()) {
+                updateNode(editingNode.id, { name: editingTitleValue.trim() });
+                commitHistory();
+              }
+              setEditingTitleNodeId(null);
             }}
           />
         );
