@@ -44,6 +44,7 @@ export const TopToolbar: React.FC = () => {
     createComponentFromSelection,
     selectedIds,
     openPrototype,
+    openExport,
     document: doc,
   } = useDocumentStore();
 
@@ -274,7 +275,8 @@ export const TopToolbar: React.FC = () => {
 
         {/* Export Button */}
         <button
-          onClick={() => alert('Export dialog: Assets can be exported in PNG, SVG, JPG, PDF.')}
+          onClick={openExport}
+          title="Export Asset (PNG, SVG, JPG, PDF)"
           className="px-2.5 py-1 bg-ui-accent hover:bg-ui-accent-hover text-white rounded flex items-center gap-1.5 transition-colors font-medium text-[11px]"
         >
           <Download className="w-3.5 h-3.5" />

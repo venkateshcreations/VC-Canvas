@@ -22,6 +22,7 @@ import { AutoLayoutEngine } from '../layout/AutoLayoutEngine';
 import { FramePreset } from '../layout/framePresets';
 import { ComponentEngine } from '../components/ComponentEngine';
 import { DEFAULT_DESIGN_TOKENS } from '../tokens/TokenManager';
+import { DocumentRecovery } from '../recovery/DocumentRecovery';
 
 interface DocumentState {
   // Document State
@@ -93,6 +94,11 @@ interface DocumentState {
   removeInteraction: (nodeId: string, interactionId: string) => void;
   setStartingFrame: (frameId: string) => void;
 
+  // Export Dialog
+  isExportOpen: boolean;
+  openExport: () => void;
+  closeExport: () => void;
+
   // Grouping & Organization
   groupSelected: () => void;
   ungroupSelected: () => void;
@@ -143,6 +149,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   showRulers: true,
   snapToObjects: true,
   isPrototypeOpen: false,
+  isExportOpen: false,
 
   isDarkTheme: true,
   autosaveStatus: 'idle',
@@ -954,6 +961,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     get().triggerAutosave();
   },
 
+  openExport: () => set({ isExportOpen: true }),
+  closeExport: () => set({ isExportOpen: false }),
+
   deleteSelected: () => {
     const { document, selectedIds } = get();
     if (selectedIds.length === 0) return;
@@ -1332,6 +1342,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       } else if (typeof localStorage !== 'undefined') {
         localStorage.setItem('canvasforge_autosave_draft', ProjectSerialization.serialize(docData));
       }
+      DocumentRecovery.saveSnapshot(docData);
       set({
         autosaveStatus: 'saved',
         lastAutosaveTime: Date.now(),
