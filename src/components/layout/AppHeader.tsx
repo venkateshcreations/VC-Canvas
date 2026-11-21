@@ -9,12 +9,18 @@ import {
   Square,
   X,
   Copy,
+  Scissors,
+  ClipboardPaste,
   Undo2,
   Redo2,
-  Layers,
   HelpCircle,
   Cpu,
-  Monitor,
+  Layers,
+  ArrowUp,
+  ArrowDown,
+  Group,
+  Ungroup,
+  Check,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 
@@ -26,7 +32,6 @@ interface AppHeaderProps {
 export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSettings }) => {
   const {
     document: doc,
-    filePath,
     isDirty,
     autosaveStatus,
     isDarkTheme,
@@ -41,6 +46,22 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
     resetViewport,
     setViewport,
     viewport,
+    selectedIds,
+    deleteSelected,
+    duplicateSelected,
+    copySelected,
+    cutSelected,
+    paste,
+    groupSelected,
+    ungroupSelected,
+    bringForward,
+    sendBackward,
+    bringToFront,
+    sendToBack,
+    showRulers,
+    toggleRulers,
+    snapToObjects,
+    toggleSnapToObjects,
   } = useDocumentStore();
 
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
@@ -152,7 +173,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
               Edit
             </button>
             {activeMenu === 'edit' && (
-              <div className="absolute left-0 top-full mt-1 w-48 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+              <div className="absolute left-0 top-full mt-1 w-52 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
                 <button
                   onClick={() => { undo(); setActiveMenu(null); }}
                   disabled={!canUndo()}
@@ -173,6 +194,47 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
                   <span className="flex items-center gap-2"><Redo2 className="w-3.5 h-3.5" /> Redo</span>
                   <span className="text-[10px] text-ui-muted">Ctrl+Y</span>
                 </button>
+                <div className="h-px bg-ui-border my-1" />
+                <button
+                  onClick={() => { cutSelected(); setActiveMenu(null); }}
+                  disabled={selectedIds.length === 0}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between disabled:opacity-40"
+                >
+                  <span className="flex items-center gap-2"><Scissors className="w-3.5 h-3.5" /> Cut</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+X</span>
+                </button>
+                <button
+                  onClick={() => { copySelected(); setActiveMenu(null); }}
+                  disabled={selectedIds.length === 0}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between disabled:opacity-40"
+                >
+                  <span className="flex items-center gap-2"><Copy className="w-3.5 h-3.5" /> Copy</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+C</span>
+                </button>
+                <button
+                  onClick={() => { paste(); setActiveMenu(null); }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2"><ClipboardPaste className="w-3.5 h-3.5" /> Paste</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+V</span>
+                </button>
+                <button
+                  onClick={() => { duplicateSelected(); setActiveMenu(null); }}
+                  disabled={selectedIds.length === 0}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between disabled:opacity-40"
+                >
+                  <span className="flex items-center gap-2"><Copy className="w-3.5 h-3.5" /> Duplicate</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+D</span>
+                </button>
+                <div className="h-px bg-ui-border my-1" />
+                <button
+                  onClick={() => { deleteSelected(); setActiveMenu(null); }}
+                  disabled={selectedIds.length === 0}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover text-ui-danger flex items-center justify-between disabled:opacity-40"
+                >
+                  <span>Delete</span>
+                  <span className="text-[10px] text-ui-muted">Del</span>
+                </button>
               </div>
             )}
           </div>
@@ -191,7 +253,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
               View
             </button>
             {activeMenu === 'view' && (
-              <div className="absolute left-0 top-full mt-1 w-48 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+              <div className="absolute left-0 top-full mt-1 w-52 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
                 <button
                   onClick={() => { setViewport({ zoom: viewport.zoom * 1.25 }); setActiveMenu(null); }}
                   className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
@@ -222,11 +284,118 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
                 </button>
                 <div className="h-px bg-ui-border my-1" />
                 <button
+                  onClick={() => { toggleRulers(); setActiveMenu(null); }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2">
+                    {showRulers && <Check className="w-3.5 h-3.5 text-ui-accent" />}
+                    <span className={!showRulers ? 'ml-5' : ''}>Rulers</span>
+                  </span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+R</span>
+                </button>
+                <button
+                  onClick={() => { toggleSnapToObjects(); setActiveMenu(null); }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2">
+                    {snapToObjects && <Check className="w-3.5 h-3.5 text-ui-accent" />}
+                    <span className={!snapToObjects ? 'ml-5' : ''}>Snap to Objects</span>
+                  </span>
+                </button>
+                <div className="h-px bg-ui-border my-1" />
+                <button
                   onClick={() => { toggleTheme(); setActiveMenu(null); }}
                   className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center gap-2"
                 >
                   {isDarkTheme ? <Sun className="w-3.5 h-3.5 text-yellow-400" /> : <Moon className="w-3.5 h-3.5" />}
                   <span>{isDarkTheme ? 'Switch to Light Theme' : 'Switch to Dark Theme'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Object Menu */}
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveMenu(activeMenu === 'object' ? null : 'object');
+              }}
+              className={`px-2 py-1 rounded hover:bg-ui-hover transition-colors ${
+                activeMenu === 'object' ? 'bg-ui-active text-white' : ''
+              }`}
+            >
+              Object
+            </button>
+            {activeMenu === 'object' && (
+              <div className="absolute left-0 top-full mt-1 w-52 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+                <button
+                  onClick={() => { groupSelected(); setActiveMenu(null); }}
+                  disabled={selectedIds.length < 2}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between disabled:opacity-40"
+                >
+                  <span className="flex items-center gap-2"><Group className="w-3.5 h-3.5" /> Group Selection</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+G</span>
+                </button>
+                <button
+                  onClick={() => { ungroupSelected(); setActiveMenu(null); }}
+                  disabled={selectedIds.length === 0}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between disabled:opacity-40"
+                >
+                  <span className="flex items-center gap-2"><Ungroup className="w-3.5 h-3.5" /> Ungroup</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+Shift+G</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Arrange Menu */}
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveMenu(activeMenu === 'arrange' ? null : 'arrange');
+              }}
+              className={`px-2 py-1 rounded hover:bg-ui-hover transition-colors ${
+                activeMenu === 'arrange' ? 'bg-ui-active text-white' : ''
+              }`}
+            >
+              Arrange
+            </button>
+            {activeMenu === 'arrange' && (
+              <div className="absolute left-0 top-full mt-1 w-52 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+                <button
+                  onClick={() => { bringForward(); setActiveMenu(null); }}
+                  disabled={selectedIds.length !== 1}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between disabled:opacity-40"
+                >
+                  <span className="flex items-center gap-2"><ArrowUp className="w-3.5 h-3.5" /> Bring Forward</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+]</span>
+                </button>
+                <button
+                  onClick={() => { sendBackward(); setActiveMenu(null); }}
+                  disabled={selectedIds.length !== 1}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between disabled:opacity-40"
+                >
+                  <span className="flex items-center gap-2"><ArrowDown className="w-3.5 h-3.5" /> Send Backward</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+[</span>
+                </button>
+                <div className="h-px bg-ui-border my-1" />
+                <button
+                  onClick={() => { bringToFront(); setActiveMenu(null); }}
+                  disabled={selectedIds.length !== 1}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between disabled:opacity-40"
+                >
+                  <span>Bring to Front</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+Shift+]</span>
+                </button>
+                <button
+                  onClick={() => { sendToBack(); setActiveMenu(null); }}
+                  disabled={selectedIds.length !== 1}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between disabled:opacity-40"
+                >
+                  <span>Send to Back</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+Shift+[</span>
                 </button>
               </div>
             )}

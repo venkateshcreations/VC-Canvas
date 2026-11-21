@@ -2,6 +2,8 @@ import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import { CanvasEngine, MarqueeSelection } from '../../core/canvas/CanvasEngine';
 import { CoordinateTransform } from '../../core/canvas/CoordinateTransform';
+import { TransformManager, HandleType, BoundingBox } from '../../core/canvas/TransformManager';
+import { SnappingEngine } from '../../core/canvas/SnappingEngine';
 import { SceneNode } from '../../core/document/types';
 
 export const InfiniteCanvas: React.FC = () => {
@@ -21,9 +23,14 @@ export const InfiniteCanvas: React.FC = () => {
     setHoveredId,
     cursorWorldPos,
     setCursorPos,
+    activeGuides,
+    setActiveGuides,
+    showRulers,
+    snapToObjects,
     isDarkTheme,
     addNode,
     updateNode,
+    commitHistory,
   } = useDocumentStore();
 
   const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
@@ -31,10 +38,12 @@ export const InfiniteCanvas: React.FC = () => {
   // Dragging and interaction state
   const isDraggingRef = useRef(false);
   const isSpacePressedRef = useRef(false);
-  const dragModeRef = useRef<'pan' | 'drag-nodes' | 'create-shape' | 'marquee' | null>(null);
+  const dragModeRef = useRef<'pan' | 'drag-nodes' | 'resize-nodes' | 'rotate-nodes' | 'create-shape' | 'marquee' | null>(null);
+  const activeHandleRef = useRef<HandleType | null>(null);
   const dragStartScreenRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragStartWorldRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const initialNodesStateRef = useRef<Record<string, { x: number; y: number }>>({});
+  const initialBoundsRef = useRef<BoundingBox | null>(null);
+  const initialNodesStateRef = useRef<Record<string, { x: number; y: number; width: number; height: number; rotation: number }>>({});
   const [marquee, setMarquee] = useState<MarqueeSelection | null>(null);
 
   // Track spacebar for panning
@@ -42,11 +51,13 @@ export const InfiniteCanvas: React.FC = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Space' && !['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
         isSpacePressedRef.current = true;
+        if (canvasRef.current) canvasRef.current.style.cursor = 'grab';
       }
     };
     const handleKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') {
         isSpacePressedRef.current = false;
+        if (canvasRef.current) canvasRef.current.style.cursor = 'default';
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -67,7 +78,17 @@ export const InfiniteCanvas: React.FC = () => {
       if (!containerRef.current || !engineRef.current) return;
       const { clientWidth, clientHeight } = containerRef.current;
       engineRef.current.resize(clientWidth, clientHeight);
-      engineRef.current.render(viewport, activePage.nodes, selectedIds, hoveredId, marquee, isDarkTheme);
+      engineRef.current.render(
+        viewport,
+        activePage.nodes,
+        selectedIds,
+        hoveredId,
+        marquee,
+        activeGuides,
+        showRulers,
+        cursorWorldPos,
+        isDarkTheme
+      );
     };
 
     resize();
@@ -80,8 +101,18 @@ export const InfiniteCanvas: React.FC = () => {
   // Re-render canvas whenever relevant store state changes
   useEffect(() => {
     if (!engineRef.current) return;
-    engineRef.current.render(viewport, activePage.nodes, selectedIds, hoveredId, marquee, isDarkTheme);
-  }, [viewport, activePage.nodes, selectedIds, hoveredId, marquee, isDarkTheme]);
+    engineRef.current.render(
+      viewport,
+      activePage.nodes,
+      selectedIds,
+      hoveredId,
+      marquee,
+      activeGuides,
+      showRulers,
+      cursorWorldPos,
+      isDarkTheme
+    );
+  }, [viewport, activePage.nodes, selectedIds, hoveredId, marquee, activeGuides, showRulers, cursorWorldPos, isDarkTheme]);
 
   // Hit test nodes in world space (topmost first)
   const hitTest = useCallback(
@@ -151,30 +182,71 @@ export const InfiniteCanvas: React.FC = () => {
       return;
     }
 
-    // Select Tool
+    // Check if clicked on a transform or rotation handle of currently selected object(s)
+    if (selectedIds.length > 0) {
+      const selectedNodes = activePage.nodes.filter((n) => selectedIds.includes(n.id));
+      const collectiveBounds = TransformManager.getCollectiveBounds(selectedNodes);
+
+      if (collectiveBounds) {
+        const handleHit = TransformManager.hitTestHandle(
+          worldPoint.x,
+          worldPoint.y,
+          collectiveBounds,
+          viewport.zoom
+        );
+
+        if (handleHit) {
+          activeHandleRef.current = handleHit;
+          initialBoundsRef.current = collectiveBounds;
+
+          // Snapshot node dimensions & offsets for relative scaling
+          const nodeMap: Record<string, { x: number; y: number; width: number; height: number; rotation: number }> = {};
+          for (const n of selectedNodes) {
+            nodeMap[n.id] = { x: n.x, y: n.y, width: n.width, height: n.height, rotation: n.rotation || 0 };
+          }
+          initialNodesStateRef.current = nodeMap;
+
+          if (handleHit === 'rot') {
+            dragModeRef.current = 'rotate-nodes';
+          } else {
+            dragModeRef.current = 'resize-nodes';
+          }
+          return;
+        }
+      }
+    }
+
+    // Select Tool: Hit test nodes
     const hit = hitTest(worldPoint.x, worldPoint.y);
     if (hit) {
       dragModeRef.current = 'drag-nodes';
       const isAlreadySelected = selectedIds.includes(hit.id);
 
+      let effectiveSelectedIds: string[];
       if (e.shiftKey) {
-        setSelectedIds(
-          isAlreadySelected
-            ? selectedIds.filter((id) => id !== hit.id)
-            : [...selectedIds, hit.id]
-        );
+        effectiveSelectedIds = isAlreadySelected
+          ? selectedIds.filter((id) => id !== hit.id)
+          : [...selectedIds, hit.id];
+        setSelectedIds(effectiveSelectedIds);
       } else if (!isAlreadySelected) {
-        setSelectedIds([hit.id]);
+        effectiveSelectedIds = [hit.id];
+        setSelectedIds(effectiveSelectedIds);
+      } else {
+        effectiveSelectedIds = selectedIds;
       }
 
       // Snapshot positions of selected nodes for delta drag
-      const nodeMap: Record<string, { x: number; y: number }> = {};
-      const idsToDrag = isAlreadySelected ? selectedIds : [hit.id];
-      for (const id of idsToDrag) {
+      const nodeMap: Record<string, { x: number; y: number; width: number; height: number; rotation: number }> = {};
+      for (const id of effectiveSelectedIds) {
         const n = activePage.nodes.find((item) => item.id === id);
-        if (n) nodeMap[id] = { x: n.x, y: n.y };
+        if (n) {
+          nodeMap[id] = { x: n.x, y: n.y, width: n.width, height: n.height, rotation: n.rotation || 0 };
+        }
       }
       initialNodesStateRef.current = nodeMap;
+      initialBoundsRef.current = TransformManager.getCollectiveBounds(
+        activePage.nodes.filter((n) => effectiveSelectedIds.includes(n.id))
+      );
     } else {
       // Clicked empty canvas: start marquee selection
       if (!e.shiftKey) setSelectedIds([]);
@@ -198,8 +270,30 @@ export const InfiniteCanvas: React.FC = () => {
 
     setCursorPos(worldPoint);
 
+    // If not dragging, update hover state and handle cursors
     if (!isDraggingRef.current) {
-      // Hover detection
+      if (canvasRef.current) {
+        if (activeTool === 'hand' || isSpacePressedRef.current) {
+          canvasRef.current.style.cursor = 'grab';
+        } else if (selectedIds.length > 0) {
+          const selectedNodes = activePage.nodes.filter((n) => selectedIds.includes(n.id));
+          const bounds = TransformManager.getCollectiveBounds(selectedNodes);
+          const handle = bounds
+            ? TransformManager.hitTestHandle(worldPoint.x, worldPoint.y, bounds, viewport.zoom)
+            : null;
+
+          if (handle) {
+            canvasRef.current.style.cursor = TransformManager.getCursorForHandle(handle);
+          } else {
+            const hit = hitTest(worldPoint.x, worldPoint.y);
+            canvasRef.current.style.cursor = hit ? 'move' : 'default';
+          }
+        } else {
+          const hit = hitTest(worldPoint.x, worldPoint.y);
+          canvasRef.current.style.cursor = hit ? 'move' : 'default';
+        }
+      }
+
       const hit = hitTest(worldPoint.x, worldPoint.y);
       setHoveredId(hit ? hit.id : null);
       return;
@@ -215,14 +309,86 @@ export const InfiniteCanvas: React.FC = () => {
       });
       dragStartScreenRef.current = { x: screenX, y: screenY };
     } else if (dragModeRef.current === 'drag-nodes') {
+      let worldDeltaX = deltaX / viewport.zoom;
+      let worldDeltaY = deltaY / viewport.zoom;
+
+      // Snapping Engine
+      if (snapToObjects && initialBoundsRef.current) {
+        const candidateBox = {
+          x: initialBoundsRef.current.x + worldDeltaX,
+          y: initialBoundsRef.current.y + worldDeltaY,
+          width: initialBoundsRef.current.width,
+          height: initialBoundsRef.current.height,
+        };
+
+        const snapResult = SnappingEngine.snap(
+          candidateBox,
+          activePage.nodes,
+          selectedIds,
+          viewport.zoom
+        );
+
+        worldDeltaX = snapResult.x - initialBoundsRef.current.x;
+        worldDeltaY = snapResult.y - initialBoundsRef.current.y;
+        setActiveGuides(snapResult.guides);
+      } else {
+        setActiveGuides([]);
+      }
+
+      for (const [id, initialPos] of Object.entries(initialNodesStateRef.current)) {
+        updateNode(
+          id,
+          {
+            x: Math.round(initialPos.x + worldDeltaX),
+            y: Math.round(initialPos.y + worldDeltaY),
+          },
+          true // skip history during continuous dragging
+        );
+      }
+    } else if (dragModeRef.current === 'resize-nodes' && initialBoundsRef.current && activeHandleRef.current) {
       const worldDeltaX = deltaX / viewport.zoom;
       const worldDeltaY = deltaY / viewport.zoom;
 
+      const newBounds = TransformManager.calculateResize(
+        initialBoundsRef.current,
+        activeHandleRef.current,
+        worldDeltaX,
+        worldDeltaY,
+        e.shiftKey,
+        e.altKey
+      );
+
+      const scaleX = newBounds.width / Math.max(1, initialBoundsRef.current.width);
+      const scaleY = newBounds.height / Math.max(1, initialBoundsRef.current.height);
+
       for (const [id, initialPos] of Object.entries(initialNodesStateRef.current)) {
-        updateNode(id, {
-          x: Math.round(initialPos.x + worldDeltaX),
-          y: Math.round(initialPos.y + worldDeltaY),
-        });
+        const relOffsetX = initialPos.x - initialBoundsRef.current.x;
+        const relOffsetY = initialPos.y - initialBoundsRef.current.y;
+
+        updateNode(
+          id,
+          {
+            x: Math.round(newBounds.x + relOffsetX * scaleX),
+            y: Math.round(newBounds.y + relOffsetY * scaleY),
+            width: Math.max(1, Math.round(initialPos.width * scaleX)),
+            height: Math.max(1, Math.round(initialPos.height * scaleY)),
+          },
+          true
+        );
+      }
+    } else if (dragModeRef.current === 'rotate-nodes' && initialBoundsRef.current) {
+      const centerX = initialBoundsRef.current.x + initialBoundsRef.current.width / 2;
+      const centerY = initialBoundsRef.current.y + initialBoundsRef.current.height / 2;
+      const angle = TransformManager.calculateRotationAngle(
+        centerX,
+        centerY,
+        worldPoint.x,
+        worldPoint.y,
+        e.shiftKey
+      );
+
+      for (const id of Object.keys(initialNodesStateRef.current)) {
+        updateNode(id, { rotation: angle }, true);
       }
     } else if (dragModeRef.current === 'marquee') {
       setMarquee({
@@ -238,6 +404,7 @@ export const InfiniteCanvas: React.FC = () => {
   const handlePointerUp = (e: React.PointerEvent) => {
     if (!isDraggingRef.current) return;
     isDraggingRef.current = false;
+    setActiveGuides([]);
 
     if (!containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
@@ -295,7 +462,7 @@ export const InfiniteCanvas: React.FC = () => {
           type: 'text',
           x,
           y,
-          width: Math.max(100, width),
+          width: Math.max(120, width),
           height: Math.max(30, height),
           rotation: 0,
           opacity: 1,
@@ -314,8 +481,14 @@ export const InfiniteCanvas: React.FC = () => {
         });
       }
       setActiveTool('select');
+    } else if (
+      dragModeRef.current === 'drag-nodes' ||
+      dragModeRef.current === 'resize-nodes' ||
+      dragModeRef.current === 'rotate-nodes'
+    ) {
+      // Commit the finished gesture into undo/redo history once!
+      commitHistory();
     } else if (dragModeRef.current === 'marquee' && marquee) {
-      // Find all nodes intersecting marquee in world space
       const marqueeWorldStart = CoordinateTransform.screenToWorld(marquee.startX, marquee.startY, viewport);
       const marqueeWorldEnd = CoordinateTransform.screenToWorld(marquee.currentX, marquee.currentY, viewport);
       const marqueeBox = {
@@ -335,6 +508,7 @@ export const InfiniteCanvas: React.FC = () => {
     }
 
     dragModeRef.current = null;
+    activeHandleRef.current = null;
   };
 
   return (
@@ -344,9 +518,7 @@ export const InfiniteCanvas: React.FC = () => {
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      className={`flex-1 relative overflow-hidden outline-none ${
-        activeTool === 'hand' ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
-      }`}
+      className="flex-1 relative overflow-hidden outline-none"
     >
       <canvas ref={canvasRef} className="block w-full h-full" />
     </div>

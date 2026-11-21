@@ -18,6 +18,17 @@ export const AppLayout: React.FC = () => {
     redo,
     saveProjectLocally,
     deleteSelected,
+    duplicateSelected,
+    copySelected,
+    cutSelected,
+    paste,
+    groupSelected,
+    ungroupSelected,
+    bringForward,
+    sendBackward,
+    bringToFront,
+    sendToBack,
+    toggleRulers,
     setActiveTool,
     resetViewport,
     setViewport,
@@ -31,44 +42,92 @@ export const AppLayout: React.FC = () => {
       const target = e.target as HTMLElement;
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      const isCmdOrCtrl = e.ctrlKey || e.metaKey;
+
+      if (isCmdOrCtrl && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) redo();
         else undo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      } else if (isCmdOrCtrl && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         redo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      } else if (isCmdOrCtrl && e.key.toLowerCase() === 's') {
         e.preventDefault();
         saveProjectLocally(e.shiftKey);
-      } else if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+      } else if (isCmdOrCtrl && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        duplicateSelected();
+      } else if (isCmdOrCtrl && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        copySelected();
+      } else if (isCmdOrCtrl && e.key.toLowerCase() === 'x') {
+        e.preventDefault();
+        cutSelected();
+      } else if (isCmdOrCtrl && e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        paste();
+      } else if (isCmdOrCtrl && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        if (e.shiftKey) ungroupSelected();
+        else groupSelected();
+      } else if (isCmdOrCtrl && e.key === ']') {
+        e.preventDefault();
+        if (e.shiftKey) bringToFront();
+        else bringForward();
+      } else if (isCmdOrCtrl && e.key === '[') {
+        e.preventDefault();
+        if (e.shiftKey) sendToBack();
+        else sendBackward();
+      } else if (isCmdOrCtrl && e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        toggleRulers();
+      } else if (isCmdOrCtrl && e.key === '0') {
         e.preventDefault();
         resetViewport();
-      } else if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
+      } else if (isCmdOrCtrl && (e.key === '=' || e.key === '+')) {
         e.preventDefault();
         setViewport({ zoom: viewport.zoom * 1.25 });
-      } else if ((e.ctrlKey || e.metaKey) && (e.key === '-' || e.key === '_')) {
+      } else if (isCmdOrCtrl && (e.key === '-' || e.key === '_')) {
         e.preventDefault();
         setViewport({ zoom: viewport.zoom * 0.8 });
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         deleteSelected();
-      } else if (e.key.toLowerCase() === 'v') {
-        setActiveTool('select');
-      } else if (e.key.toLowerCase() === 'h') {
-        setActiveTool('hand');
-      } else if (e.key.toLowerCase() === 'r') {
-        setActiveTool('rectangle');
-      } else if (e.key.toLowerCase() === 'o') {
-        setActiveTool('ellipse');
-      } else if (e.key.toLowerCase() === 't') {
-        setActiveTool('text');
+      } else if (!isCmdOrCtrl && !e.altKey) {
+        if (e.key.toLowerCase() === 'v') setActiveTool('select');
+        else if (e.key.toLowerCase() === 'h') setActiveTool('hand');
+        else if (e.key.toLowerCase() === 'r') setActiveTool('rectangle');
+        else if (e.key.toLowerCase() === 'o') setActiveTool('ellipse');
+        else if (e.key.toLowerCase() === 't') setActiveTool('text');
+        else if (e.key.toLowerCase() === 'f') setActiveTool('frame');
+        else if (e.key.toLowerCase() === 'l') setActiveTool('line');
+        else if (e.key.toLowerCase() === 'p') setActiveTool('pen');
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [undo, redo, saveProjectLocally, deleteSelected, setActiveTool, resetViewport, setViewport, viewport]);
+  }, [
+    undo,
+    redo,
+    saveProjectLocally,
+    deleteSelected,
+    duplicateSelected,
+    copySelected,
+    cutSelected,
+    paste,
+    groupSelected,
+    ungroupSelected,
+    bringForward,
+    sendBackward,
+    bringToFront,
+    sendToBack,
+    toggleRulers,
+    setActiveTool,
+    resetViewport,
+    setViewport,
+    viewport,
+  ]);
 
   return (
     <div className="flex flex-col h-screen w-screen bg-canvas-bg text-ui-text overflow-hidden font-sans">

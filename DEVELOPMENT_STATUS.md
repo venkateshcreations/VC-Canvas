@@ -1,8 +1,8 @@
 # CANVASFORGE STUDIO — DEVELOPMENT STATUS
 
 **Last Updated:** 2026-11-21  
-**Current Phase:** Phase 1 — Application Foundation (COMPLETED & VERIFIED)  
-**Next Phase:** Phase 2 — Core Canvas Engine  
+**Current Phase:** Phase 2 — Core Canvas Engine (COMPLETED & VERIFIED)  
+**Next Phase:** Phase 3 — Design Tools  
 **Architecture Status:** Technical Architecture Approved (`05_TECHNICAL_ARCHITECTURE.md`)  
 **Git Repository:** Active, with commits per verified phase  
 
@@ -12,9 +12,9 @@
 
 | Phase | Description | Status | Verification & Testing |
 |---|---|---|---|
-| **Phase 1** | Application Foundation (Desktop Shell, Menus, Toolbars, Sidebars, Basic Infinite Canvas, Project New/Save/Open, Autosave) | **COMPLETED** | Verified (19/19 Vitest tests passing, production bundle built) |
-| **Phase 2** | Core Canvas Engine (Transformations, Multi-Select, Snapping, Alignment Guides, History/Undo-Redo) | Pending | Next phase |
-| **Phase 3** | Design Tools (Vector Pen/Pencil, Shapes, Text, Image Import) | Pending | Not started |
+| **Phase 1** | Application Foundation (Desktop Shell, Menus, Toolbars, Sidebars, Basic Infinite Canvas, Project New/Save/Open, Autosave) | **COMPLETED** | Verified (19/19 tests passing, production bundle built) |
+| **Phase 2** | Core Canvas Engine (Transformations, Multi-Select, Snapping, Alignment Guides, History/Undo-Redo) | **COMPLETED** | Verified (32/32 tests passing, production bundle built) |
+| **Phase 3** | Design Tools (Vector Pen/Pencil, Shapes, Text, Image Import) | Pending | Next phase |
 | **Phase 4** | Design Properties (Fills, Gradients, Strokes, Typography, Effects, Shadows) | Pending | Not started |
 | **Phase 5** | Auto Layout & Responsive Design (Flex layout, Constraints, Presets) | Pending | Not started |
 | **Phase 6** | Components & Design Systems (Master/Instance, Variants, Tokens) | Pending | Not started |
@@ -29,47 +29,48 @@
 
 ---
 
-## Phase 1 Completed Deliverables
+## Phase 2 Completed Deliverables
 
-1. **Desktop Shell & Framework**:
-   - Built with Electron, React 18, TypeScript, Vite, Tailwind CSS, and Zustand.
-   - Frameless Windows desktop window with custom Figma-class titlebar and OS controls (Minimize, Maximize, Close).
-   - Unified IPC bridge between Electron main process and renderer (`window.electronAPI`).
+1. **Transformations & Interactive Handles**:
+   - Built `TransformManager`: Calculates collective bounding box for multi-selections and individual nodes.
+   - 8 transformation handles (`nw`, `n`, `ne`, `e`, `se`, `s`, `sw`, `w`) with contextual cursors.
+   - Interactive resizing with Shift (aspect ratio lock) and Alt (center-origin scaling).
+   - Rotation handle extending above top-center with Shift (15-degree increment snapping).
+   - Multi-selection proportional scaling across all selected nodes.
 
-2. **Application Layout & Navigation**:
-   - **AppHeader**: Application logo, File/Edit/View/MCP/Help menu dropdowns, project title display with live dirty/save indicator, theme toggle, and window controls.
-   - **TopToolbar**: Complete tool palette (Select, Hand, Frame, Rectangle, Ellipse, Line, Pen, Text), Undo/Redo controls, Zoom controls (- / + / % / 100%), Present prototype preview button, and Export button.
-   - **LeftSidebar**: Multi-tab panel (Layers, Assets, MCP). Pages management, real-time layer tree with object type icons, selection highlighting, visibility toggles, and lock toggles.
-   - **RightInspector**: Contextual property inspector. Live X/Y position, W/H dimensions, rotation, corner radius, typography controls (font size, editor), color picker with real-time swatch, opacity slider, and page background properties.
-   - **BottomStatusBar**: Real-time active tool indicator, cursor world coordinates ($X, Y$), layer selection count, autosave timestamp, and zoom percentage.
-   - **Theming**: Dark mode (default) and Light mode styling via CSS custom variables.
+2. **Snapping & Alignment Guides Engine**:
+   - Built `SnappingEngine`: Detects real-time alignment across Left, Center, and Right edges along the X axis, and Top, Center, and Bottom edges along the Y axis.
+   - Generates visual dashed magenta alignment guidelines across the canvas during dragging.
 
-3. **Infinite Canvas Engine (`CanvasEngine`)**:
-   - Decoupled from React rendering cycle for 60 FPS performance.
-   - High-DPI / Retina devicePixelRatio scaling for crisp vector shapes and text.
-   - Mathematical coordinate transformation system (`CoordinateTransform`) translating between screen and infinite world space.
-   - Adaptive dot-grid renderer (`GridRenderer`) with dynamic spacing and origin axes.
-   - Viewport culling optimizing render loops on large documents.
-   - Smooth zooming (clamped between 2% and 6400%) centered on cursor anchor points.
-   - Panning via Middle-mouse drag, Space + Drag, or Hand tool.
-   - Screen-space Marquee multi-selection and node dragging.
+3. **Rulers & Coordinate Markers**:
+   - Built `RulerRenderer`: Horizontal and vertical rulers with adaptive major/minor tick marks in world units (scaled by zoom: 10px, 25px, 50px, 100px, 200px, 500px, 1000px).
+   - Dynamic cursor tracker line following the mouse in real time.
+   - Rulers toggleable via `Ctrl+R` or the View menu.
 
-4. **Project Lifecycle & Storage**:
-   - Project creation (`newProject`) with default artboard presets (Desktop 1440 and Mobile iPhone 15).
-   - Local project saving (`saveProjectLocally`) and opening (`openProjectLocally`) with native `.canvasforge` JSON schema validation.
-   - Debounced autosave foundation saving drafts to local user storage.
-   - Multi-level history manager (`HistoryManager`) with deep state cloning for reliable undo and redo.
+4. **Layer Management & Organization**:
+   - Grouping (`Ctrl+G`): Groups multiple selected objects into a `GroupNode`, computes the collective bounds, and updates selection.
+   - Ungrouping (`Ctrl+Shift+G`): Unpacks group children back to their parent layer depth.
+   - Layer reordering: Bring Forward (`Ctrl+]`), Send Backward (`Ctrl+[`), Bring to Front (`Ctrl+Shift+]`), and Send to Back (`Ctrl+Shift+[`).
 
-5. **Testing & Verification**:
-   - 19 automated tests in Vitest across 5 test suites (`coordinate-transform.test.ts`, `document-serialization.test.ts`, `history-manager.test.ts`, `project-lifecycle.test.ts`, `phase1-acceptance.test.ts`).
-   - 100% test pass rate with production build verification (`tsc && vite build`).
+5. **Clipboard & Duplication**:
+   - Duplicate (`Ctrl+D`): Clones selected items with +20px offset and reselects them.
+   - In-memory clipboard: Copy (`Ctrl+C`), Cut (`Ctrl+X`), and Paste (`Ctrl+V`).
+
+6. **History & Continuous Gesture Grouping**:
+   - Continuous interactions (dragging, resizing, rotating) update canvas at 60 FPS without polluting the history stack, committing a single clean transaction snapshot on `pointerup`.
+
+7. **Automated Testing & Build Verification**:
+   - 32 automated tests in Vitest across 6 test suites, all passing.
+   - Full TypeScript compilation (`tsc`) and production bundling (`vite build`) passing cleanly.
 
 ---
 
 ## Next Action
-Begin **Phase 2 — Core Canvas Engine**:
-- Advanced multi-selection bounding boxes with 8 interactive resize handles and rotation handle.
-- Real-time snapping engine (snapping to other nodes' edges, centers, and grid lines).
-- Alignment guides and smart spacing guides rendered over canvas.
-- Rulers (horizontal and vertical) with dynamic world unit ticks and guide dragging.
-- Grouping (`Ctrl+G`), Ungrouping (`Ctrl+Shift+G`), Duplication (`Ctrl+D`), and Clipboard operations (`Ctrl+C`, `Ctrl+V`).
+Begin **Phase 3 — Design Tools**:
+- Rectangle tool enhancements (individual corner radii).
+- Ellipse, Line, and Arrow tools.
+- Polygon (configurable sides) and Star (configurable points and inner radius) tools.
+- Vector tools: Pen tool (Bézier curves, anchor points, control handles), Pencil tool (freehand vector drawing).
+- Vector node editing mode.
+- Typography engine: rich inline text editing, font selection, line height, letter spacing.
+- Image import, cropping, and masking.

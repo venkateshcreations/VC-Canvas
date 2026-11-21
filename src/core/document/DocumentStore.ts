@@ -4,10 +4,13 @@ import {
   ToolType,
   ViewportTransform,
   SceneNode,
+  GroupNode,
 } from './types';
 import { createDefaultProject } from './defaultProject';
 import { HistoryManager } from '../history/HistoryManager';
 import { ProjectSerialization } from './serialization';
+import { SnapGuide } from '../canvas/SnappingEngine';
+import { TransformManager } from '../canvas/TransformManager';
 
 interface DocumentState {
   // Document State
@@ -23,18 +26,26 @@ interface DocumentState {
   activeTool: ToolType;
   selectedIds: string[];
   hoveredId: string | null;
+  clipboard: SceneNode[];
+
+  // Guides & Snapping
+  activeGuides: SnapGuide[];
+  showRulers: boolean;
+  snapToObjects: boolean;
 
   // Theme & App State
   isDarkTheme: boolean;
   autosaveStatus: 'saved' | 'saving' | 'error' | 'idle';
   lastAutosaveTime: number | null;
 
-  // Actions
+  // Project Lifecycle Actions
   newProject: (name?: string) => void;
   loadProject: (doc: CanvasForgeDocument, filePath?: string) => void;
   saveProjectLocally: (forceDialog?: boolean) => Promise<boolean>;
   openProjectLocally: () => Promise<boolean>;
   setFilePath: (path: string | null) => void;
+
+  // Canvas & Interaction Actions
   setActiveTool: (tool: ToolType) => void;
   setSelectedIds: (ids: string[]) => void;
   setHoveredId: (id: string | null) => void;
@@ -42,11 +53,33 @@ interface DocumentState {
   resetViewport: () => void;
   toggleTheme: () => void;
   setCursorPos: (pos: { x: number; y: number }) => void;
+  setActiveGuides: (guides: SnapGuide[]) => void;
+  toggleRulers: () => void;
+  toggleSnapToObjects: () => void;
+
+  // Scene Graph Mutations
   addNode: (node: SceneNode) => void;
-  updateNode: (id: string, updates: Partial<SceneNode>) => void;
+  updateNode: (id: string, updates: Partial<SceneNode>, skipHistory?: boolean) => void;
   deleteSelected: () => void;
 
+  // Grouping & Organization
+  groupSelected: () => void;
+  ungroupSelected: () => void;
+
+  // Duplication & Clipboard
+  duplicateSelected: () => void;
+  copySelected: () => void;
+  cutSelected: () => void;
+  paste: () => void;
+
+  // Layer Reordering (Z-index)
+  bringForward: () => void;
+  sendBackward: () => void;
+  bringToFront: () => void;
+  sendToBack: () => void;
+
   // History Actions
+  commitHistory: () => void;
   undo: () => void;
   redo: () => void;
   canUndo: () => boolean;
@@ -73,6 +106,11 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   activeTool: 'select',
   selectedIds: [],
   hoveredId: null,
+  clipboard: [],
+
+  activeGuides: [],
+  showRulers: true,
+  snapToObjects: true,
 
   isDarkTheme: true,
   autosaveStatus: 'idle',
@@ -87,6 +125,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       isDirty: false,
       selectedIds: [],
       hoveredId: null,
+      clipboard: [],
+      activeGuides: [],
       viewport: { panX: 80, panY: 80, zoom: 0.65 },
       autosaveStatus: 'idle',
     });
@@ -100,6 +140,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       isDirty: false,
       selectedIds: [],
       hoveredId: null,
+      activeGuides: [],
       viewport: { panX: 80, panY: 80, zoom: 0.65 },
       autosaveStatus: 'saved',
       lastAutosaveTime: Date.now(),
@@ -131,7 +172,6 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         return false;
       }
     } else if (typeof window !== 'undefined' && typeof window.document !== 'undefined') {
-      // Browser fallback (Download .canvasforge file)
       try {
         const jsonStr = ProjectSerialization.serialize(docData);
         const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -172,7 +212,6 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         return false;
       }
     } else if (typeof window !== 'undefined' && typeof window.document !== 'undefined') {
-      // Browser fallback (File input picker)
       return new Promise<boolean>((resolve) => {
         const input = window.document.createElement('input');
         input.type = 'file';
@@ -220,18 +259,33 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   toggleTheme: () => {
     set((state) => {
       const next = !state.isDarkTheme;
-      if (next) {
-        document.documentElement.classList.add('dark');
-        document.documentElement.classList.remove('light');
-      } else {
-        document.documentElement.classList.add('light');
-        document.documentElement.classList.remove('dark');
+      if (typeof window !== 'undefined' && window.document) {
+        if (next) {
+          window.document.documentElement.classList.add('dark');
+          window.document.documentElement.classList.remove('light');
+        } else {
+          window.document.documentElement.classList.add('light');
+          window.document.documentElement.classList.remove('dark');
+        }
       }
       return { isDarkTheme: next };
     });
   },
 
   setCursorPos: (pos: { x: number; y: number }) => set({ cursorWorldPos: pos }),
+
+  setActiveGuides: (guides: SnapGuide[]) => set({ activeGuides: guides }),
+
+  toggleRulers: () => set((state) => ({ showRulers: !state.showRulers })),
+
+  toggleSnapToObjects: () => set((state) => ({ snapToObjects: !state.snapToObjects })),
+
+  commitHistory: () => {
+    const { document } = get();
+    history.push(document);
+    set({ isDirty: true });
+    get().triggerAutosave();
+  },
 
   addNode: (node: SceneNode) => {
     const { document } = get();
@@ -260,27 +314,30 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     get().triggerAutosave();
   },
 
-  updateNode: (id: string, updates: Partial<SceneNode>) => {
+  updateNode: (id: string, updates: Partial<SceneNode>, skipHistory: boolean = false) => {
     const { document } = get();
-    history.push(document);
+    if (!skipHistory) {
+      history.push(document);
+    }
 
-    const updatedPages = document.pages.map((page) => ({
-      ...page,
-      nodes: page.nodes.map((node) => {
+    const updateInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((node) => {
         if (node.id === id) {
           return { ...node, ...updates } as SceneNode;
         }
-        // If it's a frame or group, check children
         if (node.children) {
           return {
             ...node,
-            children: node.children.map((child) =>
-              child.id === id ? ({ ...child, ...updates } as SceneNode) : child
-            ),
+            children: updateInList(node.children),
           };
         }
         return node;
-      }),
+      });
+    };
+
+    const updatedPages = document.pages.map((page) => ({
+      ...page,
+      nodes: updateInList(page.nodes),
     }));
 
     set({
@@ -291,7 +348,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       },
       isDirty: true,
     });
-    get().triggerAutosave();
+    if (!skipHistory) {
+      get().triggerAutosave();
+    }
   },
 
   deleteSelected: () => {
@@ -300,19 +359,23 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
     history.push(document);
 
-    const updatedPages = document.pages.map((page) => ({
-      ...page,
-      nodes: page.nodes
+    const filterList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes
         .filter((node) => !selectedIds.includes(node.id))
         .map((node) => {
           if (node.children) {
             return {
               ...node,
-              children: node.children.filter((child) => !selectedIds.includes(child.id)),
+              children: filterList(node.children),
             };
           }
           return node;
-        }),
+        });
+    };
+
+    const updatedPages = document.pages.map((page) => ({
+      ...page,
+      nodes: filterList(page.nodes),
     }));
 
     set({
@@ -327,6 +390,306 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     get().triggerAutosave();
   },
 
+  // Grouping
+  groupSelected: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length < 2) return;
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const nodesToGroup = activePage.nodes.filter((n) => selectedIds.includes(n.id));
+    if (nodesToGroup.length < 2) return;
+
+    history.push(document);
+
+    const bounds = TransformManager.getCollectiveBounds(nodesToGroup);
+    if (!bounds) return;
+
+    const groupId = `group_${Date.now()}`;
+    const groupNode: GroupNode = {
+      id: groupId,
+      name: `Group ${activePage.nodes.filter((n) => n.type === 'group').length + 1}`,
+      type: 'group',
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      fills: [],
+      strokes: [],
+      effects: [],
+      children: nodesToGroup,
+    };
+
+    // Insert group at the position of the first grouped item
+    const firstIndex = activePage.nodes.findIndex((n) => selectedIds.includes(n.id));
+    const remainingNodes = activePage.nodes.filter((n) => !selectedIds.includes(n.id));
+    remainingNodes.splice(firstIndex, 0, groupNode);
+
+    const updatedPages = document.pages.map((page) => {
+      if (page.id === activePage.id) {
+        return { ...page, nodes: remainingNodes };
+      }
+      return page;
+    });
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      selectedIds: [groupId],
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  // Ungrouping
+  ungroupSelected: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const groupsToUngroup = activePage.nodes.filter(
+      (n) => selectedIds.includes(n.id) && n.type === 'group' && n.children
+    ) as GroupNode[];
+
+    if (groupsToUngroup.length === 0) return;
+
+    history.push(document);
+
+    let newNodes = [...activePage.nodes];
+    const newlySelectedIds: string[] = [];
+
+    for (const group of groupsToUngroup) {
+      const idx = newNodes.findIndex((n) => n.id === group.id);
+      if (idx !== -1 && group.children) {
+        newNodes.splice(idx, 1, ...group.children);
+        newlySelectedIds.push(...group.children.map((c) => c.id));
+      }
+    }
+
+    const updatedPages = document.pages.map((page) => {
+      if (page.id === activePage.id) {
+        return { ...page, nodes: newNodes };
+      }
+      return page;
+    });
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      selectedIds: newlySelectedIds,
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  // Duplication
+  duplicateSelected: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const toDuplicate = activePage.nodes.filter((n) => selectedIds.includes(n.id));
+    if (toDuplicate.length === 0) return;
+
+    history.push(document);
+
+    const newNodes: SceneNode[] = [];
+    const newSelectedIds: string[] = [];
+    const offset = 20;
+
+    for (const node of toDuplicate) {
+      const clone: SceneNode = JSON.parse(JSON.stringify(node));
+      clone.id = `${node.id}_copy_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+      clone.name = `${node.name} Copy`;
+      clone.x += offset;
+      clone.y += offset;
+      newNodes.push(clone);
+      newSelectedIds.push(clone.id);
+    }
+
+    const updatedPages = document.pages.map((page) => {
+      if (page.id === activePage.id) {
+        return { ...page, nodes: [...page.nodes, ...newNodes] };
+      }
+      return page;
+    });
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      selectedIds: newSelectedIds,
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  // Clipboard
+  copySelected: () => {
+    const { document, selectedIds } = get();
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const toCopy = activePage.nodes.filter((n) => selectedIds.includes(n.id));
+    if (toCopy.length > 0) {
+      set({ clipboard: JSON.parse(JSON.stringify(toCopy)) });
+    }
+  },
+
+  cutSelected: () => {
+    get().copySelected();
+    get().deleteSelected();
+  },
+
+  paste: () => {
+    const { clipboard, document } = get();
+    if (clipboard.length === 0) return;
+
+    history.push(document);
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const newNodes: SceneNode[] = [];
+    const newSelectedIds: string[] = [];
+    const offset = 20;
+
+    for (const node of clipboard) {
+      const clone: SceneNode = JSON.parse(JSON.stringify(node));
+      clone.id = `pasted_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+      clone.x += offset;
+      clone.y += offset;
+      newNodes.push(clone);
+      newSelectedIds.push(clone.id);
+    }
+
+    const updatedPages = document.pages.map((page) => {
+      if (page.id === activePage.id) {
+        return { ...page, nodes: [...page.nodes, ...newNodes] };
+      }
+      return page;
+    });
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      selectedIds: newSelectedIds,
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  // Layer Reordering (Z-index)
+  bringForward: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length !== 1) return;
+    const targetId = selectedIds[0];
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const idx = activePage.nodes.findIndex((n) => n.id === targetId);
+
+    if (idx < activePage.nodes.length - 1 && idx !== -1) {
+      history.push(document);
+      const newNodes = [...activePage.nodes];
+      const temp = newNodes[idx];
+      newNodes[idx] = newNodes[idx + 1];
+      newNodes[idx + 1] = temp;
+
+      set({
+        document: {
+          ...document,
+          updatedAt: Date.now(),
+          pages: document.pages.map((p) => (p.id === activePage.id ? { ...p, nodes: newNodes } : p)),
+        },
+        isDirty: true,
+      });
+      get().triggerAutosave();
+    }
+  },
+
+  sendBackward: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length !== 1) return;
+    const targetId = selectedIds[0];
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const idx = activePage.nodes.findIndex((n) => n.id === targetId);
+
+    if (idx > 0) {
+      history.push(document);
+      const newNodes = [...activePage.nodes];
+      const temp = newNodes[idx];
+      newNodes[idx] = newNodes[idx - 1];
+      newNodes[idx - 1] = temp;
+
+      set({
+        document: {
+          ...document,
+          updatedAt: Date.now(),
+          pages: document.pages.map((p) => (p.id === activePage.id ? { ...p, nodes: newNodes } : p)),
+        },
+        isDirty: true,
+      });
+      get().triggerAutosave();
+    }
+  },
+
+  bringToFront: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length !== 1) return;
+    const targetId = selectedIds[0];
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const idx = activePage.nodes.findIndex((n) => n.id === targetId);
+
+    if (idx < activePage.nodes.length - 1 && idx !== -1) {
+      history.push(document);
+      const newNodes = activePage.nodes.filter((n) => n.id !== targetId);
+      newNodes.push(activePage.nodes[idx]);
+
+      set({
+        document: {
+          ...document,
+          updatedAt: Date.now(),
+          pages: document.pages.map((p) => (p.id === activePage.id ? { ...p, nodes: newNodes } : p)),
+        },
+        isDirty: true,
+      });
+      get().triggerAutosave();
+    }
+  },
+
+  sendToBack: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length !== 1) return;
+    const targetId = selectedIds[0];
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const idx = activePage.nodes.findIndex((n) => n.id === targetId);
+
+    if (idx > 0) {
+      history.push(document);
+      const newNodes = activePage.nodes.filter((n) => n.id !== targetId);
+      newNodes.unshift(activePage.nodes[idx]);
+
+      set({
+        document: {
+          ...document,
+          updatedAt: Date.now(),
+          pages: document.pages.map((p) => (p.id === activePage.id ? { ...p, nodes: newNodes } : p)),
+        },
+        isDirty: true,
+      });
+      get().triggerAutosave();
+    }
+  },
+
   undo: () => {
     const currentDoc = get().document;
     const prev = history.undo(currentDoc);
@@ -335,6 +698,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         document: prev,
         isDirty: true,
         selectedIds: [],
+        activeGuides: [],
       });
       get().triggerAutosave();
     }
@@ -348,6 +712,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         document: next,
         isDirty: true,
         selectedIds: [],
+        activeGuides: [],
       });
       get().triggerAutosave();
     }

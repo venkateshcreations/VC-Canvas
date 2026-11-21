@@ -1,6 +1,9 @@
-import { ViewportTransform, SceneNode, RectangleNode, EllipseNode, FrameNode, TextNode, LineNode } from '../document/types';
+import { ViewportTransform, SceneNode, RectangleNode, EllipseNode, FrameNode, GroupNode, TextNode, LineNode } from '../document/types';
 import { CoordinateTransform } from './CoordinateTransform';
 import { GridRenderer } from './GridRenderer';
+import { SnapGuide } from './SnappingEngine';
+import { TransformManager, BoundingBox } from './TransformManager';
+import { RulerRenderer } from './RulerRenderer';
 
 export interface MarqueeSelection {
   startX: number;
@@ -35,7 +38,10 @@ export class CanvasEngine {
     selectedIds: string[],
     hoveredId: string | null,
     marquee: MarqueeSelection | null,
-    isDarkTheme: boolean
+    guides: SnapGuide[] = [],
+    showRulers: boolean = true,
+    cursorWorldPos: { x: number; y: number } = { x: 0, y: 0 },
+    isDarkTheme: boolean = true
   ) {
     const ctx = this.ctx;
     const width = this.canvas.width / this.dpr;
@@ -70,26 +76,58 @@ export class CanvasEngine {
 
     // 3. Render Hover Outline (if not selected)
     if (hoveredId && !selectedIds.includes(hoveredId)) {
-      const hoveredNode = nodes.find(n => n.id === hoveredId);
+      const hoveredNode = this.findNodeRecursive(nodes, hoveredId);
       if (hoveredNode && hoveredNode.visible) {
         this.renderHoverHighlight(ctx, hoveredNode, viewport.zoom);
       }
     }
 
     // 4. Render Selection Bounding Box & Handles
-    for (const selectedId of selectedIds) {
-      const node = nodes.find(n => n.id === selectedId);
-      if (node && node.visible) {
-        this.renderSelectionBounds(ctx, node, viewport.zoom);
-      }
+    const selectedNodes = selectedIds
+      .map((id) => this.findNodeRecursive(nodes, id))
+      .filter((n): n is SceneNode => n !== null && n.visible);
+
+    if (selectedNodes.length === 1) {
+      // Single object selection
+      this.renderSingleSelection(ctx, selectedNodes[0], viewport.zoom);
+    } else if (selectedNodes.length > 1) {
+      // Multi-selection: collective bounding box
+      this.renderMultiSelection(ctx, selectedNodes, viewport.zoom);
+    }
+
+    // 5. Render Alignment & Snapping Guides (in world coordinates)
+    if (guides.length > 0) {
+      this.renderSnapGuides(ctx, guides, viewport.zoom);
     }
 
     ctx.restore();
 
-    // 5. Render Screen-space Marquee Box
+    // 6. Render Screen-space Marquee Box
     if (marquee) {
       this.renderMarquee(ctx, marquee);
     }
+
+    // 7. Render Rulers (Screen space)
+    if (showRulers) {
+      RulerRenderer.renderHorizontal(ctx, width, viewport, cursorWorldPos.x, isDarkTheme);
+      RulerRenderer.renderVertical(ctx, height, viewport, cursorWorldPos.y, isDarkTheme);
+      // Top-left ruler intersection square
+      ctx.fillStyle = isDarkTheme ? '#2a2a2a' : '#e0e0e0';
+      ctx.fillRect(0, 0, RulerRenderer.RULER_THICKNESS, RulerRenderer.RULER_THICKNESS);
+      ctx.strokeStyle = isDarkTheme ? '#333333' : '#d8d8d8';
+      ctx.strokeRect(0.5, 0.5, RulerRenderer.RULER_THICKNESS, RulerRenderer.RULER_THICKNESS);
+    }
+  }
+
+  private findNodeRecursive(nodes: SceneNode[], id: string): SceneNode | null {
+    for (const node of nodes) {
+      if (node.id === id) return node;
+      if (node.children) {
+        const found = this.findNodeRecursive(node.children, id);
+        if (found) return found;
+      }
+    }
+    return null;
   }
 
   private renderNode(
@@ -97,7 +135,6 @@ export class CanvasEngine {
     node: SceneNode,
     visibleWorld: { x: number; y: number; width: number; height: number }
   ) {
-    // Viewport culling
     const nodeBounds = { x: node.x, y: node.y, width: node.width, height: node.height };
     if (!CoordinateTransform.intersects(nodeBounds, visibleWorld)) {
       return;
@@ -118,6 +155,9 @@ export class CanvasEngine {
     switch (node.type) {
       case 'frame':
         this.renderFrame(ctx, node as FrameNode, visibleWorld);
+        break;
+      case 'group':
+        this.renderGroup(ctx, node as GroupNode, visibleWorld);
         break;
       case 'rectangle':
         this.renderRectangle(ctx, node as RectangleNode);
@@ -145,21 +185,17 @@ export class CanvasEngine {
     node: FrameNode,
     visibleWorld: { x: number; y: number; width: number; height: number }
   ) {
-    // Frame background
     ctx.fillStyle = node.backgroundColor || '#ffffff';
     ctx.fillRect(node.x, node.y, node.width, node.height);
 
-    // Frame label on top
     ctx.font = '11px Inter, sans-serif';
     ctx.fillStyle = '#888888';
     ctx.fillText(node.name, node.x, node.y - 6);
 
-    // Stroke
     ctx.strokeStyle = 'rgba(128, 128, 128, 0.2)';
     ctx.lineWidth = 1;
     ctx.strokeRect(node.x, node.y, node.width, node.height);
 
-    // Children
     if (node.children && node.children.length > 0) {
       if (node.clipContent) {
         ctx.save();
@@ -178,6 +214,20 @@ export class CanvasEngine {
     }
   }
 
+  private renderGroup(
+    ctx: CanvasRenderingContext2D,
+    node: GroupNode,
+    visibleWorld: { x: number; y: number; width: number; height: number }
+  ) {
+    if (node.children && node.children.length > 0) {
+      for (const child of node.children) {
+        if (child.visible) {
+          this.renderNode(ctx, child, visibleWorld);
+        }
+      }
+    }
+  }
+
   private renderRectangle(ctx: CanvasRenderingContext2D, node: RectangleNode) {
     ctx.beginPath();
     const r = typeof node.cornerRadius === 'number' ? node.cornerRadius : 0;
@@ -187,14 +237,12 @@ export class CanvasEngine {
       ctx.rect(node.x, node.y, node.width, node.height);
     }
 
-    // Apply fills
     for (const fill of node.fills) {
       if (!fill.visible) continue;
       ctx.fillStyle = fill.color || '#3b82f6';
       ctx.fill();
     }
 
-    // Apply strokes
     for (const stroke of node.strokes) {
       if (!stroke.visible) continue;
       ctx.strokeStyle = stroke.color || '#000000';
@@ -273,40 +321,126 @@ export class CanvasEngine {
     ctx.restore();
   }
 
-  private renderSelectionBounds(
+  private renderSingleSelection(
     ctx: CanvasRenderingContext2D,
     node: SceneNode,
     zoom: number
   ) {
     ctx.save();
+    const bounds = { x: node.x, y: node.y, width: node.width, height: node.height };
+    this.drawBoundingBoxAndHandles(ctx, bounds, node.rotation || 0, zoom);
+    ctx.restore();
+  }
+
+  private renderMultiSelection(
+    ctx: CanvasRenderingContext2D,
+    nodes: SceneNode[],
+    zoom: number
+  ) {
+    ctx.save();
+    // 1. Draw thin outline around each individual selected node
+    ctx.strokeStyle = 'rgba(13, 153, 255, 0.4)';
+    ctx.lineWidth = 1 / zoom;
+    for (const node of nodes) {
+      ctx.strokeRect(node.x, node.y, node.width, node.height);
+    }
+
+    // 2. Compute collective union bounding box
+    const collective = TransformManager.getCollectiveBounds(nodes);
+    if (collective) {
+      this.drawBoundingBoxAndHandles(ctx, collective, 0, zoom);
+    }
+    ctx.restore();
+  }
+
+  private drawBoundingBoxAndHandles(
+    ctx: CanvasRenderingContext2D,
+    bounds: BoundingBox,
+    rotation: number,
+    zoom: number
+  ) {
     const handleSize = 7 / zoom;
     const halfHandle = handleSize / 2;
     const strokeWidth = 1.5 / zoom;
+    const rotOffset = 24 / zoom;
+
+    ctx.save();
+
+    if (rotation) {
+      const cx = bounds.x + bounds.width / 2;
+      const cy = bounds.y + bounds.height / 2;
+      ctx.translate(cx, cy);
+      ctx.rotate((rotation * Math.PI) / 180);
+      ctx.translate(-cx, -cy);
+    }
 
     // Selection box outline
     ctx.strokeStyle = '#0d99ff';
     ctx.lineWidth = strokeWidth;
-    ctx.strokeRect(node.x, node.y, node.width, node.height);
+    ctx.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
 
     // 8 transform handles
-    const corners = [
-      { x: node.x, y: node.y }, // Top-left
-      { x: node.x + node.width / 2, y: node.y }, // Top-center
-      { x: node.x + node.width, y: node.y }, // Top-right
-      { x: node.x + node.width, y: node.y + node.height / 2 }, // Right-center
-      { x: node.x + node.width, y: node.y + node.height }, // Bottom-right
-      { x: node.x + node.width / 2, y: node.y + node.height }, // Bottom-center
-      { x: node.x, y: node.y + node.height }, // Bottom-left
-      { x: node.x, y: node.y + node.height / 2 }, // Left-center
+    const handles = [
+      { x: bounds.x, y: bounds.y }, // nw
+      { x: bounds.x + bounds.width / 2, y: bounds.y }, // n
+      { x: bounds.x + bounds.width, y: bounds.y }, // ne
+      { x: bounds.x + bounds.width, y: bounds.y + bounds.height / 2 }, // e
+      { x: bounds.x + bounds.width, y: bounds.y + bounds.height }, // se
+      { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height }, // s
+      { x: bounds.x, y: bounds.y + bounds.height }, // sw
+      { x: bounds.x, y: bounds.y + bounds.height / 2 }, // w
     ];
 
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#0d99ff';
     ctx.lineWidth = 1.5 / zoom;
 
-    for (const pt of corners) {
+    for (const pt of handles) {
       ctx.fillRect(pt.x - halfHandle, pt.y - halfHandle, handleSize, handleSize);
       ctx.strokeRect(pt.x - halfHandle, pt.y - halfHandle, handleSize, handleSize);
+    }
+
+    // Rotation Handle (connecting line + circle above top center)
+    const topCenterX = bounds.x + bounds.width / 2;
+    const topCenterY = bounds.y;
+    const rotY = topCenterY - rotOffset;
+
+    ctx.beginPath();
+    ctx.moveTo(topCenterX, topCenterY);
+    ctx.lineTo(topCenterX, rotY);
+    ctx.strokeStyle = '#0d99ff';
+    ctx.lineWidth = 1 / zoom;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(topCenterX, rotY, halfHandle + 1 / zoom, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  private renderSnapGuides(
+    ctx: CanvasRenderingContext2D,
+    guides: SnapGuide[],
+    zoom: number
+  ) {
+    ctx.save();
+    ctx.strokeStyle = '#ff007f'; // Bright magenta snap line matching Figma
+    ctx.lineWidth = 1 / zoom;
+    ctx.setLineDash([3 / zoom, 3 / zoom]);
+
+    for (const g of guides) {
+      ctx.beginPath();
+      if (g.type === 'vertical') {
+        ctx.moveTo(g.position, g.from);
+        ctx.lineTo(g.position, g.to);
+      } else {
+        ctx.moveTo(g.from, g.position);
+        ctx.lineTo(g.to, g.position);
+      }
+      ctx.stroke();
     }
 
     ctx.restore();
