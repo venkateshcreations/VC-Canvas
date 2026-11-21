@@ -12,6 +12,8 @@ import {
   ArrowNode,
   PathNode,
   ImageNode,
+  ComponentNode,
+  InstanceNode,
 } from '../document/types';
 import { CoordinateTransform } from './CoordinateTransform';
 import { GridRenderer } from './GridRenderer';
@@ -191,6 +193,12 @@ export class CanvasEngine {
       case 'group':
         this.renderGroup(ctx, node as GroupNode, visibleWorld);
         break;
+      case 'component':
+        this.renderComponent(ctx, node as ComponentNode, visibleWorld);
+        break;
+      case 'instance':
+        this.renderInstance(ctx, node as InstanceNode, visibleWorld);
+        break;
       case 'rectangle':
         this.renderRectangle(ctx, node as RectangleNode);
         break;
@@ -266,6 +274,53 @@ export class CanvasEngine {
     node: GroupNode,
     visibleWorld: { x: number; y: number; width: number; height: number }
   ) {
+    if (node.children && node.children.length > 0) {
+      for (const child of node.children) {
+        if (child.visible) {
+          this.renderNode(ctx, child, visibleWorld);
+        }
+      }
+    }
+  }
+
+  private renderComponent(
+    ctx: CanvasRenderingContext2D,
+    node: ComponentNode,
+    visibleWorld: { x: number; y: number; width: number; height: number }
+  ) {
+    // Component Header Label in purple
+    ctx.font = 'bold 11px Inter, sans-serif';
+    ctx.fillStyle = '#a855f7';
+    ctx.fillText(node.name, node.x, node.y - 6);
+
+    // Subtle component boundary
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.4)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(node.x, node.y, node.width, node.height);
+
+    if (node.children && node.children.length > 0) {
+      for (const child of node.children) {
+        if (child.visible) {
+          this.renderNode(ctx, child, visibleWorld);
+        }
+      }
+    }
+  }
+
+  private renderInstance(
+    ctx: CanvasRenderingContext2D,
+    node: InstanceNode,
+    visibleWorld: { x: number; y: number; width: number; height: number }
+  ) {
+    // Instance Header Label in cyan/purple
+    ctx.font = '11px Inter, sans-serif';
+    ctx.fillStyle = '#8b5cf6';
+    ctx.fillText(node.name, node.x, node.y - 6);
+
+    ctx.strokeStyle = 'rgba(139, 92, 246, 0.3)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(node.x, node.y, node.width, node.height);
+
     if (node.children && node.children.length > 0) {
       for (const child of node.children) {
         if (child.visible) {

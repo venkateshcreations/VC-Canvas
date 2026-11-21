@@ -1,4 +1,5 @@
 import { CanvasForgeDocument } from './types';
+import { DEFAULT_DESIGN_TOKENS } from '../tokens/TokenManager';
 
 export function createDefaultProject(name: string = 'Untitled Project'): CanvasForgeDocument {
   const timestamp = Date.now();
@@ -291,6 +292,7 @@ export function createDefaultProject(name: string = 'Untitled Project'): CanvasF
         ],
       },
     ],
+    designTokens: DEFAULT_DESIGN_TOKENS,
     metadata: {
       author: 'User',
       description: 'Standard CanvasForge starter project',

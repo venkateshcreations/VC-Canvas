@@ -9,7 +9,9 @@ export type SceneNodeType =
   | 'arrow'
   | 'text'
   | 'image'
-  | 'path';
+  | 'path'
+  | 'component'
+  | 'instance';
 
 export interface ColorStop {
   color: string;
@@ -197,6 +199,44 @@ export interface ImageNode extends BaseNode {
   maskNodeId?: string;
 }
 
+export type ComponentPropertyType = 'text' | 'boolean' | 'variant';
+
+export interface ComponentProperty {
+  id: string;
+  name: string;
+  type: ComponentPropertyType;
+  defaultValue: string | boolean;
+  options?: string[]; // For variant options e.g. ['Primary', 'Secondary', 'Outline']
+  nodeTargetId?: string; // Which child node this property binds to
+  nodeTargetField?: 'text' | 'visible'; // Which property is bound
+}
+
+export interface ComponentVariant {
+  id: string;
+  name: string;
+  properties: Record<string, string>; // e.g. { Variant: 'Primary', State: 'Default' }
+  nodeSnapshot: SceneNode; // The node definition for this variant
+}
+
+export interface ComponentNode extends BaseNode {
+  type: 'component';
+  componentId: string;
+  description?: string;
+  properties?: ComponentProperty[];
+  variants?: ComponentVariant[];
+  currentVariantId?: string;
+  children: SceneNode[];
+}
+
+export interface InstanceNode extends BaseNode {
+  type: 'instance';
+  componentId: string; // Reference to master ComponentNode.componentId
+  variantProperties?: Record<string, string>;
+  propertyValues?: Record<string, string | boolean>;
+  overrides?: Record<string, Partial<SceneNode>>;
+  children: SceneNode[]; // Resolved from master + overrides
+}
+
 export type SceneNode =
   | RectangleNode
   | EllipseNode
@@ -208,7 +248,45 @@ export type SceneNode =
   | ArrowNode
   | TextNode
   | PathNode
-  | ImageNode;
+  | ImageNode
+  | ComponentNode
+  | InstanceNode;
+
+export interface ColorToken {
+  id: string;
+  name: string;
+  value: string;
+  description?: string;
+}
+
+export interface TypographyToken {
+  id: string;
+  name: string;
+  fontFamily: string;
+  fontSize: number;
+  fontWeight: number | string;
+  lineHeight: number;
+  letterSpacing?: number;
+}
+
+export interface SpacingToken {
+  id: string;
+  name: string;
+  value: number;
+}
+
+export interface RadiusToken {
+  id: string;
+  name: string;
+  value: number;
+}
+
+export interface DesignTokenLibrary {
+  colors: ColorToken[];
+  typography: TypographyToken[];
+  spacing: SpacingToken[];
+  radii: RadiusToken[];
+}
 
 export interface DocumentPage {
   id: string;
@@ -232,6 +310,7 @@ export interface CanvasForgeDocument {
   activePageId: string;
   pages: DocumentPage[];
   metadata: DocumentMetadata;
+  designTokens?: DesignTokenLibrary;
 }
 
 export type ToolType =

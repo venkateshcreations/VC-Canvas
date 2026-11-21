@@ -31,6 +31,9 @@ import {
   TextNode,
   ImageNode,
   FrameNode,
+  ComponentNode,
+  InstanceNode,
+  ComponentProperty,
   PaintStyle,
   StrokeStyle,
   EffectStyle,
@@ -47,7 +50,11 @@ export const RightInspector: React.FC = () => {
   const {
     document: doc,
     selectedIds,
+    setSelectedIds,
     updateNode,
+    insertComponentInstance,
+    detachSelectedInstance,
+    updateComponentProperty,
   } = useDocumentStore();
 
   const [expandedRadii, setExpandedRadii] = useState(false);
@@ -96,6 +103,28 @@ export const RightInspector: React.FC = () => {
   const isText = selectedNode.type === 'text';
   const isImage = selectedNode.type === 'image';
   const isFrame = selectedNode.type === 'frame';
+  const isComp = selectedNode.type === 'component';
+  const isInst = selectedNode.type === 'instance';
+
+  const findMasterComponent = (nodes: SceneNode[], compId: string): ComponentNode | null => {
+    for (const n of nodes) {
+      if (n.type === 'component' && (n as ComponentNode).componentId === compId) {
+        return n as ComponentNode;
+      }
+      if (n.children) {
+        const res = findMasterComponent(n.children, compId);
+        if (res) return res;
+      }
+    }
+    return null;
+  };
+
+  const masterComp = isInst
+    ? doc.pages.reduce<ComponentNode | null>(
+        (found, p) => found || findMasterComponent(p.nodes, (selectedNode as InstanceNode).componentId),
+        null
+      )
+    : null;
 
   const getFramePadding = (): [number, number, number, number] => {
     if (selectedNode.type !== 'frame') return [0, 0, 0, 0];
@@ -243,6 +272,140 @@ export const RightInspector: React.FC = () => {
       </div>
 
       <div className="p-3 flex flex-col gap-4">
+        {/* Master Component Controls */}
+        {isComp && (
+          <div className="p-2.5 rounded bg-purple-950/30 border border-purple-500/40 flex flex-col gap-2">
+            <div className="flex items-center justify-between text-purple-400 font-semibold text-[11px]">
+              <span className="flex items-center gap-1">
+                <span>❖</span> MASTER COMPONENT
+              </span>
+              <button
+                onClick={() => insertComponentInstance((selectedNode as ComponentNode).componentId)}
+                className="text-[10px] bg-purple-600 hover:bg-purple-700 text-white px-2 py-0.5 rounded transition-colors"
+              >
+                + Instance
+              </button>
+            </div>
+            <p className="text-[10px] text-ui-muted">
+              Editing this component automatically updates all linked instances across the project.
+            </p>
+
+            {/* Exposed Component Properties */}
+            <div className="border-t border-purple-500/20 pt-2 flex flex-col gap-1.5">
+              <div className="flex items-center justify-between text-[10px] text-ui-muted font-medium">
+                <span>EXPOSED PROPERTIES</span>
+                <button
+                  onClick={() => {
+                    const propName = prompt('Enter text property name (e.g., Label):');
+                    if (!propName) return;
+                    const textChild = (selectedNode as ComponentNode).children.find((c) => c.type === 'text');
+                    const newProp: ComponentProperty = {
+                      id: `prop_${Date.now()}`,
+                      name: propName,
+                      type: 'text',
+                      defaultValue: textChild ? (textChild as any).text : 'Sample',
+                      nodeTargetId: textChild?.id,
+                      nodeTargetField: 'text',
+                    };
+                    updateComponentProperty((selectedNode as ComponentNode).componentId, newProp);
+                  }}
+                  className="text-purple-400 hover:underline text-[10px]"
+                >
+                  + Add Property
+                </button>
+              </div>
+
+              {((selectedNode as ComponentNode).properties || []).map((prop) => (
+                <div key={prop.id} className="flex items-center justify-between bg-ui-bg/70 px-2 py-1 rounded text-[11px]">
+                  <span className="text-ui-text font-mono">{prop.name}</span>
+                  <span className="text-[10px] text-ui-muted capitalize">{prop.type}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Component Instance Controls */}
+        {isInst && (
+          <div className="p-2.5 rounded bg-cyan-950/30 border border-cyan-500/40 flex flex-col gap-2">
+            <div className="flex items-center justify-between text-cyan-400 font-semibold text-[11px]">
+              <span className="flex items-center gap-1">
+                <span>◇</span> INSTANCE
+              </span>
+              <button
+                onClick={detachSelectedInstance}
+                className="text-[10px] bg-ui-hover hover:bg-red-500/80 hover:text-white text-ui-text px-2 py-0.5 rounded transition-colors border border-ui-border"
+              >
+                Detach
+              </button>
+            </div>
+            <div className="text-[10px] text-ui-muted flex items-center justify-between">
+              <span>Main: {masterComp ? masterComp.name.replace(/^❖\s*/, '') : 'Linked Component'}</span>
+              {masterComp && (
+                <button
+                  onClick={() => setSelectedIds([masterComp.id])}
+                  className="text-cyan-400 hover:underline"
+                >
+                  Go to Main
+                </button>
+              )}
+            </div>
+
+            {/* Overrides and Property Values */}
+            {masterComp && masterComp.properties && masterComp.properties.length > 0 && (
+              <div className="border-t border-cyan-500/20 pt-2 flex flex-col gap-2">
+                <span className="text-[10px] text-ui-muted font-medium">COMPONENT VALUES</span>
+                {masterComp.properties.map((prop) => {
+                  const currentVal =
+                    (selectedNode as InstanceNode).propertyValues?.[prop.name] ?? prop.defaultValue;
+
+                  if (prop.type === 'text') {
+                    return (
+                      <div key={prop.id} className="flex flex-col gap-1">
+                        <span className="text-[10px] text-ui-muted">{prop.name}</span>
+                        <input
+                          type="text"
+                          value={String(currentVal)}
+                          onChange={(e) => {
+                            const updatedVals = {
+                              ...((selectedNode as InstanceNode).propertyValues || {}),
+                              [prop.name]: e.target.value,
+                            };
+                            updateNode(selectedNode.id, { propertyValues: updatedVals });
+                          }}
+                          className="bg-ui-bg border border-ui-border rounded px-2 py-1 text-xs text-ui-text outline-none"
+                        />
+                      </div>
+                    );
+                  }
+
+                  if (prop.type === 'boolean') {
+                    return (
+                      <div key={prop.id} className="flex items-center justify-between">
+                        <span className="text-[11px] text-ui-text">{prop.name}</span>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(currentVal)}
+                          onChange={(e) => {
+                            const updatedVals = {
+                              ...((selectedNode as InstanceNode).propertyValues || {}),
+                              [prop.name]: e.target.checked,
+                            };
+                            updateNode(selectedNode.id, { propertyValues: updatedVals });
+                          }}
+                          className="rounded accent-cyan-400 cursor-pointer"
+                        />
+                      </div>
+                    );
+                  }
+
+                  return null;
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Transform / Geometry */}
         <div>
           <div className="text-[11px] font-semibold text-ui-muted tracking-wider mb-2">LAYOUT & POSITION</div>

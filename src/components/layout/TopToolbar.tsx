@@ -18,6 +18,7 @@ import {
   Play,
   Download,
   Layout,
+  Component,
   Undo2,
   Redo2,
 } from 'lucide-react';
@@ -40,6 +41,8 @@ export const TopToolbar: React.FC = () => {
     canRedo,
     addNode,
     createFrameFromPreset,
+    createComponentFromSelection,
+    selectedIds,
     document: doc,
   } = useDocumentStore();
 
@@ -188,6 +191,20 @@ export const TopToolbar: React.FC = () => {
             ))}
           </optgroup>
         </select>
+
+        {/* Create Component Button */}
+        <button
+          onClick={createComponentFromSelection}
+          disabled={selectedIds.length === 0}
+          title={selectedIds.length === 0 ? 'Select layer to create component' : 'Create Component (Ctrl+Alt+K)'}
+          className={`p-1.5 rounded flex items-center gap-1 transition-colors ${
+            selectedIds.length > 0
+              ? 'text-purple-400 hover:text-white hover:bg-purple-600 shadow-sm'
+              : 'text-ui-muted opacity-30 cursor-not-allowed'
+          }`}
+        >
+          <Component className="w-4 h-4" />
+        </button>
 
         <div className="h-4 w-px bg-ui-border mx-1.5" />
 

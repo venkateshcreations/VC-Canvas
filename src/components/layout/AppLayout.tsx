@@ -33,6 +33,7 @@ export const AppLayout: React.FC = () => {
     resetViewport,
     setViewport,
     viewport,
+    createComponentFromSelection,
   } = useDocumentStore();
 
   // Global Keyboard Shortcuts (Figma-standard)
@@ -66,6 +67,9 @@ export const AppLayout: React.FC = () => {
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'v') {
         e.preventDefault();
         paste();
+      } else if (isCmdOrCtrl && e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        createComponentFromSelection();
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'g') {
         e.preventDefault();
         if (e.shiftKey) ungroupSelected();

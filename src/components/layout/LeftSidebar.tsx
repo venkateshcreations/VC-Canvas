@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Layers,
   Component,
@@ -15,12 +15,18 @@ import {
   Type,
   Minus,
   Layout,
+  Download,
+  Upload,
+  Palette,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
-import { SceneNode } from '../../core/document/types';
+import { SceneNode, ComponentNode, DesignTokenLibrary } from '../../core/document/types';
+import { TokenManager, DEFAULT_DESIGN_TOKENS } from '../../core/tokens/TokenManager';
 
 export const LeftSidebar: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'layers' | 'assets' | 'mcp'>('layers');
+  const tokenFileInputRef = useRef<HTMLInputElement | null>(null);
+
   const {
     document: doc,
     selectedIds,
@@ -28,6 +34,9 @@ export const LeftSidebar: React.FC = () => {
     hoveredId,
     setHoveredId,
     updateNode,
+    createComponentFromSelection,
+    insertComponentInstance,
+    updateDesignTokens,
   } = useDocumentStore();
 
   const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
@@ -36,6 +45,10 @@ export const LeftSidebar: React.FC = () => {
     switch (type) {
       case 'frame':
         return <Layout className="w-3.5 h-3.5 text-ui-accent" />;
+      case 'component':
+        return <Component className="w-3.5 h-3.5 text-purple-400 font-bold" />;
+      case 'instance':
+        return <Component className="w-3.5 h-3.5 text-cyan-400" />;
       case 'rectangle':
         return <Square className="w-3.5 h-3.5 text-amber-400" />;
       case 'ellipse':
@@ -219,10 +232,163 @@ export const LeftSidebar: React.FC = () => {
         )}
 
         {activeTab === 'assets' && (
-          <div className="py-4 text-center text-ui-muted text-xs">
-            <Component className="w-8 h-8 mx-auto mb-2 opacity-40" />
-            <p className="font-medium text-ui-text">Design Assets</p>
-            <p className="mt-1">Components and color styles will appear here.</p>
+          <div className="flex flex-col gap-4 text-xs">
+            {/* Components Section */}
+            <div>
+              <div className="flex items-center justify-between text-[11px] font-semibold text-ui-muted px-1 py-1 mb-1">
+                <span>COMPONENTS</span>
+                <button
+                  onClick={createComponentFromSelection}
+                  disabled={selectedIds.length === 0}
+                  title={selectedIds.length === 0 ? 'Select an object first' : 'Create Component from selection'}
+                  className={`text-[10px] px-1.5 py-0.5 rounded flex items-center gap-1 ${
+                    selectedIds.length > 0
+                      ? 'bg-purple-600 text-white hover:bg-purple-700'
+                      : 'bg-ui-bg text-ui-muted opacity-40 cursor-not-allowed'
+                  }`}
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Create</span>
+                </button>
+              </div>
+
+              {(() => {
+                const findAllComps = (nodes: SceneNode[]): ComponentNode[] => {
+                  const res: ComponentNode[] = [];
+                  for (const n of nodes) {
+                    if (n.type === 'component') res.push(n as ComponentNode);
+                    if (n.children) res.push(...findAllComps(n.children));
+                  }
+                  return res;
+                };
+                const comps = doc.pages.flatMap((p) => findAllComps(p.nodes));
+
+                if (comps.length === 0) {
+                  return (
+                    <div className="py-4 text-center text-ui-muted text-[11px] bg-ui-bg/50 border border-ui-border rounded p-3">
+                      <Component className="w-6 h-6 mx-auto mb-1 text-purple-400 opacity-60" />
+                      <p className="font-medium text-ui-text">No Components</p>
+                      <p className="mt-0.5 text-[10px]">Select any layer and click "Create" or press Ctrl+Alt+K.</p>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="flex flex-col gap-1">
+                    {comps.map((c) => (
+                      <div
+                        key={c.id}
+                        className="flex items-center justify-between bg-ui-bg border border-ui-border rounded px-2 py-1.5 group hover:border-purple-500/50 transition-colors"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <Component className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                          <span className="truncate text-ui-text text-[11px]">{c.name.replace(/^❖\s*/, '')}</span>
+                        </div>
+                        <button
+                          onClick={() => insertComponentInstance(c.componentId)}
+                          title="Insert instance on canvas"
+                          className="text-[10px] bg-ui-hover hover:bg-purple-600 hover:text-white px-2 py-0.5 rounded text-ui-text transition-colors shrink-0"
+                        >
+                          + Insert
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div className="h-px bg-ui-border" />
+
+            {/* Design Tokens Section */}
+            <div>
+              <div className="flex items-center justify-between text-[11px] font-semibold text-ui-muted px-1 py-1 mb-2">
+                <span>DESIGN TOKENS</span>
+                <div className="flex items-center gap-1">
+                  <input
+                    ref={tokenFileInputRef}
+                    type="file"
+                    accept=".json"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = (ev) => {
+                        const content = ev.target?.result as string;
+                        const res = TokenManager.importTokensFromJSON(content);
+                        if (res.success && res.tokens) {
+                          updateDesignTokens(res.tokens);
+                        } else {
+                          alert(`Invalid tokens: ${res.error}`);
+                        }
+                      };
+                      reader.readAsText(file);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                  <button
+                    onClick={() => tokenFileInputRef.current?.click()}
+                    title="Import Tokens JSON"
+                    className="p-1 rounded hover:bg-ui-hover text-ui-muted hover:text-ui-text"
+                  >
+                    <Upload className="w-3 h-3" />
+                  </button>
+                  <button
+                    onClick={() => {
+                      const json = TokenManager.exportTokensToJSON(doc.designTokens || DEFAULT_DESIGN_TOKENS);
+                      const blob = new Blob([json], { type: 'application/json' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `${doc.name.toLowerCase().replace(/\s+/g, '_')}_tokens.json`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    title="Export Tokens JSON"
+                    className="p-1 rounded hover:bg-ui-hover text-ui-muted hover:text-ui-text"
+                  >
+                    <Download className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Color Tokens */}
+              <div className="flex flex-col gap-1.5 mb-3">
+                <span className="text-[10px] text-ui-muted uppercase tracking-wider">Colors</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(doc.designTokens?.colors || DEFAULT_DESIGN_TOKENS.colors).slice(0, 6).map((color) => (
+                    <div
+                      key={color.id}
+                      title={`${color.name}: ${color.value}`}
+                      className="flex items-center gap-1.5 bg-ui-bg border border-ui-border rounded px-1.5 py-1"
+                    >
+                      <div
+                        className="w-3.5 h-3.5 rounded-sm border border-ui-border shrink-0"
+                        style={{ backgroundColor: color.value }}
+                      />
+                      <span className="truncate text-[10px] font-mono text-ui-text">{color.value}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Spacing Tokens */}
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[10px] text-ui-muted uppercase tracking-wider">Spacing Scale</span>
+                <div className="flex flex-wrap gap-1">
+                  {(doc.designTokens?.spacing || DEFAULT_DESIGN_TOKENS.spacing).map((sp) => (
+                    <span
+                      key={sp.id}
+                      title={sp.name}
+                      className="px-1.5 py-0.5 rounded bg-ui-bg border border-ui-border text-[10px] font-mono text-ui-text"
+                    >
+                      {sp.value}px
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
         )}
 

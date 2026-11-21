@@ -6,6 +6,10 @@ import {
   SceneNode,
   GroupNode,
   FrameNode,
+  ComponentNode,
+  InstanceNode,
+  ComponentProperty,
+  DesignTokenLibrary,
 } from './types';
 import { createDefaultProject } from './defaultProject';
 import { HistoryManager } from '../history/HistoryManager';
@@ -15,6 +19,8 @@ import { TransformManager } from '../canvas/TransformManager';
 import { CoordinateTransform } from '../canvas/CoordinateTransform';
 import { AutoLayoutEngine } from '../layout/AutoLayoutEngine';
 import { FramePreset } from '../layout/framePresets';
+import { ComponentEngine } from '../components/ComponentEngine';
+import { DEFAULT_DESIGN_TOKENS } from '../tokens/TokenManager';
 
 interface DocumentState {
   // Document State
@@ -68,6 +74,15 @@ interface DocumentState {
   createFrameFromPreset: (preset: FramePreset, pos?: { x: number; y: number }) => void;
   updateAutoLayout: (frameId: string, updates: Partial<FrameNode>) => void;
   moveNodeToParent: (nodeId: string, targetParentId: string | null) => void;
+
+  // Components & Design Systems
+  createComponentFromSelection: () => void;
+  insertComponentInstance: (componentId: string, pos?: { x: number; y: number }) => void;
+  detachSelectedInstance: () => void;
+  updateComponentProperty: (componentId: string, prop: ComponentProperty) => void;
+  setInstanceOverride: (instanceId: string, targetNodeId: string, updates: Partial<SceneNode>) => void;
+  setInstanceVariant: (instanceId: string, variantProps: Record<string, string>) => void;
+  updateDesignTokens: (tokens: DesignTokenLibrary) => void;
 
   // Grouping & Organization
   groupSelected: () => void;
@@ -379,10 +394,47 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       });
     };
 
-    const updatedPages = document.pages.map((page) => ({
+    let updatedPages = document.pages.map((page) => ({
       ...page,
       nodes: AutoLayoutEngine.runPageLayoutPass(updateInList(page.nodes)),
     }));
+
+    // If an edited node was a ComponentNode or belongs to one, sync all instances across the document!
+    const findMaster = (list: SceneNode[]): ComponentNode | null => {
+      for (const n of list) {
+        if (n.type === 'component') {
+          if (n.id === id) return n as ComponentNode;
+          const hasChild = (children: SceneNode[]): boolean => {
+            for (const c of children) {
+              if (c.id === id) return true;
+              if (c.children && hasChild(c.children)) return true;
+            }
+            return false;
+          };
+          if (n.children && hasChild(n.children)) {
+            return n as ComponentNode;
+          }
+        }
+        if (n.children) {
+          const res = findMaster(n.children);
+          if (res) return res;
+        }
+      }
+      return null;
+    };
+
+    let masterComp: ComponentNode | null = null;
+    for (const page of updatedPages) {
+      masterComp = findMaster(page.nodes);
+      if (masterComp) break;
+    }
+
+    if (masterComp) {
+      updatedPages = updatedPages.map((page) => ({
+        ...page,
+        nodes: ComponentEngine.syncAllInstances(page.nodes, masterComp!),
+      }));
+    }
 
     set({
       document: {
@@ -521,6 +573,285 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         pages: updatedPages,
       },
       selectedIds: [nodeId],
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  createComponentFromSelection: () => {
+    const { document, selectedIds, groupSelected } = get();
+    if (selectedIds.length === 0) return;
+
+    history.push(document);
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+
+    // If multiple items selected, group them first
+    let targetNodeId = selectedIds[0];
+    if (selectedIds.length > 1) {
+      groupSelected();
+      const afterGroupState = get();
+      targetNodeId = afterGroupState.selectedIds[0];
+    }
+
+    const currentDoc = get().document;
+    const curPage = currentDoc.pages.find((p) => p.id === currentDoc.activePageId) || currentDoc.pages[0];
+
+    const convertInList = (nodes: SceneNode[]): { updated: SceneNode[]; createdComp: ComponentNode | null } => {
+      let created: ComponentNode | null = null;
+      const list = nodes.map((n) => {
+        if (n.id === targetNodeId) {
+          created = ComponentEngine.createMasterComponent(n);
+          return created;
+        }
+        if (n.children) {
+          const res = convertInList(n.children);
+          if (res.createdComp) created = res.createdComp;
+          return { ...n, children: res.updated };
+        }
+        return n;
+      });
+      return { updated: list, createdComp: created };
+    };
+
+    const { updated, createdComp } = convertInList(curPage.nodes);
+    if (!createdComp) return;
+
+    const updatedPages = currentDoc.pages.map((p) => (p.id === curPage.id ? { ...p, nodes: updated } : p));
+
+    set({
+      document: {
+        ...currentDoc,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      selectedIds: [createdComp.id],
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  insertComponentInstance: (componentId: string, pos?: { x: number; y: number }) => {
+    const { document, viewport } = get();
+    history.push(document);
+
+    // Find master component across all pages
+    let master: ComponentNode | null = null;
+    const findMaster = (list: SceneNode[]): ComponentNode | null => {
+      for (const n of list) {
+        if (n.type === 'component' && (n as ComponentNode).componentId === componentId) {
+          return n as ComponentNode;
+        }
+        if (n.children) {
+          const res = findMaster(n.children);
+          if (res) return res;
+        }
+      }
+      return null;
+    };
+
+    for (const page of document.pages) {
+      master = findMaster(page.nodes);
+      if (master) break;
+    }
+
+    if (!master) return;
+
+    const centerWorld = pos || CoordinateTransform.screenToWorld(600, 400, viewport);
+    const instance = ComponentEngine.createInstance(master, centerWorld);
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const updatedPages = document.pages.map((p) => {
+      if (p.id === activePage.id) {
+        return {
+          ...p,
+          nodes: [...p.nodes, instance],
+        };
+      }
+      return p;
+    });
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      selectedIds: [instance.id],
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  detachSelectedInstance: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length !== 1) return;
+
+    history.push(document);
+    const instanceId = selectedIds[0];
+
+    const detachInList = (nodes: SceneNode[]): { updated: SceneNode[]; detachedFrame: FrameNode | null } => {
+      let detached: FrameNode | null = null;
+      const list = nodes.map((n) => {
+        if (n.id === instanceId && n.type === 'instance') {
+          detached = ComponentEngine.detachInstance(n as InstanceNode);
+          return detached;
+        }
+        if (n.children) {
+          const res = detachInList(n.children);
+          if (res.detachedFrame) detached = res.detachedFrame;
+          return { ...n, children: res.updated };
+        }
+        return n;
+      });
+      return { updated: list, detachedFrame: detached };
+    };
+
+    const updatedPages = document.pages.map((p) => ({
+      ...p,
+      nodes: detachInList(p.nodes).updated,
+    }));
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  updateComponentProperty: (componentId: string, prop: ComponentProperty) => {
+    const { document } = get();
+    history.push(document);
+
+    const updateCompInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (n.type === 'component' && (n as ComponentNode).componentId === componentId) {
+          const comp = n as ComponentNode;
+          const existingProps = comp.properties || [];
+          const idx = existingProps.findIndex((p) => p.id === prop.id);
+          const updatedProps = idx >= 0 ? [...existingProps] : [...existingProps, prop];
+          if (idx >= 0) updatedProps[idx] = prop;
+          return { ...comp, properties: updatedProps };
+        }
+        if (n.children) {
+          return { ...n, children: updateCompInList(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const updatedPages = document.pages.map((p) => ({
+      ...p,
+      nodes: updateCompInList(p.nodes),
+    }));
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  setInstanceOverride: (instanceId: string, targetNodeId: string, updates: Partial<SceneNode>) => {
+    const { document } = get();
+    history.push(document);
+
+    const overrideInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (n.id === instanceId && n.type === 'instance') {
+          return ComponentEngine.setInstanceOverride(n as InstanceNode, targetNodeId, updates);
+        }
+        if (n.children) {
+          return { ...n, children: overrideInList(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const updatedPages = document.pages.map((p) => ({
+      ...p,
+      nodes: overrideInList(p.nodes),
+    }));
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  setInstanceVariant: (instanceId: string, variantProps: Record<string, string>) => {
+    const { document } = get();
+    history.push(document);
+
+    let master: ComponentNode | null = null;
+    const findMasterByCompId = (list: SceneNode[], compId: string): ComponentNode | null => {
+      for (const n of list) {
+        if (n.type === 'component' && (n as ComponentNode).componentId === compId) {
+          return n as ComponentNode;
+        }
+        if (n.children) {
+          const res = findMasterByCompId(n.children, compId);
+          if (res) return res;
+        }
+      }
+      return null;
+    };
+
+    const switchInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (n.id === instanceId && n.type === 'instance') {
+          const inst = n as InstanceNode;
+          for (const page of document.pages) {
+            master = findMasterByCompId(page.nodes, inst.componentId);
+            if (master) break;
+          }
+          if (master) {
+            return ComponentEngine.switchVariant(inst, master, variantProps);
+          }
+        }
+        if (n.children) {
+          return { ...n, children: switchInList(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const updatedPages = document.pages.map((p) => ({
+      ...p,
+      nodes: switchInList(p.nodes),
+    }));
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  updateDesignTokens: (tokens: DesignTokenLibrary) => {
+    const { document } = get();
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        designTokens: tokens,
+      },
       isDirty: true,
     });
     get().triggerAutosave();
