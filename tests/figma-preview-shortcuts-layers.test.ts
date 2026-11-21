@@ -266,4 +266,112 @@ describe('Figma Experience: Layer Reordering, Selection Stability & Prototype Pr
     expect(protoState.currentFrameId).toBe('proto_frame_main');
     expect(protoState.history).toEqual(['proto_frame_main']);
   });
+
+  it('nudgeSelected moves objects by 1px and 10px correctly', () => {
+    const store = useDocumentStore.getState();
+    const rect: RectangleNode = {
+      id: 'arrow_nudge_test',
+      name: 'Nudge Test',
+      type: 'rectangle',
+      x: 100,
+      y: 100,
+      width: 50,
+      height: 50,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      cornerRadius: 0,
+      fills: [],
+      strokes: [],
+      effects: [],
+    };
+    store.addNode(rect);
+    store.setSelectedIds(['arrow_nudge_test']);
+
+    // Nudge right 1px
+    store.nudgeSelected(1, 0);
+    let n = store.findNode('arrow_nudge_test');
+    expect(n?.x).toBe(101);
+    expect(n?.y).toBe(100);
+
+    // Nudge down 10px (Shift + ArrowDown)
+    store.nudgeSelected(0, 10);
+    n = store.findNode('arrow_nudge_test');
+    expect(n?.x).toBe(101);
+    expect(n?.y).toBe(110);
+
+    // Nudge left 10px and up 1px
+    store.nudgeSelected(-10, -1);
+    n = store.findNode('arrow_nudge_test');
+    expect(n?.x).toBe(91);
+    expect(n?.y).toBe(109);
+  });
+
+  it('moving a group moves all of its child elements together in lockstep', () => {
+    const store = useDocumentStore.getState();
+
+    const item1: RectangleNode = {
+      id: 'group_child_1',
+      name: 'Box 1',
+      type: 'rectangle',
+      x: 50,
+      y: 50,
+      width: 40,
+      height: 40,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      cornerRadius: 0,
+      fills: [],
+      strokes: [],
+      effects: [],
+    };
+    const item2: RectangleNode = {
+      id: 'group_child_2',
+      name: 'Box 2',
+      type: 'rectangle',
+      x: 100,
+      y: 50,
+      width: 40,
+      height: 40,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      cornerRadius: 0,
+      fills: [],
+      strokes: [],
+      effects: [],
+    };
+    store.addNode(item1);
+    store.addNode(item2);
+
+    store.setSelectedIds(['group_child_1', 'group_child_2']);
+    store.groupSelected();
+
+    const activePage = useDocumentStore.getState().document.pages.find((p) => p.id === useDocumentStore.getState().document.activePageId)!;
+    const groupNode = activePage.nodes.find((n) => n.type === 'group');
+    expect(groupNode).toBeDefined();
+    expect(groupNode!.children).toHaveLength(2);
+
+    const initialGroupX = groupNode!.x;
+    const initialGroupY = groupNode!.y;
+    const initialChild1X = groupNode!.children![0].x;
+    const initialChild2X = groupNode!.children![1].x;
+
+    // Move group by (dx=30, dy=20)
+    store.updateNode(groupNode!.id, { x: initialGroupX + 30, y: initialGroupY + 20 });
+
+    const movedGroup = store.findNode(groupNode!.id);
+    expect(movedGroup?.x).toBe(initialGroupX + 30);
+    expect(movedGroup?.y).toBe(initialGroupY + 20);
+
+    // All children inside the group MUST shift by (30, 20) in lockstep
+    expect(movedGroup?.children?.[0].x).toBe(initialChild1X + 30);
+    expect(movedGroup?.children?.[0].y).toBe(50 + 20);
+    expect(movedGroup?.children?.[1].x).toBe(initialChild2X + 30);
+    expect(movedGroup?.children?.[1].y).toBe(50 + 20);
+  });
 });

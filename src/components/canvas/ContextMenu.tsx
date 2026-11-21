@@ -31,6 +31,7 @@ export interface ContextMenuProps {
   worldY: number;
   targetNode: SceneNode | null;
   onClose: () => void;
+  onRename?: () => void;
 }
 
 export const ContextMenu: React.FC<ContextMenuProps> = ({
@@ -40,6 +41,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   worldY,
   targetNode,
   onClose,
+  onRename,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
   const [activeSubmenu, setActiveSubmenu] = useState<string | null>(null);
@@ -276,6 +278,17 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           >
             <span>Ungroup</span>
             <span className="text-[11px] text-zinc-400">Ctrl+Shift+G</span>
+          </button>
+
+          <button
+            onClick={() => {
+              if (onRename) onRename();
+              onClose();
+            }}
+            className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#0c8ce9] hover:text-white transition-colors text-left"
+          >
+            <span>Rename</span>
+            <span className="text-[11px] text-zinc-400">Ctrl+R</span>
           </button>
 
           <div className="h-px bg-zinc-700/60 my-1" />

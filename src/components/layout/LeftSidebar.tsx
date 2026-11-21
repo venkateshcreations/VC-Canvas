@@ -35,6 +35,7 @@ import { TokenManager, DEFAULT_DESIGN_TOKENS } from '../../core/tokens/TokenMana
 import { MCPManager } from '../../core/mcp/MCPManager';
 import { MCPTool } from '../../core/mcp/types';
 import { MCPToolExecutionModal } from '../mcp/MCPToolExecutionModal';
+import { ContextMenu } from '../canvas/ContextMenu';
 
 export const LeftSidebar: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'layers' | 'assets' | 'mcp'>('layers');
@@ -42,6 +43,11 @@ export const LeftSidebar: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [layerContextMenu, setLayerContextMenu] = useState<{
+    x: number;
+    y: number;
+    targetNode: SceneNode;
+  } | null>(null);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
   const tokenFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -147,6 +153,16 @@ export const LeftSidebar: React.FC = () => {
             e.stopPropagation();
             setRenamingId(node.id);
             setRenameValue(node.name);
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setSelectedIds([node.id]);
+            setLayerContextMenu({
+              x: e.clientX,
+              y: e.clientY,
+              targetNode: node,
+            });
           }}
           onMouseEnter={() => setHoveredId(node.id)}
           onMouseLeave={() => setHoveredId(null)}
@@ -666,6 +682,23 @@ export const LeftSidebar: React.FC = () => {
           tool={activeExecTool}
           isOpen={true}
           onClose={() => setActiveExecTool(null)}
+        />
+      )}
+
+      {/* Layers Panel Right-Click Context Menu (Figma Parity) */}
+      {layerContextMenu && (
+        <ContextMenu
+          x={layerContextMenu.x}
+          y={layerContextMenu.y}
+          worldX={layerContextMenu.targetNode.x}
+          worldY={layerContextMenu.targetNode.y}
+          targetNode={layerContextMenu.targetNode}
+          onClose={() => setLayerContextMenu(null)}
+          onRename={() => {
+            setRenamingId(layerContextMenu.targetNode.id);
+            setRenameValue(layerContextMenu.targetNode.name);
+            setLayerContextMenu(null);
+          }}
         />
       )}
     </aside>

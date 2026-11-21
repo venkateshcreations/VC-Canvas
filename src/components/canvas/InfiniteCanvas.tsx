@@ -349,19 +349,34 @@ export const InfiniteCanvas: React.FC = () => {
           const node = nodes[i];
           if (!node.visible || node.locked) continue;
 
-          // If node has children, check if a child was hit first
+          const insideBounds =
+            worldX >= node.x &&
+            worldX <= node.x + node.width &&
+            worldY >= node.y &&
+            worldY <= node.y + node.height;
+
+          // In Figma: A Group is a cohesive unit on canvas.
+          // Single-click on a group selects the GROUP itself so the whole group moves together.
+          // Only if _isDeepClick (double tap / Ctrl+click) or if the group is ALREADY selected do we drill down into children!
+          if (node.type === 'group') {
+            if (_isDeepClick || selectedIds.includes(node.id)) {
+              if (node.children && node.children.length > 0) {
+                const childHit = hitTestList(node.children);
+                if (childHit) return childHit;
+              }
+            }
+            if (insideBounds) return node;
+            continue;
+          }
+
+          // If node has children (e.g. frame), check if a child was hit first
           if (node.children && node.children.length > 0) {
             const childHit = hitTestList(node.children);
             if (childHit) return childHit;
           }
 
           // Check if cursor is within node bounds
-          if (
-            worldX >= node.x &&
-            worldX <= node.x + node.width &&
-            worldY >= node.y &&
-            worldY <= node.y + node.height
-          ) {
+          if (insideBounds) {
             return node;
           }
         }

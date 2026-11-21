@@ -14,6 +14,8 @@ import { AIDesignAssistantDialog } from '../ai/AIDesignAssistantDialog';
 import { PluginManagerDialog } from '../plugins/PluginManagerDialog';
 import { PluginPanelModal } from '../plugins/PluginPanelModal';
 import { useDocumentStore } from '../../core/document/DocumentStore';
+import { SceneNode, FrameNode } from '../../core/document/types';
+import { TransformManager } from '../../core/canvas/TransformManager';
 
 export const AppLayout: React.FC = () => {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -69,40 +71,55 @@ export const AppLayout: React.FC = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Don't intercept if user is typing in an input or textarea
       const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
+      if (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.isContentEditable ||
+        target.getAttribute('contenteditable') === 'true'
+      ) {
+        return;
+      }
 
+      // Always retrieve the latest state directly from Zustand to avoid any stale closure bugs!
+      const store = useDocumentStore.getState();
+      const currentSelectedIds = store.selectedIds;
+      const activeDoc = store.document;
+      const activePage = activeDoc.pages.find((p) => p.id === activeDoc.activePageId) || activeDoc.pages[0];
       const isCmdOrCtrl = e.ctrlKey || e.metaKey;
 
       if (isCmdOrCtrl && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        if (e.shiftKey) redo();
-        else undo();
+        if (e.shiftKey) store.redo();
+        else store.undo();
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'y') {
         e.preventDefault();
-        redo();
+        store.redo();
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        saveProjectLocally(e.shiftKey);
+        store.saveProjectLocally(e.shiftKey);
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'd') {
         e.preventDefault();
-        duplicateSelected();
+        store.duplicateSelected();
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'c') {
         e.preventDefault();
-        copySelected();
+        store.copySelected();
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'x') {
         e.preventDefault();
-        cutSelected();
+        store.cutSelected();
+      } else if (isCmdOrCtrl && e.shiftKey && e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        store.pasteToReplace();
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'v') {
         e.preventDefault();
-        paste();
+        store.paste();
       } else if (isCmdOrCtrl && e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        createComponentFromSelection();
+        store.createComponentFromSelection();
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'g') {
         e.preventDefault();
-        if (e.altKey) frameSelected();
-        else if (e.shiftKey) ungroupSelected();
-        else groupSelected();
+        if (e.altKey) store.frameSelected();
+        else if (e.shiftKey) store.ungroupSelected();
+        else store.groupSelected();
       } else if (
         e.code === 'BracketRight' ||
         e.key === ']' ||
@@ -111,9 +128,9 @@ export const AppLayout: React.FC = () => {
         // Figma layer reorder: ] alone or Ctrl+Shift+] brings to front, Ctrl+] brings forward
         e.preventDefault();
         if (e.shiftKey || !isCmdOrCtrl) {
-          bringToFront();
+          store.bringToFront();
         } else {
-          bringForward();
+          store.bringForward();
         }
       } else if (
         e.code === 'BracketLeft' ||
@@ -123,71 +140,109 @@ export const AppLayout: React.FC = () => {
         // Figma layer reorder: [ alone or Ctrl+Shift+[ sends to back, Ctrl+[ sends backward
         e.preventDefault();
         if (e.shiftKey || !isCmdOrCtrl) {
-          sendToBack();
+          store.sendToBack();
         } else {
-          sendBackward();
+          store.sendBackward();
         }
       } else if (isCmdOrCtrl && e.shiftKey && e.key.toLowerCase() === 'h') {
         e.preventDefault();
-        toggleVisibilitySelected();
+        store.toggleVisibilitySelected();
       } else if (isCmdOrCtrl && e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
-        toggleLockSelected();
+        store.toggleLockSelected();
       } else if (!isCmdOrCtrl && e.shiftKey && e.key.toUpperCase() === 'H') {
         e.preventDefault();
-        flipHorizontalSelected();
+        store.flipHorizontalSelected();
       } else if (!isCmdOrCtrl && e.shiftKey && e.key.toUpperCase() === 'V') {
         e.preventDefault();
-        flipVerticalSelected();
+        store.flipVerticalSelected();
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'r') {
         e.preventDefault();
-        toggleRulers();
+        store.toggleRulers();
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'j') {
         e.preventDefault();
-        if (isAiOpen) closeAi();
-        else openAi();
+        if (store.isAiOpen) store.closeAi();
+        else store.openAi();
       } else if (isCmdOrCtrl && e.key === '0') {
         e.preventDefault();
-        resetViewport();
+        store.resetViewport();
+      } else if (isCmdOrCtrl && e.key === '1') {
+        // Zoom to fit selection or canvas (Figma standard)
+        e.preventDefault();
+        const nodesToFit = currentSelectedIds.length > 0
+          ? currentSelectedIds.map((id) => store.findNode(id)).filter((n): n is SceneNode => n !== null)
+          : activePage.nodes;
+        if (nodesToFit.length > 0) {
+          const bounds = TransformManager.getCollectiveBounds(nodesToFit);
+          if (bounds) {
+            const screenW = window.innerWidth - 300;
+            const screenH = window.innerHeight - 100;
+            const zoomX = screenW / Math.max(1, bounds.width);
+            const zoomY = screenH / Math.max(1, bounds.height);
+            const newZoom = Math.min(2, Math.max(0.1, Math.min(zoomX, zoomY) * 0.85));
+            store.setViewport({
+              zoom: newZoom,
+              panX: (window.innerWidth / 2) - (bounds.x + bounds.width / 2) * newZoom,
+              panY: (window.innerHeight / 2) - (bounds.y + bounds.height / 2) * newZoom,
+            });
+          }
+        }
       } else if (isCmdOrCtrl && (e.key === '=' || e.key === '+')) {
         e.preventDefault();
-        setViewport({ zoom: viewport.zoom * 1.25 });
+        store.setViewport({ zoom: store.viewport.zoom * 1.25 });
       } else if (isCmdOrCtrl && (e.key === '-' || e.key === '_')) {
         e.preventDefault();
-        setViewport({ zoom: viewport.zoom * 0.8 });
+        store.setViewport({ zoom: store.viewport.zoom * 0.8 });
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'a') {
         e.preventDefault();
-        const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
-        setSelectedIds(activePage.nodes.map((n) => n.id));
+        store.setSelectedIds(activePage.nodes.map((n) => n.id));
+      } else if (!isCmdOrCtrl && e.shiftKey && e.key.toUpperCase() === 'A') {
+        // Figma Shift+A: Add Auto Layout
+        e.preventDefault();
+        if (currentSelectedIds.length === 1) {
+          const target = store.findNode(currentSelectedIds[0]);
+          if (target && target.type === 'frame') {
+            const cur = (target as FrameNode).layoutMode;
+            store.updateAutoLayout(target.id, { layoutMode: cur && cur !== 'none' ? 'none' : 'vertical' });
+          } else {
+            store.frameSelected();
+          }
+        } else if (currentSelectedIds.length > 1) {
+          store.frameSelected();
+        }
+      } else if (e.altKey && e.shiftKey && e.key.toUpperCase() === 'A') {
+        // Figma Alt+Shift+A: Remove Auto Layout
+        e.preventDefault();
+        for (const id of currentSelectedIds) {
+          store.updateAutoLayout(id, { layoutMode: 'none' });
+        }
       } else if (e.key === 'Enter') {
         // Figma: Enter drills down into children, Shift+Enter selects parent container
-        if (selectedIds.length === 1) {
+        if (currentSelectedIds.length === 1) {
           e.preventDefault();
-          const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
-          const currNode = findNode(selectedIds[0]);
+          const currNode = store.findNode(currentSelectedIds[0]);
           if (e.shiftKey) {
             // Select parent
             if (currNode && currNode.parentId) {
-              setSelectedIds([currNode.parentId]);
+              store.setSelectedIds([currNode.parentId]);
             }
           } else {
             // Drill down into children
             if (currNode && currNode.children && currNode.children.length > 0) {
               // Select top-most child (last item in children array)
-              setSelectedIds([currNode.children[currNode.children.length - 1].id]);
+              store.setSelectedIds([currNode.children[currNode.children.length - 1].id]);
             }
           }
         }
       } else if (e.key === 'Tab') {
         // Figma: Tab selects next sibling, Shift+Tab selects previous sibling
-        if (selectedIds.length === 1) {
+        if (currentSelectedIds.length === 1) {
           e.preventDefault();
-          const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
-          const currNode = findNode(selectedIds[0]);
+          const currNode = store.findNode(currentSelectedIds[0]);
           if (currNode) {
             let siblings = activePage.nodes;
             if (currNode.parentId) {
-              const parent = findNode(currNode.parentId);
+              const parent = store.findNode(currNode.parentId);
               if (parent && parent.children) siblings = parent.children;
             }
             if (siblings.length > 1) {
@@ -196,76 +251,52 @@ export const AppLayout: React.FC = () => {
                 const nextIdx = e.shiftKey
                   ? (idx - 1 + siblings.length) % siblings.length
                   : (idx + 1) % siblings.length;
-                setSelectedIds([siblings[nextIdx].id]);
+                store.setSelectedIds([siblings[nextIdx].id]);
               }
             }
           }
         }
-      } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
-        if (selectedIds.length > 0) {
+      } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Up', 'Down', 'Left', 'Right'].includes(e.key)) {
+        // Figma Arrow Keys: Nudge 1px, Shift + Arrow: Nudge 10px (Big Nudge)
+        if (currentSelectedIds.length > 0) {
           e.preventDefault();
           const step = e.shiftKey ? 10 : 1;
-          const dx = e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0;
-          const dy = e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0;
-          nudgeSelected(dx, dy);
+          const dx = (e.key === 'ArrowRight' || e.key === 'Right') ? step : (e.key === 'ArrowLeft' || e.key === 'Left') ? -step : 0;
+          const dy = (e.key === 'ArrowDown' || e.key === 'Down') ? step : (e.key === 'ArrowUp' || e.key === 'Up') ? -step : 0;
+          store.nudgeSelected(dx, dy);
         }
       } else if (e.key === 'Escape') {
-        setSelectedIds([]);
-        setActiveTool('select');
+        store.setSelectedIds([]);
+        store.setActiveTool('select');
       } else if (isCmdOrCtrl && e.key === 'Backspace') {
         e.preventDefault();
-        ungroupSelected();
+        store.ungroupSelected();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
-        deleteSelected();
+        store.deleteSelected();
       } else if (!isCmdOrCtrl && !e.altKey) {
         // Opacity shortcuts: 1=10%, 2=20%, ... 9=90%, 0=100% (Figma Standard)
-        if (selectedIds.length > 0 && /^[0-9]$/.test(e.key)) {
+        if (currentSelectedIds.length > 0 && /^[0-9]$/.test(e.key)) {
           e.preventDefault();
           const opacityVal = e.key === '0' ? 1 : Number(e.key) / 10;
-          for (const id of selectedIds) {
-            updateNode(id, { opacity: opacityVal });
+          for (const id of currentSelectedIds) {
+            store.updateNode(id, { opacity: opacityVal });
           }
-        } else if (e.key.toLowerCase() === 'v') setActiveTool('select');
-        else if (e.key.toLowerCase() === 'h') setActiveTool('hand');
-        else if (e.key.toLowerCase() === 'r') setActiveTool('rectangle');
-        else if (e.key.toLowerCase() === 'o') setActiveTool('ellipse');
-        else if (e.key.toLowerCase() === 't') setActiveTool('text');
-        else if (e.key.toLowerCase() === 'f') setActiveTool('frame');
-        else if (e.key.toLowerCase() === 'l') setActiveTool('line');
-        else if (e.key.toLowerCase() === 'p') setActiveTool('pen');
+        } else if (e.shiftKey && e.key.toUpperCase() === 'P') store.setActiveTool('pencil');
+        else if (e.key.toLowerCase() === 'v') store.setActiveTool('select');
+        else if (e.key.toLowerCase() === 'h') store.setActiveTool('hand');
+        else if (e.key.toLowerCase() === 'r') store.setActiveTool('rectangle');
+        else if (e.key.toLowerCase() === 'o') store.setActiveTool('ellipse');
+        else if (e.key.toLowerCase() === 't') store.setActiveTool('text');
+        else if (e.key.toLowerCase() === 'f') store.setActiveTool('frame');
+        else if (e.key.toLowerCase() === 'l') store.setActiveTool('line');
+        else if (e.key.toLowerCase() === 'p') store.setActiveTool('pen');
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    undo,
-    redo,
-    saveProjectLocally,
-    deleteSelected,
-    duplicateSelected,
-    copySelected,
-    cutSelected,
-    paste,
-    groupSelected,
-    ungroupSelected,
-    frameSelected,
-    bringForward,
-    sendBackward,
-    bringToFront,
-    sendToBack,
-    toggleVisibilitySelected,
-    toggleLockSelected,
-    flipHorizontalSelected,
-    flipVerticalSelected,
-    nudgeSelected,
-    toggleRulers,
-    setActiveTool,
-    resetViewport,
-    setViewport,
-    viewport,
-  ]);
+  }, []);
 
   return (
     <div className="flex flex-col h-screen w-screen bg-canvas-bg text-ui-text overflow-hidden font-sans">
