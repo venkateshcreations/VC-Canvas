@@ -1,0 +1,128 @@
+{
+  "id": "proj_mobile_design_system",
+  "version": "1.0.0",
+  "name": "Mobile UI Design System",
+  "createdAt": 1774128000000,
+  "updatedAt": 1774128000000,
+  "activePageId": "page_components",
+  "pages": [
+    {
+      "id": "page_components",
+      "name": "Components & Atoms",
+      "nodes": [
+        {
+          "id": "frame_button_primary",
+          "name": "Button / Primary",
+          "type": "FRAME",
+          "x": 60,
+          "y": 60,
+          "width": 320,
+          "height": 52,
+          "rotation": 0,
+          "opacity": 1,
+          "layoutMode": "flex-row",
+          "padding": [14, 24, 14, 24],
+          "gap": 10,
+          "alignItems": "center",
+          "justifyContent": "center",
+          "cornerRadius": 12,
+          "fills": [
+            {
+              "type": "solid",
+              "color": "#0ea5e9",
+              "opacity": 1
+            }
+          ],
+          "strokes": [],
+          "effects": [],
+          "children": [
+            {
+              "id": "text_btn_p",
+              "name": "Label",
+              "type": "TEXT",
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 22,
+              "rotation": 0,
+              "opacity": 1,
+              "text": "Confirm & Pay",
+              "fontSize": 16,
+              "fontFamily": "Inter",
+              "fontWeight": 600,
+              "textAlign": "center",
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#ffffff",
+                  "opacity": 1
+                }
+              ],
+              "strokes": [],
+              "effects": []
+            }
+          ]
+        },
+        {
+          "id": "frame_input_field",
+          "name": "Input / Text Field",
+          "type": "FRAME",
+          "x": 60,
+          "y": 140,
+          "width": 320,
+          "height": 50,
+          "rotation": 0,
+          "opacity": 1,
+          "layoutMode": "flex-row",
+          "padding": [12, 16, 12, 16],
+          "gap": 10,
+          "alignItems": "center",
+          "justifyContent": "start",
+          "cornerRadius": 10,
+          "fills": [
+            {
+              "type": "solid",
+              "color": "#18181b",
+              "opacity": 1
+            }
+          ],
+          "strokes": [
+            {
+              "color": "#27272a",
+              "weight": 1,
+              "align": "inside"
+            }
+          ],
+          "effects": [],
+          "children": [
+            {
+              "id": "text_input_placeholder",
+              "name": "Placeholder Text",
+              "type": "TEXT",
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 20,
+              "rotation": 0,
+              "opacity": 1,
+              "text": "name@example.com",
+              "fontSize": 14,
+              "fontFamily": "Inter",
+              "fontWeight": 400,
+              "textAlign": "left",
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#71717a",
+                  "opacity": 1
+                }
+              ],
+              "strokes": [],
+              "effects": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

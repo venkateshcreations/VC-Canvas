@@ -1,0 +1,17 @@
+{
+  "id": "com.canvasforge.sample-qr",
+  "name": "QR Code Frame Generator",
+  "version": "1.0.0",
+  "description": "Inserts a styled scannable QR code container frame with alignment eyes onto the canvas.",
+  "author": "CanvasForge Team",
+  "main": "main.js",
+  "permissions": [
+    "canvas:write"
+  ],
+  "commands": [
+    {
+      "id": "generate-qr",
+      "name": "Insert QR Code Frame"
+    }
+  ]
+}

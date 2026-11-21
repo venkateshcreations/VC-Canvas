@@ -1,6 +1,6 @@
 {
   "name": "canvasforge-studio",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "Professional Figma-Class Desktop Design Application",
   "main": "electron/main.cjs",
@@ -12,13 +12,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "start": "electron .",
-    "dev:desktop": "vite build && electron ."
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "electron",
-      "esbuild"
-    ]
+    "dev:desktop": "vite build && electron .",
+    "pack": "tsc && vite build && electron-builder --dir",
+    "dist:win": "tsc && vite build && electron-builder --win",
+    "dist:portable": "tsc && vite build && electron-builder --win portable"
   },
   "dependencies": {
     "clsx": "^2.1.1",
@@ -35,10 +32,46 @@
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "electron": "^34.2.0",
+    "electron-builder": "^26.18.0",
     "postcss": "^8.5.2",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.3",
     "vite": "^6.1.0",
     "vitest": "^3.0.5"
+  },
+  "build": {
+    "appId": "com.canvasforge.studio",
+    "productName": "CanvasForge Studio",
+    "copyright": "Copyright © 2026 CanvasForge Team",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "public/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "public/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "CanvasForge Studio"
+    }
   }
 }

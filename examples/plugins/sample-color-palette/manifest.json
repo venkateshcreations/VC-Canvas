@@ -1,0 +1,20 @@
+{
+  "id": "com.canvasforge.sample-palette",
+  "name": "Harmonic Palette Generator",
+  "version": "1.0.0",
+  "description": "Generates harmonized color swatches and applies them directly to canvas rectangles.",
+  "author": "CanvasForge Team",
+  "main": "main.js",
+  "ui": "ui.html",
+  "permissions": [
+    "canvas:read",
+    "canvas:write",
+    "ui:dialog"
+  ],
+  "commands": [
+    {
+      "id": "open-ui",
+      "name": "Open Color Harmonizer..."
+    }
+  ]
+}

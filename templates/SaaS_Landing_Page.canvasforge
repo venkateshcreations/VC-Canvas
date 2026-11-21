@@ -1,0 +1,219 @@
+{
+  "id": "proj_saas_landing_page",
+  "version": "1.0.0",
+  "name": "SaaS Platform Landing Page",
+  "createdAt": 1774128000000,
+  "updatedAt": 1774128000000,
+  "activePageId": "page_desktop_landing",
+  "pages": [
+    {
+      "id": "page_desktop_landing",
+      "name": "Desktop Landing Page",
+      "nodes": [
+        {
+          "id": "frame_hero",
+          "name": "Hero Section",
+          "type": "FRAME",
+          "x": 100,
+          "y": 80,
+          "width": 1200,
+          "height": 600,
+          "rotation": 0,
+          "opacity": 1,
+          "layoutMode": "flex-column",
+          "padding": [48, 64, 48, 64],
+          "gap": 24,
+          "alignItems": "center",
+          "justifyContent": "center",
+          "fills": [
+            {
+              "type": "solid",
+              "color": "#09090b",
+              "opacity": 1
+            }
+          ],
+          "strokes": [
+            {
+              "color": "#27272a",
+              "weight": 1,
+              "align": "inside"
+            }
+          ],
+          "effects": [],
+          "children": [
+            {
+              "id": "badge_announcement",
+              "name": "Release Badge",
+              "type": "FRAME",
+              "x": 0,
+              "y": 0,
+              "width": 260,
+              "height": 36,
+              "rotation": 0,
+              "opacity": 1,
+              "layoutMode": "flex-row",
+              "padding": [6, 16, 6, 16],
+              "gap": 8,
+              "alignItems": "center",
+              "justifyContent": "center",
+              "cornerRadius": 18,
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#18181b",
+                  "opacity": 1
+                }
+              ],
+              "strokes": [
+                {
+                  "color": "#3f3f46",
+                  "weight": 1,
+                  "align": "inside"
+                }
+              ],
+              "effects": [],
+              "children": [
+                {
+                  "id": "text_badge",
+                  "name": "Badge Copy",
+                  "type": "TEXT",
+                  "x": 0,
+                  "y": 0,
+                  "width": 220,
+                  "height": 20,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "text": "🚀 CanvasForge 1.0 is Live",
+                  "fontSize": 13,
+                  "fontFamily": "Inter",
+                  "fontWeight": 500,
+                  "textAlign": "center",
+                  "fills": [
+                    {
+                      "type": "solid",
+                      "color": "#38bdf8",
+                      "opacity": 1
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": []
+                }
+              ]
+            },
+            {
+              "id": "text_hero_title",
+              "name": "Hero Title",
+              "type": "TEXT",
+              "x": 0,
+              "y": 0,
+              "width": 900,
+              "height": 110,
+              "rotation": 0,
+              "opacity": 1,
+              "text": "The Offline-First Design Platform for Fast Teams",
+              "fontSize": 48,
+              "fontFamily": "Inter",
+              "fontWeight": 700,
+              "textAlign": "center",
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#ffffff",
+                  "opacity": 1
+                }
+              ],
+              "strokes": [],
+              "effects": []
+            },
+            {
+              "id": "text_hero_subtitle",
+              "name": "Hero Subtitle",
+              "type": "TEXT",
+              "x": 0,
+              "y": 0,
+              "width": 640,
+              "height": 56,
+              "rotation": 0,
+              "opacity": 1,
+              "text": "Create high-fidelity vector layouts, responsive prototypes, and connect Model Context Protocol tools without subscriptions or vendor lock-in.",
+              "fontSize": 18,
+              "fontFamily": "Inter",
+              "fontWeight": 400,
+              "textAlign": "center",
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#a1a1aa",
+                  "opacity": 1
+                }
+              ],
+              "strokes": [],
+              "effects": []
+            },
+            {
+              "id": "cta_button",
+              "name": "Primary CTA Button",
+              "type": "FRAME",
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 48,
+              "rotation": 0,
+              "opacity": 1,
+              "layoutMode": "flex-row",
+              "padding": [12, 28, 12, 28],
+              "gap": 8,
+              "alignItems": "center",
+              "justifyContent": "center",
+              "cornerRadius": 10,
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#6366f1",
+                  "opacity": 1
+                }
+              ],
+              "strokes": [],
+              "effects": [
+                {
+                  "type": "drop-shadow",
+                  "x": 0,
+                  "y": 8,
+                  "blur": 16,
+                  "color": "rgba(99, 102, 241, 0.4)"
+                }
+              ],
+              "children": [
+                {
+                  "id": "cta_button_text",
+                  "name": "CTA Label",
+                  "type": "TEXT",
+                  "x": 0,
+                  "y": 0,
+                  "width": 140,
+                  "height": 22,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "text": "Get Started Free",
+                  "fontSize": 15,
+                  "fontFamily": "Inter",
+                  "fontWeight": 600,
+                  "textAlign": "center",
+                  "fills": [
+                    {
+                      "type": "solid",
+                      "color": "#ffffff",
+                      "opacity": 1
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,133 @@
+{
+  "id": "proj_ecommerce_dashboard",
+  "version": "1.0.0",
+  "name": "E-Commerce Analytics Dashboard",
+  "createdAt": 1774128000000,
+  "updatedAt": 1774128000000,
+  "activePageId": "page_dashboard",
+  "pages": [
+    {
+      "id": "page_dashboard",
+      "name": "Metrics Overview",
+      "nodes": [
+        {
+          "id": "stat_card_revenue",
+          "name": "Stat Card / Revenue",
+          "type": "FRAME",
+          "x": 60,
+          "y": 60,
+          "width": 280,
+          "height": 140,
+          "rotation": 0,
+          "opacity": 1,
+          "layoutMode": "flex-column",
+          "padding": [20, 20, 20, 20],
+          "gap": 10,
+          "alignItems": "start",
+          "justifyContent": "center",
+          "cornerRadius": 14,
+          "fills": [
+            {
+              "type": "solid",
+              "color": "#18181b",
+              "opacity": 1
+            }
+          ],
+          "strokes": [
+            {
+              "color": "#27272a",
+              "weight": 1,
+              "align": "inside"
+            }
+          ],
+          "effects": [
+            {
+              "type": "drop-shadow",
+              "x": 0,
+              "y": 4,
+              "blur": 12,
+              "color": "rgba(0, 0, 0, 0.25)"
+            }
+          ],
+          "children": [
+            {
+              "id": "label_rev",
+              "name": "Metric Label",
+              "type": "TEXT",
+              "x": 0,
+              "y": 0,
+              "width": 180,
+              "height": 18,
+              "rotation": 0,
+              "opacity": 1,
+              "text": "Total Monthly Revenue",
+              "fontSize": 13,
+              "fontFamily": "Inter",
+              "fontWeight": 500,
+              "textAlign": "left",
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#a1a1aa",
+                  "opacity": 1
+                }
+              ],
+              "strokes": [],
+              "effects": []
+            },
+            {
+              "id": "val_rev",
+              "name": "Metric Value",
+              "type": "TEXT",
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 38,
+              "rotation": 0,
+              "opacity": 1,
+              "text": "$148,290",
+              "fontSize": 32,
+              "fontFamily": "Inter",
+              "fontWeight": 700,
+              "textAlign": "left",
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#ffffff",
+                  "opacity": 1
+                }
+              ],
+              "strokes": [],
+              "effects": []
+            },
+            {
+              "id": "trend_rev",
+              "name": "Metric Trend",
+              "type": "TEXT",
+              "x": 0,
+              "y": 0,
+              "width": 180,
+              "height": 18,
+              "rotation": 0,
+              "opacity": 1,
+              "text": "+18.4% vs last month",
+              "fontSize": 12,
+              "fontFamily": "Inter",
+              "fontWeight": 500,
+              "textAlign": "left",
+              "fills": [
+                {
+                  "type": "solid",
+                  "color": "#10b981",
+                  "opacity": 1
+                }
+              ],
+              "strokes": [],
+              "effects": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
