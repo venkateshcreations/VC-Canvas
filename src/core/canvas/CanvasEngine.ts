@@ -23,6 +23,7 @@ import { RulerRenderer } from './RulerRenderer';
 import { VectorShapeRenderer } from './VectorShapeRenderer';
 import { PaintEffectsEngine } from './PaintEffectsEngine';
 import { PrototypeEngine } from '../prototype/PrototypeEngine';
+import { SpatialIndex } from './SpatialIndex';
 
 export interface MarqueeSelection {
   startX: number;
@@ -35,6 +36,8 @@ export class CanvasEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private dpr: number = 1;
+  private spatialIndex: SpatialIndex | null = null;
+  private lastNodeCount: number = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -88,8 +91,23 @@ export class CanvasEngine {
     ctx.translate(viewport.panX, viewport.panY);
     ctx.scale(viewport.zoom, viewport.zoom);
 
-    // 2. Render Scene Nodes (bottom-to-top)
-    for (const node of nodes) {
+    // 2. Render Scene Nodes (bottom-to-top with spatial index acceleration for large scenes)
+    let nodesToRender = nodes;
+    if (nodes.length > 200) {
+      if (!this.spatialIndex || this.lastNodeCount !== nodes.length) {
+        this.spatialIndex = new SpatialIndex();
+        this.spatialIndex.build(nodes);
+        this.lastNodeCount = nodes.length;
+      }
+      nodesToRender = this.spatialIndex.queryVisible({
+        minX: visibleWorld.x,
+        minY: visibleWorld.y,
+        maxX: visibleWorld.x + visibleWorld.width,
+        maxY: visibleWorld.y + visibleWorld.height,
+      });
+    }
+
+    for (const node of nodesToRender) {
       if (!node.visible) continue;
       this.renderNode(ctx, node, visibleWorld);
     }
