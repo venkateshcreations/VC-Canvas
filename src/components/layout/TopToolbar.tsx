@@ -24,6 +24,7 @@ import {
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import { ToolType, ImageNode } from '../../core/document/types';
 import { CoordinateTransform } from '../../core/canvas/CoordinateTransform';
+import { FRAME_PRESETS } from '../../core/layout/framePresets';
 
 export const TopToolbar: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -38,6 +39,7 @@ export const TopToolbar: React.FC = () => {
     canUndo,
     canRedo,
     addNode,
+    createFrameFromPreset,
     document: doc,
   } = useDocumentStore();
 
@@ -150,6 +152,42 @@ export const TopToolbar: React.FC = () => {
         >
           <ImageIcon className="w-4 h-4" />
         </button>
+
+        {/* Frame Presets Quick Selector */}
+        <select
+          value=""
+          onChange={(e) => {
+            const preset = FRAME_PRESETS.find((p) => p.id === e.target.value);
+            if (preset) {
+              createFrameFromPreset(preset);
+            }
+            e.target.value = '';
+          }}
+          title="Insert Device Frame Preset"
+          className="h-7 px-1.5 text-[11px] bg-ui-bg hover:bg-ui-hover text-ui-muted hover:text-ui-text border border-ui-border rounded cursor-pointer outline-none transition-colors"
+        >
+          <option value="" disabled>+ Frame Preset</option>
+          <optgroup label="Desktop">
+            {FRAME_PRESETS.filter((p) => p.category === 'Desktop').map((p) => (
+              <option key={p.id} value={p.id}>{p.name} ({p.width}x{p.height})</option>
+            ))}
+          </optgroup>
+          <optgroup label="Tablet">
+            {FRAME_PRESETS.filter((p) => p.category === 'Tablet').map((p) => (
+              <option key={p.id} value={p.id}>{p.name} ({p.width}x{p.height})</option>
+            ))}
+          </optgroup>
+          <optgroup label="Mobile">
+            {FRAME_PRESETS.filter((p) => p.category === 'Mobile').map((p) => (
+              <option key={p.id} value={p.id}>{p.name} ({p.width}x{p.height})</option>
+            ))}
+          </optgroup>
+          <optgroup label="Social">
+            {FRAME_PRESETS.filter((p) => p.category === 'Social').map((p) => (
+              <option key={p.id} value={p.id}>{p.name} ({p.width}x{p.height})</option>
+            ))}
+          </optgroup>
+        </select>
 
         <div className="h-4 w-px bg-ui-border mx-1.5" />
 

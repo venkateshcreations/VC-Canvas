@@ -12,6 +12,14 @@ import {
   Layers,
   Underline,
   Strikethrough,
+  ArrowRight,
+  ArrowDown,
+  Maximize2,
+  Minimize2,
+  Rows,
+  Columns,
+  Box,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import {
@@ -22,11 +30,18 @@ import {
   ArrowNode,
   TextNode,
   ImageNode,
+  FrameNode,
   PaintStyle,
   StrokeStyle,
   EffectStyle,
   BlendMode,
+  LayoutMode,
+  PrimaryAxisAlign,
+  CounterAxisAlign,
+  SizingMode,
+  Constraints,
 } from '../../core/document/types';
+import { FRAME_PRESETS } from '../../core/layout/framePresets';
 
 export const RightInspector: React.FC = () => {
   const {
@@ -36,6 +51,7 @@ export const RightInspector: React.FC = () => {
   } = useDocumentStore();
 
   const [expandedRadii, setExpandedRadii] = useState(false);
+  const [expandedPadding, setExpandedPadding] = useState(false);
 
   const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
 
@@ -79,6 +95,35 @@ export const RightInspector: React.FC = () => {
   const isArrow = selectedNode.type === 'arrow';
   const isText = selectedNode.type === 'text';
   const isImage = selectedNode.type === 'image';
+  const isFrame = selectedNode.type === 'frame';
+
+  const getFramePadding = (): [number, number, number, number] => {
+    if (selectedNode.type !== 'frame') return [0, 0, 0, 0];
+    const pad = (selectedNode as FrameNode).padding;
+    if (!pad) return [0, 0, 0, 0];
+    if (Array.isArray(pad)) return pad;
+    return [pad, pad, pad, pad];
+  };
+
+  const setUnifiedPadding = (val: number) => {
+    updateNode(selectedNode.id, { padding: [val, val, val, val] });
+  };
+
+  const setIndividualPadding = (idx: 0 | 1 | 2 | 3, val: number) => {
+    const current = [...getFramePadding()] as [number, number, number, number];
+    current[idx] = Math.max(0, val);
+    updateNode(selectedNode.id, { padding: current });
+  };
+
+  const getConstraints = (): Constraints => {
+    return selectedNode.constraints || { horizontal: 'left', vertical: 'top' };
+  };
+
+  const updateConstraints = (updates: Partial<Constraints>) => {
+    updateNode(selectedNode.id, {
+      constraints: { ...getConstraints(), ...updates },
+    });
+  };
 
   // Helper for Fills
   const addFill = () => {
@@ -371,6 +416,311 @@ export const RightInspector: React.FC = () => {
               />
             </div>
           )}
+        </div>
+
+        {/* Frame & Auto Layout Panel */}
+        {isFrame && (
+          <div className="flex flex-col gap-3 border-t border-ui-border pt-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-ui-muted tracking-wider">FRAME PRESETS</span>
+            </div>
+            {/* Device Frame Presets Dropdown */}
+            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+              <span className="text-ui-muted text-[11px] w-14">Preset</span>
+              <select
+                onChange={(e) => {
+                  const p = FRAME_PRESETS.find((preset) => preset.id === e.target.value);
+                  if (p) {
+                    updateNode(selectedNode.id, { width: p.width, height: p.height, name: p.name });
+                  }
+                }}
+                defaultValue=""
+                className="w-full bg-transparent outline-none text-ui-text text-[11px]"
+              >
+                <option value="" disabled className="bg-ui-panel">Choose Preset...</option>
+                <optgroup label="Desktop" className="bg-ui-panel">
+                  {FRAME_PRESETS.filter((p) => p.category === 'Desktop').map((p) => (
+                    <option key={p.id} value={p.id} className="bg-ui-panel">
+                      {p.name} ({p.width}x{p.height})
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Tablet" className="bg-ui-panel">
+                  {FRAME_PRESETS.filter((p) => p.category === 'Tablet').map((p) => (
+                    <option key={p.id} value={p.id} className="bg-ui-panel">
+                      {p.name} ({p.width}x{p.height})
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Mobile" className="bg-ui-panel">
+                  {FRAME_PRESETS.filter((p) => p.category === 'Mobile').map((p) => (
+                    <option key={p.id} value={p.id} className="bg-ui-panel">
+                      {p.name} ({p.width}x{p.height})
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Social" className="bg-ui-panel">
+                  {FRAME_PRESETS.filter((p) => p.category === 'Social').map((p) => (
+                    <option key={p.id} value={p.id} className="bg-ui-panel">
+                      {p.name} ({p.width}x{p.height})
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            </div>
+
+            {/* Clip Content Toggle */}
+            <div className="flex items-center justify-between">
+              <span className="text-ui-muted text-[11px]">Clip Content</span>
+              <input
+                type="checkbox"
+                checked={(selectedNode as FrameNode).clipContent ?? true}
+                onChange={(e) => updateNode(selectedNode.id, { clipContent: e.target.checked })}
+                className="rounded accent-ui-accent cursor-pointer"
+              />
+            </div>
+
+            {/* Auto Layout Controls */}
+            <div className="border-t border-ui-border/60 pt-2 flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-ui-muted tracking-wider">AUTO LAYOUT</span>
+              </div>
+
+              {/* Layout Direction */}
+              <div className="flex items-center bg-ui-bg border border-ui-border rounded p-0.5">
+                {(
+                  [
+                    { mode: 'none', label: 'None' },
+                    { mode: 'horizontal', label: 'Horizontal →' },
+                    { mode: 'vertical', label: 'Vertical ↓' },
+                  ] as const
+                ).map(({ mode, label }) => {
+                  const isActive = ((selectedNode as FrameNode).layoutMode || 'none') === mode;
+                  return (
+                    <button
+                      key={mode}
+                      onClick={() => updateNode(selectedNode.id, { layoutMode: mode })}
+                      className={`flex-1 py-1 rounded text-center text-[10px] transition-colors ${
+                        isActive ? 'bg-ui-active text-white font-medium shadow-sm' : 'text-ui-muted hover:text-ui-text'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* When Auto Layout is active */}
+              {((selectedNode as FrameNode).layoutMode && (selectedNode as FrameNode).layoutMode !== 'none') && (
+                <div className="flex flex-col gap-2 mt-1">
+                  {/* Wrap Toggle */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-ui-muted text-[11px]">Wrap Content</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean((selectedNode as FrameNode).layoutWrap)}
+                      onChange={(e) => updateNode(selectedNode.id, { layoutWrap: e.target.checked })}
+                      className="rounded accent-ui-accent cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Gap / Item Spacing */}
+                  <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+                    <span className="text-ui-muted text-[11px] w-20">Item Gap</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={(selectedNode as FrameNode).itemSpacing ?? 8}
+                      onChange={(e) => updateNode(selectedNode.id, { itemSpacing: Math.max(0, Number(e.target.value)) })}
+                      className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
+                    />
+                    <span className="text-ui-muted text-[10px] ml-1">px</span>
+                  </div>
+
+                  {/* Padding */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-ui-muted text-[11px]">Padding</span>
+                      <button
+                        onClick={() => setExpandedPadding(!expandedPadding)}
+                        className="text-[10px] text-ui-accent hover:underline"
+                      >
+                        {expandedPadding ? 'Unified' : 'Individual'}
+                      </button>
+                    </div>
+
+                    {!expandedPadding ? (
+                      <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+                        <span className="text-ui-muted text-[11px] w-16">All</span>
+                        <input
+                          type="number"
+                          min="0"
+                          value={getFramePadding()[0]}
+                          onChange={(e) => setUnifiedPadding(Math.max(0, Number(e.target.value)))}
+                          className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
+                        />
+                        <span className="text-ui-muted text-[10px] ml-1">px</span>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-4 gap-1">
+                        {(['Top', 'Right', 'Bottom', 'Left'] as const).map((lbl, idx) => (
+                          <div key={lbl} className="flex flex-col bg-ui-bg border border-ui-border rounded p-1">
+                            <span className="text-[9px] text-ui-muted text-center">{lbl[0]}</span>
+                            <input
+                              type="number"
+                              min="0"
+                              value={getFramePadding()[idx as 0 | 1 | 2 | 3]}
+                              onChange={(e) => setIndividualPadding(idx as 0 | 1 | 2 | 3, Number(e.target.value))}
+                              className="w-full bg-transparent text-center outline-none font-mono text-ui-text text-[11px]"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Primary Axis Alignment & Distribution */}
+                  <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+                    <span className="text-ui-muted text-[11px] w-20">Distribution</span>
+                    <select
+                      value={(selectedNode as FrameNode).primaryAxisAlign || 'start'}
+                      onChange={(e) => updateNode(selectedNode.id, { primaryAxisAlign: e.target.value as PrimaryAxisAlign })}
+                      className="w-full bg-transparent outline-none text-ui-text text-[11px]"
+                    >
+                      <option value="start" className="bg-ui-panel">Start</option>
+                      <option value="center" className="bg-ui-panel">Center</option>
+                      <option value="end" className="bg-ui-panel">End</option>
+                      <option value="space-between" className="bg-ui-panel">Space Between</option>
+                    </select>
+                  </div>
+
+                  {/* Counter Axis Alignment */}
+                  <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+                    <span className="text-ui-muted text-[11px] w-20">Align</span>
+                    <select
+                      value={(selectedNode as FrameNode).counterAxisAlign || 'start'}
+                      onChange={(e) => updateNode(selectedNode.id, { counterAxisAlign: e.target.value as CounterAxisAlign })}
+                      className="w-full bg-transparent outline-none text-ui-text text-[11px]"
+                    >
+                      <option value="start" className="bg-ui-panel">Start</option>
+                      <option value="center" className="bg-ui-panel">Center</option>
+                      <option value="end" className="bg-ui-panel">End</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Responsive Sizing, Constraints & Min/Max */}
+        <div className="border-t border-ui-border pt-3 flex flex-col gap-2">
+          <div className="text-[11px] font-semibold text-ui-muted tracking-wider">RESPONSIVE & SIZING</div>
+          
+          {/* Horizontal Sizing Mode */}
+          <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+            <span className="text-ui-muted text-[11px] w-20">Width</span>
+            <select
+              value={selectedNode.layoutSizingHorizontal || 'fixed'}
+              onChange={(e) => updateNode(selectedNode.id, { layoutSizingHorizontal: e.target.value as SizingMode })}
+              className="w-full bg-transparent outline-none capitalize text-ui-text text-[11px]"
+            >
+              <option value="fixed" className="bg-ui-panel">Fixed Width</option>
+              {isFrame && <option value="hug" className="bg-ui-panel">Hug Contents</option>}
+              <option value="fill" className="bg-ui-panel">Fill Container</option>
+            </select>
+          </div>
+
+          {/* Vertical Sizing Mode */}
+          <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+            <span className="text-ui-muted text-[11px] w-20">Height</span>
+            <select
+              value={selectedNode.layoutSizingVertical || 'fixed'}
+              onChange={(e) => updateNode(selectedNode.id, { layoutSizingVertical: e.target.value as SizingMode })}
+              className="w-full bg-transparent outline-none capitalize text-ui-text text-[11px]"
+            >
+              <option value="fixed" className="bg-ui-panel">Fixed Height</option>
+              {isFrame && <option value="hug" className="bg-ui-panel">Hug Contents</option>}
+              <option value="fill" className="bg-ui-panel">Fill Container</option>
+            </select>
+          </div>
+
+          {/* Constraints (for children inside frames or artboards) */}
+          <div className="grid grid-cols-2 gap-2 mt-1">
+            <div className="flex flex-col bg-ui-bg border border-ui-border rounded p-1.5">
+              <span className="text-[10px] text-ui-muted mb-1">H-Constraint</span>
+              <select
+                value={getConstraints().horizontal}
+                onChange={(e) => updateConstraints({ horizontal: e.target.value as any })}
+                className="bg-transparent outline-none capitalize text-ui-text text-[11px]"
+              >
+                <option value="left" className="bg-ui-panel">Left</option>
+                <option value="center" className="bg-ui-panel">Center</option>
+                <option value="right" className="bg-ui-panel">Right</option>
+                <option value="scale" className="bg-ui-panel">Scale</option>
+                <option value="left-right" className="bg-ui-panel">Left & Right</option>
+              </select>
+            </div>
+
+            <div className="flex flex-col bg-ui-bg border border-ui-border rounded p-1.5">
+              <span className="text-[10px] text-ui-muted mb-1">V-Constraint</span>
+              <select
+                value={getConstraints().vertical}
+                onChange={(e) => updateConstraints({ vertical: e.target.value as any })}
+                className="bg-transparent outline-none capitalize text-ui-text text-[11px]"
+              >
+                <option value="top" className="bg-ui-panel">Top</option>
+                <option value="center" className="bg-ui-panel">Center</option>
+                <option value="bottom" className="bg-ui-panel">Bottom</option>
+                <option value="scale" className="bg-ui-panel">Scale</option>
+                <option value="top-bottom" className="bg-ui-panel">Top & Bottom</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Min / Max Dimensions */}
+          <div className="grid grid-cols-2 gap-2 mt-1">
+            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+              <span className="text-ui-muted w-10 text-[10px]">Min W</span>
+              <input
+                type="number"
+                placeholder="None"
+                value={selectedNode.minWidth ?? ''}
+                onChange={(e) => updateNode(selectedNode.id, { minWidth: e.target.value ? Number(e.target.value) : undefined })}
+                className="w-full bg-transparent text-right outline-none font-mono text-ui-text text-[11px]"
+              />
+            </div>
+            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+              <span className="text-ui-muted w-10 text-[10px]">Max W</span>
+              <input
+                type="number"
+                placeholder="None"
+                value={selectedNode.maxWidth ?? ''}
+                onChange={(e) => updateNode(selectedNode.id, { maxWidth: e.target.value ? Number(e.target.value) : undefined })}
+                className="w-full bg-transparent text-right outline-none font-mono text-ui-text text-[11px]"
+              />
+            </div>
+            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+              <span className="text-ui-muted w-10 text-[10px]">Min H</span>
+              <input
+                type="number"
+                placeholder="None"
+                value={selectedNode.minHeight ?? ''}
+                onChange={(e) => updateNode(selectedNode.id, { minHeight: e.target.value ? Number(e.target.value) : undefined })}
+                className="w-full bg-transparent text-right outline-none font-mono text-ui-text text-[11px]"
+              />
+            </div>
+            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
+              <span className="text-ui-muted w-10 text-[10px]">Max H</span>
+              <input
+                type="number"
+                placeholder="None"
+                value={selectedNode.maxHeight ?? ''}
+                onChange={(e) => updateNode(selectedNode.id, { maxHeight: e.target.value ? Number(e.target.value) : undefined })}
+                className="w-full bg-transparent text-right outline-none font-mono text-ui-text text-[11px]"
+              />
+            </div>
+          </div>
         </div>
 
         {/* Typography */}

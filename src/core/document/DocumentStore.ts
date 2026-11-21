@@ -5,12 +5,16 @@ import {
   ViewportTransform,
   SceneNode,
   GroupNode,
+  FrameNode,
 } from './types';
 import { createDefaultProject } from './defaultProject';
 import { HistoryManager } from '../history/HistoryManager';
 import { ProjectSerialization } from './serialization';
 import { SnapGuide } from '../canvas/SnappingEngine';
 import { TransformManager } from '../canvas/TransformManager';
+import { CoordinateTransform } from '../canvas/CoordinateTransform';
+import { AutoLayoutEngine } from '../layout/AutoLayoutEngine';
+import { FramePreset } from '../layout/framePresets';
 
 interface DocumentState {
   // Document State
@@ -58,9 +62,12 @@ interface DocumentState {
   toggleSnapToObjects: () => void;
 
   // Scene Graph Mutations
-  addNode: (node: SceneNode) => void;
+  addNode: (node: SceneNode, parentFrameId?: string) => void;
   updateNode: (id: string, updates: Partial<SceneNode>, skipHistory?: boolean) => void;
   deleteSelected: () => void;
+  createFrameFromPreset: (preset: FramePreset, pos?: { x: number; y: number }) => void;
+  updateAutoLayout: (frameId: string, updates: Partial<FrameNode>) => void;
+  moveNodeToParent: (nodeId: string, targetParentId: string | null) => void;
 
   // Grouping & Organization
   groupSelected: () => void;
@@ -287,16 +294,40 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     get().triggerAutosave();
   },
 
-  addNode: (node: SceneNode) => {
+  addNode: (node: SceneNode, parentFrameId?: string) => {
     const { document } = get();
     history.push(document);
 
     const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+
+    let pageNodes = activePage.nodes;
+    if (parentFrameId) {
+      const addToParent = (list: SceneNode[]): SceneNode[] => {
+        return list.map((item) => {
+          if (item.id === parentFrameId && item.children) {
+            return {
+              ...item,
+              children: [...item.children, { ...node, parentId: parentFrameId }],
+            };
+          }
+          if (item.children) {
+            return { ...item, children: addToParent(item.children) };
+          }
+          return item;
+        });
+      };
+      pageNodes = addToParent(pageNodes);
+    } else {
+      pageNodes = [...pageNodes, node];
+    }
+
+    const processedNodes = AutoLayoutEngine.runPageLayoutPass(pageNodes);
+
     const updatedPages = document.pages.map((page) => {
       if (page.id === activePage.id) {
         return {
           ...page,
-          nodes: [...page.nodes, node],
+          nodes: processedNodes,
         };
       }
       return page;
@@ -323,7 +354,20 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     const updateInList = (nodes: SceneNode[]): SceneNode[] => {
       return nodes.map((node) => {
         if (node.id === id) {
-          return { ...node, ...updates } as SceneNode;
+          const updated = { ...node, ...updates } as SceneNode;
+          // If frame without auto layout resized, apply responsive constraints to children
+          if (
+            updated.type === 'frame' &&
+            (!updated.layoutMode || updated.layoutMode === 'none') &&
+            (updates.width !== undefined || updates.height !== undefined)
+          ) {
+            return AutoLayoutEngine.applyConstraints(
+              updated as FrameNode,
+              node.width,
+              node.height
+            );
+          }
+          return updated;
         }
         if (node.children) {
           return {
@@ -337,7 +381,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
     const updatedPages = document.pages.map((page) => ({
       ...page,
-      nodes: updateInList(page.nodes),
+      nodes: AutoLayoutEngine.runPageLayoutPass(updateInList(page.nodes)),
     }));
 
     set({
@@ -351,6 +395,135 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     if (!skipHistory) {
       get().triggerAutosave();
     }
+  },
+
+  createFrameFromPreset: (preset: FramePreset, pos?: { x: number; y: number }) => {
+    const { document, viewport } = get();
+    history.push(document);
+
+    const centerWorld = pos || CoordinateTransform.screenToWorld(600, 400, viewport);
+    const newFrame: FrameNode = {
+      id: `frame_${Date.now()}`,
+      name: preset.name,
+      type: 'frame',
+      x: Math.round(centerWorld.x - preset.width / 2),
+      y: Math.round(centerWorld.y - preset.height / 2),
+      width: preset.width,
+      height: preset.height,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      backgroundColor: '#ffffff',
+      clipContent: true,
+      isArtboard: true,
+      layoutMode: 'none',
+      children: [],
+      fills: [],
+      strokes: [],
+      effects: [],
+    };
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const updatedPages = document.pages.map((page) => {
+      if (page.id === activePage.id) {
+        return {
+          ...page,
+          nodes: [...page.nodes, newFrame],
+        };
+      }
+      return page;
+    });
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      selectedIds: [newFrame.id],
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  updateAutoLayout: (frameId: string, updates: Partial<FrameNode>) => {
+    get().updateNode(frameId, updates);
+  },
+
+  moveNodeToParent: (nodeId: string, targetParentId: string | null) => {
+    const { document } = get();
+    history.push(document);
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+
+    let targetNode: SceneNode | null = null;
+    const findAndRemove = (list: SceneNode[]): SceneNode[] => {
+      const res: SceneNode[] = [];
+      for (const item of list) {
+        if (item.id === nodeId) {
+          targetNode = item;
+          continue;
+        }
+        if (item.children) {
+          res.push({ ...item, children: findAndRemove(item.children) });
+        } else {
+          res.push(item);
+        }
+      }
+      return res;
+    };
+
+    let cleanedNodes = findAndRemove(activePage.nodes);
+    if (!targetNode) return;
+
+    const movedNode: SceneNode = {
+      ...(targetNode as SceneNode),
+      parentId: targetParentId || undefined,
+    };
+
+    if (targetParentId) {
+      const insertIntoParent = (list: SceneNode[]): SceneNode[] => {
+        return list.map((item) => {
+          if (item.id === targetParentId && item.children) {
+            return {
+              ...item,
+              children: [...item.children, movedNode],
+            };
+          }
+          if (item.children) {
+            return { ...item, children: insertIntoParent(item.children) };
+          }
+          return item;
+        });
+      };
+      cleanedNodes = insertIntoParent(cleanedNodes);
+    } else {
+      cleanedNodes.push(movedNode);
+    }
+
+    const processedNodes = AutoLayoutEngine.runPageLayoutPass(cleanedNodes);
+
+    const updatedPages = document.pages.map((page) => {
+      if (page.id === activePage.id) {
+        return {
+          ...page,
+          nodes: processedNodes,
+        };
+      }
+      return page;
+    });
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      selectedIds: [nodeId],
+      isDirty: true,
+    });
+    get().triggerAutosave();
   },
 
   deleteSelected: () => {

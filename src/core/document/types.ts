@@ -64,6 +64,16 @@ export type BlendMode =
   | 'difference'
   | 'exclusion';
 
+export type LayoutMode = 'none' | 'horizontal' | 'vertical';
+export type PrimaryAxisAlign = 'start' | 'center' | 'end' | 'space-between';
+export type CounterAxisAlign = 'start' | 'center' | 'end';
+export type SizingMode = 'fixed' | 'hug' | 'fill';
+
+export interface Constraints {
+  horizontal: 'left' | 'center' | 'right' | 'scale' | 'left-right';
+  vertical: 'top' | 'center' | 'bottom' | 'scale' | 'top-bottom';
+}
+
 export interface BaseNode {
   id: string;
   name: string;
@@ -82,6 +92,15 @@ export interface BaseNode {
   effects: EffectStyle[];
   parentId?: string;
   children?: SceneNode[];
+
+  // Responsive Constraints & Sizing
+  constraints?: Constraints;
+  layoutSizingHorizontal?: SizingMode;
+  layoutSizingVertical?: SizingMode;
+  minWidth?: number;
+  maxWidth?: number;
+  minHeight?: number;
+  maxHeight?: number;
 }
 
 export interface RectangleNode extends BaseNode {
@@ -110,6 +129,14 @@ export interface FrameNode extends BaseNode {
   clipContent: boolean;
   children: SceneNode[];
   isArtboard?: boolean;
+
+  // Auto Layout Properties
+  layoutMode?: LayoutMode;
+  layoutWrap?: boolean;
+  itemSpacing?: number;
+  padding?: number | [number, number, number, number]; // [top, right, bottom, left]
+  primaryAxisAlign?: PrimaryAxisAlign;
+  counterAxisAlign?: CounterAxisAlign;
 }
 
 export interface GroupNode extends BaseNode {
