@@ -23,8 +23,15 @@ import {
   PlayCircle,
   Zap,
   Play,
+  Code as CodeIcon,
+  Copy,
+  Check,
+  ShieldCheck,
+  AlertCircle,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
+import { CodeGenerator, CodeExportFormat } from '../../core/code/CodeGenerator';
+import { AccessibilityEngine } from '../../core/a11y/AccessibilityEngine';
 import {
   SceneNode,
   RectangleNode,
@@ -70,7 +77,10 @@ export const RightInspector: React.FC = () => {
     setStartingFrame,
   } = useDocumentStore();
 
-  const [inspectorTab, setInspectorTab] = useState<'design' | 'prototype'>('design');
+  const [inspectorTab, setInspectorTab] = useState<'design' | 'prototype' | 'code' | 'a11y'>('design');
+  const [codeFormat, setCodeFormat] = useState<CodeExportFormat>('tailwind');
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [simulateFocus, setSimulateFocus] = useState(false);
   const [expandedRadii, setExpandedRadii] = useState(false);
   const [expandedPadding, setExpandedPadding] = useState(false);
 
@@ -96,26 +106,19 @@ export const RightInspector: React.FC = () => {
       <aside className="w-72 bg-ui-panel border-l border-ui-border flex flex-col select-none text-xs text-ui-text z-30">
         {/* Tab Headers */}
         <div className="flex border-b border-ui-border bg-ui-bg text-xs">
-          <button
-            onClick={() => setInspectorTab('design')}
-            className={`flex-1 py-2 font-medium text-center border-b-2 transition-colors ${
-              inspectorTab === 'design'
-                ? 'border-ui-accent text-ui-accent bg-ui-panel'
-                : 'border-transparent text-ui-muted hover:text-ui-text'
-            }`}
-          >
-            Design
-          </button>
-          <button
-            onClick={() => setInspectorTab('prototype')}
-            className={`flex-1 py-2 font-medium text-center border-b-2 transition-colors ${
-              inspectorTab === 'prototype'
-                ? 'border-ui-accent text-ui-accent bg-ui-panel'
-                : 'border-transparent text-ui-muted hover:text-ui-text'
-            }`}
-          >
-            Prototype
-          </button>
+          {(['design', 'prototype', 'code', 'a11y'] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setInspectorTab(tab)}
+              className={`flex-1 py-2 font-medium capitalize text-center border-b-2 transition-colors ${
+                inspectorTab === tab
+                  ? 'border-ui-accent text-ui-accent bg-ui-panel font-semibold'
+                  : 'border-transparent text-ui-muted hover:text-ui-text'
+              }`}
+            >
+              {tab === 'a11y' ? 'A11y' : tab}
+            </button>
+          ))}
         </div>
 
         <div className="p-3 flex-1 overflow-y-auto">
@@ -334,28 +337,21 @@ export const RightInspector: React.FC = () => {
 
   return (
     <aside className="w-72 bg-ui-panel border-l border-ui-border flex flex-col select-none text-xs text-ui-text z-30 overflow-y-auto">
-      {/* Top Tab Bar: Design | Prototype */}
+      {/* Top Tab Bar: Design | Prototype | Code | A11y */}
       <div className="flex border-b border-ui-border bg-ui-bg text-xs shrink-0">
-        <button
-          onClick={() => setInspectorTab('design')}
-          className={`flex-1 py-2 font-medium text-center border-b-2 transition-colors ${
-            inspectorTab === 'design'
-              ? 'border-ui-accent text-ui-accent bg-ui-panel'
-              : 'border-transparent text-ui-muted hover:text-ui-text'
-          }`}
-        >
-          Design
-        </button>
-        <button
-          onClick={() => setInspectorTab('prototype')}
-          className={`flex-1 py-2 font-medium text-center border-b-2 transition-colors ${
-            inspectorTab === 'prototype'
-              ? 'border-ui-accent text-ui-accent bg-ui-panel'
-              : 'border-transparent text-ui-muted hover:text-ui-text'
-          }`}
-        >
-          Prototype
-        </button>
+        {(['design', 'prototype', 'code', 'a11y'] as const).map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setInspectorTab(tab)}
+            className={`flex-1 py-2 font-medium capitalize text-center border-b-2 transition-colors ${
+              inspectorTab === tab
+                ? 'border-ui-accent text-ui-accent bg-ui-panel font-semibold'
+                : 'border-transparent text-ui-muted hover:text-ui-text'
+            }`}
+          >
+            {tab === 'a11y' ? 'A11y' : tab}
+          </button>
+        ))}
       </div>
 
       {/* Header */}
@@ -1631,6 +1627,128 @@ export const RightInspector: React.FC = () => {
         </div>
       </div>
       )}
+
+      {/* CODE GENERATOR TAB */}
+      {inspectorTab === 'code' && (
+        <div className="p-3 flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] text-ui-muted uppercase font-semibold">Target Format</span>
+              <button
+                onClick={() => {
+                  const code = CodeGenerator.generateCode(selectedNode, codeFormat);
+                  navigator.clipboard.writeText(code);
+                  setCopiedCode(true);
+                  setTimeout(() => setCopiedCode(false), 2000);
+                }}
+                className="flex items-center gap-1 text-[11px] text-ui-accent hover:underline font-medium"
+              >
+                {copiedCode ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                <span>{copiedCode ? 'Copied!' : 'Copy Code'}</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {(['tailwind', 'react', 'html_css'] as const).map((fmt) => (
+                <button
+                  key={fmt}
+                  onClick={() => setCodeFormat(fmt)}
+                  className={`py-1 rounded text-center text-[10px] uppercase font-mono border transition-colors ${
+                    codeFormat === fmt
+                      ? 'bg-ui-accent text-white border-ui-accent font-semibold'
+                      : 'bg-ui-bg border-ui-border text-ui-muted hover:text-ui-text'
+                  }`}
+                >
+                  {fmt === 'html_css' ? 'HTML/CSS' : fmt}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-[10px] text-ui-muted uppercase font-semibold">Export Preview</span>
+            <pre className="p-2.5 rounded bg-black/60 border border-ui-border font-mono text-[10px] text-emerald-300 overflow-x-auto max-h-[500px] leading-relaxed">
+              {CodeGenerator.generateCode(selectedNode, codeFormat)}
+            </pre>
+          </div>
+        </div>
+      )}
+
+      {/* ACCESSIBILITY AUDIT TAB */}
+      {inspectorTab === 'a11y' && (() => {
+        const audit = AccessibilityEngine.runAudit([selectedNode]);
+        return (
+          <div className="p-3 flex flex-col gap-3">
+            <div className="p-3 rounded bg-ui-bg border border-ui-border flex items-center justify-between shadow-sm">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-emerald-400" />
+                <div>
+                  <div className="font-semibold text-xs text-ui-text">WCAG 2.1 Audit</div>
+                  <div className="text-[10px] text-ui-muted">
+                    {audit.passedChecks} of {audit.totalChecks} checks passed
+                  </div>
+                </div>
+              </div>
+              <span
+                className={`text-sm font-mono font-bold px-2.5 py-1 rounded ${
+                  audit.score >= 80
+                    ? 'bg-emerald-950/40 text-emerald-400 border border-emerald-500/30'
+                    : audit.score >= 50
+                    ? 'bg-amber-950/40 text-amber-400 border border-amber-500/30'
+                    : 'bg-red-950/40 text-red-400 border border-red-500/30'
+                }`}
+              >
+                {audit.score}%
+              </span>
+            </div>
+
+            <label className="flex items-center justify-between p-2 rounded bg-ui-bg border border-ui-border cursor-pointer">
+              <span className="text-[11px] text-ui-text">Focus Ring Simulation</span>
+              <input
+                type="checkbox"
+                checked={simulateFocus}
+                onChange={(e) => setSimulateFocus(e.target.checked)}
+                className="accent-ui-accent rounded"
+              />
+            </label>
+
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[10px] text-ui-muted uppercase font-semibold">
+                Findings ({audit.issues.length})
+              </span>
+              {audit.issues.length === 0 ? (
+                <div className="p-3 rounded bg-emerald-950/30 border border-emerald-500/20 text-emerald-300 text-[11px] flex items-center gap-2">
+                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>No accessibility violations detected on this layer!</span>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1.5 max-h-80 overflow-y-auto">
+                  {audit.issues.map((iss) => (
+                    <div
+                      key={iss.id}
+                      className="p-2.5 rounded bg-ui-bg border border-ui-border text-[11px] flex flex-col gap-1"
+                    >
+                      <div className="flex items-center gap-1.5 font-semibold text-ui-text">
+                        <AlertCircle
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            iss.severity === 'error' ? 'text-red-400' : 'text-amber-400'
+                          }`}
+                        />
+                        <span className="uppercase text-[9px] font-mono text-ui-muted">
+                          [{iss.wcagCriterion}]
+                        </span>
+                      </div>
+                      <div className="text-ui-text">{iss.message}</div>
+                      <div className="text-[10px] text-ui-accent font-mono mt-0.5">
+                        Fix: {iss.recommendation}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </aside>
   );
 };
