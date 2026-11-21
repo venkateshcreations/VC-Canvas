@@ -9,6 +9,7 @@ import { ShortcutsDialog } from '../dialogs/ShortcutsDialog';
 import { SettingsDialog } from '../dialogs/SettingsDialog';
 import { ExportDialog } from '../dialogs/ExportDialog';
 import { PrototypePlayer } from '../prototype/PrototypePlayer';
+import { MCPCommandCenterDialog } from '../mcp/MCPCommandCenterDialog';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 
 export const AppLayout: React.FC = () => {
@@ -40,6 +41,8 @@ export const AppLayout: React.FC = () => {
     closePrototype,
     isExportOpen,
     closeExport,
+    isMcpOpen,
+    closeMcp,
   } = useDocumentStore();
 
   // Global Keyboard Shortcuts (Figma-standard)
@@ -156,6 +159,7 @@ export const AppLayout: React.FC = () => {
       {/* Modals & Overlays */}
       <PrototypePlayer isOpen={isPrototypeOpen} onClose={closePrototype} />
       <ExportDialog isOpen={isExportOpen} onClose={closeExport} />
+      <MCPCommandCenterDialog isOpen={isMcpOpen} onClose={closeMcp} />
       <ShortcutsDialog isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <SettingsDialog isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>

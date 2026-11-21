@@ -99,6 +99,11 @@ interface DocumentState {
   openExport: () => void;
   closeExport: () => void;
 
+  // MCP Command Center
+  isMcpOpen: boolean;
+  openMcp: () => void;
+  closeMcp: () => void;
+
   // Grouping & Organization
   groupSelected: () => void;
   ungroupSelected: () => void;
@@ -150,6 +155,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   snapToObjects: true,
   isPrototypeOpen: false,
   isExportOpen: false,
+  isMcpOpen: false,
 
   isDarkTheme: true,
   autosaveStatus: 'idle',
@@ -963,6 +969,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   openExport: () => set({ isExportOpen: true }),
   closeExport: () => set({ isExportOpen: false }),
+
+  openMcp: () => set({ isMcpOpen: true }),
+  closeMcp: () => set({ isMcpOpen: false }),
 
   deleteSelected: () => {
     const { document, selectedIds } = get();

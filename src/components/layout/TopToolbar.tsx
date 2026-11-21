@@ -21,6 +21,7 @@ import {
   Component,
   Undo2,
   Redo2,
+  Cpu,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import { ToolType, ImageNode } from '../../core/document/types';
@@ -45,6 +46,7 @@ export const TopToolbar: React.FC = () => {
     selectedIds,
     openPrototype,
     openExport,
+    openMcp,
     document: doc,
   } = useDocumentStore();
 
@@ -271,6 +273,16 @@ export const TopToolbar: React.FC = () => {
         >
           <Play className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
           <span>Present</span>
+        </button>
+
+        {/* MCP Command Center Button */}
+        <button
+          onClick={openMcp}
+          title="MCP Command Center (Zero Quotas)"
+          className="px-2.5 py-1 bg-ui-hover hover:bg-ui-active text-ui-text rounded flex items-center gap-1.5 transition-colors font-medium text-[11px]"
+        >
+          <Cpu className="w-3.5 h-3.5 text-ui-accent" />
+          <span>MCP</span>
         </button>
 
         {/* Export Button */}

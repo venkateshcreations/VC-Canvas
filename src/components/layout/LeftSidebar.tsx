@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Layers,
   Component,
@@ -18,10 +18,19 @@ import {
   Download,
   Upload,
   Palette,
+  Server,
+  Terminal,
+  Play,
+  Power,
+  PowerOff,
+  ExternalLink,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import { SceneNode, ComponentNode, DesignTokenLibrary } from '../../core/document/types';
 import { TokenManager, DEFAULT_DESIGN_TOKENS } from '../../core/tokens/TokenManager';
+import { MCPManager } from '../../core/mcp/MCPManager';
+import { MCPTool } from '../../core/mcp/types';
+import { MCPToolExecutionModal } from '../mcp/MCPToolExecutionModal';
 
 export const LeftSidebar: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'layers' | 'assets' | 'mcp'>('layers');
@@ -37,7 +46,25 @@ export const LeftSidebar: React.FC = () => {
     createComponentFromSelection,
     insertComponentInstance,
     updateDesignTokens,
+    openMcp,
   } = useDocumentStore();
+
+  const mcpManager = MCPManager.getInstance();
+  const [mcpServers, setMcpServers] = useState(mcpManager.getServers());
+  const [mcpTools, setMcpTools] = useState<MCPTool[]>(mcpManager.getAllTools());
+  const [activeExecTool, setActiveExecTool] = useState<MCPTool | null>(null);
+
+  // Sync MCP Manager updates
+  useEffect(() => {
+    // Initial auto-connect
+    mcpManager.init();
+
+    const unsubscribe = mcpManager.subscribe(() => {
+      setMcpServers(mcpManager.getServers());
+      setMcpTools(mcpManager.getAllTools());
+    });
+    return unsubscribe;
+  }, []);
 
   const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
 
@@ -394,22 +421,127 @@ export const LeftSidebar: React.FC = () => {
 
         {activeTab === 'mcp' && (
           <div className="flex flex-col gap-3">
-            <div className="p-2.5 rounded bg-ui-bg border border-ui-border">
-              <div className="flex items-center gap-2 font-semibold text-ui-accent">
-                <Cpu className="w-4 h-4" />
-                <span>MCP Command Center</span>
+            {/* Header Status Card */}
+            <div className="p-3 rounded bg-ui-bg border border-ui-border flex flex-col gap-2 shadow-sm">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 font-semibold text-xs text-ui-accent">
+                  <Cpu className="w-4 h-4" />
+                  <span>MCP Engine</span>
+                </div>
+                <span className="text-[10px] text-emerald-400 font-mono bg-emerald-950/40 border border-emerald-500/20 px-1.5 py-0.5 rounded">
+                  Zero Quotas
+                </span>
               </div>
-              <p className="mt-1 text-[11px] text-ui-muted">
-                Zero artificial call quotas. Add local STDIO or remote HTTP MCP servers.
+              <p className="text-[11px] text-ui-muted leading-relaxed">
+                Extensible Model Context Protocol runtime with local STDIO and streaming HTTP support.
               </p>
-              <div className="mt-3 flex items-center justify-between text-[11px]">
-                <span className="text-ui-muted">Status:</span>
-                <span className="text-emerald-400 font-medium">Ready</span>
+              <div className="flex items-center justify-between text-[11px] pt-1 border-t border-ui-border">
+                <span className="text-ui-muted">Active Servers:</span>
+                <span className="text-ui-text font-mono font-medium">
+                  {mcpServers.filter((s) => s.status === 'connected').length} / {mcpServers.length}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-ui-muted">Discovered Tools:</span>
+                <span className="text-emerald-400 font-mono font-medium">{mcpTools.length}</span>
+              </div>
+
+              <button
+                onClick={openMcp}
+                className="mt-1 w-full py-1.5 bg-ui-accent hover:bg-ui-accent-hover text-white rounded font-medium flex items-center justify-center gap-1.5 text-xs transition-colors shadow-sm"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Open Command Center</span>
+              </button>
+            </div>
+
+            {/* Configured Servers Quick View */}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[10px] text-ui-muted uppercase tracking-wider font-semibold">
+                Configured Servers
+              </span>
+              <div className="flex flex-col gap-1.5">
+                {mcpServers.map((srv) => (
+                  <div
+                    key={srv.config.id}
+                    className="p-2 rounded bg-ui-bg border border-ui-border flex items-center justify-between text-xs"
+                  >
+                    <div className="flex items-center gap-2 truncate pr-2">
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          srv.status === 'connected'
+                            ? 'bg-emerald-400'
+                            : srv.status === 'connecting'
+                            ? 'bg-amber-400 animate-pulse'
+                            : srv.status === 'error'
+                            ? 'bg-red-400'
+                            : 'bg-zinc-600'
+                        }`}
+                      />
+                      <span className="truncate text-[11px] text-ui-text">{srv.config.name}</span>
+                    </div>
+
+                    {srv.status === 'connected' ? (
+                      <button
+                        onClick={() => mcpManager.disconnectServer(srv.config.id)}
+                        className="p-1 rounded hover:bg-ui-hover text-ui-muted hover:text-red-400"
+                        title="Disconnect"
+                      >
+                        <PowerOff className="w-3 h-3" />
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => mcpManager.connectServer(srv.config.id)}
+                        className="p-1 rounded hover:bg-ui-hover text-ui-muted hover:text-emerald-400"
+                        title="Connect"
+                      >
+                        <Power className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Quick Tools List */}
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] text-ui-muted uppercase tracking-wider font-semibold">
+                  Available Tools ({mcpTools.length})
+                </span>
+              </div>
+              <div className="flex flex-col gap-1 max-h-56 overflow-y-auto">
+                {mcpTools.map((tool) => (
+                  <div
+                    key={`${tool.serverId}:${tool.name}`}
+                    className="p-1.5 rounded bg-ui-bg border border-ui-border flex items-center justify-between group hover:border-ui-muted"
+                  >
+                    <div className="flex flex-col truncate pr-2">
+                      <span className="text-[11px] font-mono text-ui-text truncate">{tool.name}</span>
+                      <span className="text-[9px] text-ui-muted truncate">[{tool.serverName}]</span>
+                    </div>
+                    <button
+                      onClick={() => setActiveExecTool(tool)}
+                      className="p-1 rounded bg-ui-accent/20 hover:bg-ui-accent text-ui-accent hover:text-white transition-colors"
+                      title="Execute Tool"
+                    >
+                      <Play className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
         )}
       </div>
+
+      {activeExecTool && (
+        <MCPToolExecutionModal
+          tool={activeExecTool}
+          isOpen={true}
+          onClose={() => setActiveExecTool(null)}
+        />
+      )}
     </aside>
   );
 };
