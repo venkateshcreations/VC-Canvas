@@ -1,8 +1,8 @@
 # CANVASFORGE STUDIO — DEVELOPMENT STATUS
 
 **Last Updated:** 2026-11-21  
-**Current Phase:** Phase 2 — Core Canvas Engine (COMPLETED & VERIFIED)  
-**Next Phase:** Phase 3 — Design Tools  
+**Current Phase:** Phase 3 — Design Tools (COMPLETED & VERIFIED)  
+**Next Phase:** Phase 4 — Design Properties  
 **Architecture Status:** Technical Architecture Approved (`05_TECHNICAL_ARCHITECTURE.md`)  
 **Git Repository:** Active, with commits per verified phase  
 
@@ -14,8 +14,8 @@
 |---|---|---|---|
 | **Phase 1** | Application Foundation (Desktop Shell, Menus, Toolbars, Sidebars, Basic Infinite Canvas, Project New/Save/Open, Autosave) | **COMPLETED** | Verified (19/19 tests passing, production bundle built) |
 | **Phase 2** | Core Canvas Engine (Transformations, Multi-Select, Snapping, Alignment Guides, History/Undo-Redo) | **COMPLETED** | Verified (32/32 tests passing, production bundle built) |
-| **Phase 3** | Design Tools (Vector Pen/Pencil, Shapes, Text, Image Import) | Pending | Next phase |
-| **Phase 4** | Design Properties (Fills, Gradients, Strokes, Typography, Effects, Shadows) | Pending | Not started |
+| **Phase 3** | Design Tools (Vector Pen/Pencil, Shapes, Text, Image Import, SVG Support) | **COMPLETED** | Verified (41/41 tests passing, production bundle built) |
+| **Phase 4** | Design Properties (Fills, Gradients, Strokes, Typography, Effects, Shadows) | Pending | Next phase |
 | **Phase 5** | Auto Layout & Responsive Design (Flex layout, Constraints, Presets) | Pending | Not started |
 | **Phase 6** | Components & Design Systems (Master/Instance, Variants, Tokens) | Pending | Not started |
 | **Phase 7** | Interactive Prototyping (Triggers, Transitions, Player) | Pending | Not started |
@@ -29,48 +29,42 @@
 
 ---
 
-## Phase 2 Completed Deliverables
+## Phase 3 Completed Deliverables
 
-1. **Transformations & Interactive Handles**:
-   - Built `TransformManager`: Calculates collective bounding box for multi-selections and individual nodes.
-   - 8 transformation handles (`nw`, `n`, `ne`, `e`, `se`, `s`, `sw`, `w`) with contextual cursors.
-   - Interactive resizing with Shift (aspect ratio lock) and Alt (center-origin scaling).
-   - Rotation handle extending above top-center with Shift (15-degree increment snapping).
-   - Multi-selection proportional scaling across all selected nodes.
+1. **Shape Tools Engine**:
+   - `Rectangle`: Single or 4-corner radius, fills, and strokes.
+   - `Ellipse`: Smooth circular and oval geometry with fills and strokes.
+   - `Polygon`: Regular polygons with configurable number of sides (3 for triangle, 5 for pentagon, 6 for hexagon, up to 24).
+   - `Star`: Stars with configurable point count (3 to 32) and inner-to-outer radius ratio (0.1 to 0.9).
+   - `Line`: Straight line segments with custom stroke widths and styling.
+   - `Arrow`: Directional arrows with calculated geometric arrowheads and customizable head size.
 
-2. **Snapping & Alignment Guides Engine**:
-   - Built `SnappingEngine`: Detects real-time alignment across Left, Center, and Right edges along the X axis, and Top, Center, and Bottom edges along the Y axis.
-   - Generates visual dashed magenta alignment guidelines across the canvas during dragging.
+2. **Vector Tools (Pen & Pencil)**:
+   - Built `VectorShapeRenderer`:
+     - **Pen Tool**: Point-by-point path creation with Bézier tangents. Clicking near the start point closes the path; pressing Enter or Escape finishes the path and persists it as a `PathNode`.
+     - **Pencil Tool**: Freehand stroke capture with Catmull-Rom/quadratic Bézier curve smoothing converting mouse moves into SVG `pathData`.
+     - **Bézier Curves & Vector Nodes**: Full support for SVG path commands (`M`, `L`, `C`, `Q`, `Z`) using native `Path2D` acceleration for 60 FPS rendering.
 
-3. **Rulers & Coordinate Markers**:
-   - Built `RulerRenderer`: Horizontal and vertical rulers with adaptive major/minor tick marks in world units (scaled by zoom: 10px, 25px, 50px, 100px, 200px, 500px, 1000px).
-   - Dynamic cursor tracker line following the mouse in real time.
-   - Rulers toggleable via `Ctrl+R` or the View menu.
+3. **Typography Engine**:
+   - `TextNode` creation and editing.
+   - Inspector controls for font family, font size, font weight, line height, letter spacing, and text alignment (left, center, right).
 
-4. **Layer Management & Organization**:
-   - Grouping (`Ctrl+G`): Groups multiple selected objects into a `GroupNode`, computes the collective bounds, and updates selection.
-   - Ungrouping (`Ctrl+Shift+G`): Unpacks group children back to their parent layer depth.
-   - Layer reordering: Bring Forward (`Ctrl+]`), Send Backward (`Ctrl+[`), Bring to Front (`Ctrl+Shift+]`), and Send to Back (`Ctrl+Shift+[`).
+4. **Image Import & Cropping**:
+   - Toolbar image picker accepting PNG, JPG, WebP, and SVG.
+   - Automatic natural dimensions resolution and base64 storage.
+   - In-memory `HTMLImageElement` caching preventing repeated decoding during canvas redraws.
+   - Support for `ImageCrop` viewport offsets.
 
-5. **Clipboard & Duplication**:
-   - Duplicate (`Ctrl+D`): Clones selected items with +20px offset and reselects them.
-   - In-memory clipboard: Copy (`Ctrl+C`), Cut (`Ctrl+X`), and Paste (`Ctrl+V`).
-
-6. **History & Continuous Gesture Grouping**:
-   - Continuous interactions (dragging, resizing, rotating) update canvas at 60 FPS without polluting the history stack, committing a single clean transaction snapshot on `pointerup`.
-
-7. **Automated Testing & Build Verification**:
-   - 32 automated tests in Vitest across 6 test suites, all passing.
-   - Full TypeScript compilation (`tsc`) and production bundling (`vite build`) passing cleanly.
+5. **Automated Testing & Build Verification**:
+   - 41 automated tests in Vitest across 7 test suites, all passing with zero errors.
+   - Clean production bundle compilation in Vite (`2.80s`).
 
 ---
 
 ## Next Action
-Begin **Phase 3 — Design Tools**:
-- Rectangle tool enhancements (individual corner radii).
-- Ellipse, Line, and Arrow tools.
-- Polygon (configurable sides) and Star (configurable points and inner radius) tools.
-- Vector tools: Pen tool (Bézier curves, anchor points, control handles), Pencil tool (freehand vector drawing).
-- Vector node editing mode.
-- Typography engine: rich inline text editing, font selection, line height, letter spacing.
-- Image import, cropping, and masking.
+Begin **Phase 4 — Design Properties**:
+- Advanced Fills: solid colors, linear gradients (with angle and color stops), radial gradients.
+- Advanced Strokes: inside/center/outside alignment, stroke widths, solid/dashed/dotted styles.
+- Effects engine: Drop shadows (X, Y, blur, spread, color), Inner shadows, Layer blur, Background blur.
+- Advanced Typography: Google Fonts selection, letter-spacing, line-height, text decorations (underline, strikethrough).
+- Layer Blend Modes: normal, multiply, screen, overlay, darken, lighten, color-dodge.

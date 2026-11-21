@@ -1,9 +1,24 @@
-import { ViewportTransform, SceneNode, RectangleNode, EllipseNode, FrameNode, GroupNode, TextNode, LineNode } from '../document/types';
+import {
+  ViewportTransform,
+  SceneNode,
+  RectangleNode,
+  EllipseNode,
+  FrameNode,
+  GroupNode,
+  TextNode,
+  LineNode,
+  PolygonNode,
+  StarNode,
+  ArrowNode,
+  PathNode,
+  ImageNode,
+} from '../document/types';
 import { CoordinateTransform } from './CoordinateTransform';
 import { GridRenderer } from './GridRenderer';
 import { SnapGuide } from './SnappingEngine';
 import { TransformManager, BoundingBox } from './TransformManager';
 import { RulerRenderer } from './RulerRenderer';
+import { VectorShapeRenderer } from './VectorShapeRenderer';
 
 export interface MarqueeSelection {
   startX: number;
@@ -41,6 +56,7 @@ export class CanvasEngine {
     guides: SnapGuide[] = [],
     showRulers: boolean = true,
     cursorWorldPos: { x: number; y: number } = { x: 0, y: 0 },
+    activeDrawingPath: { points: { x: number; y: number }[]; isPencil?: boolean } | null = null,
     isDarkTheme: boolean = true
   ) {
     const ctx = this.ctx;
@@ -98,6 +114,11 @@ export class CanvasEngine {
     // 5. Render Alignment & Snapping Guides (in world coordinates)
     if (guides.length > 0) {
       this.renderSnapGuides(ctx, guides, viewport.zoom);
+    }
+
+    // 5.1 Render in-progress pen / pencil path
+    if (activeDrawingPath && activeDrawingPath.points.length > 0) {
+      this.renderActiveDrawingPath(ctx, activeDrawingPath, viewport.zoom);
     }
 
     ctx.restore();
@@ -165,12 +186,26 @@ export class CanvasEngine {
       case 'ellipse':
         this.renderEllipse(ctx, node as EllipseNode);
         break;
-      case 'text':
-        this.renderText(ctx, node as TextNode);
+      case 'polygon':
+        VectorShapeRenderer.drawPolygon(ctx, node as PolygonNode);
+        break;
+      case 'star':
+        VectorShapeRenderer.drawStar(ctx, node as StarNode);
+        break;
+      case 'arrow':
+        VectorShapeRenderer.drawArrow(ctx, node as ArrowNode);
         break;
       case 'line':
-      case 'arrow':
         this.renderLine(ctx, node as LineNode);
+        break;
+      case 'path':
+        VectorShapeRenderer.drawPath(ctx, node as PathNode);
+        break;
+      case 'image':
+        VectorShapeRenderer.drawImage(ctx, node as ImageNode);
+        break;
+      case 'text':
+        this.renderText(ctx, node as TextNode);
         break;
       default:
         this.renderGenericNode(ctx, node);
@@ -441,6 +476,42 @@ export class CanvasEngine {
         ctx.lineTo(g.to, g.position);
       }
       ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  private renderActiveDrawingPath(
+    ctx: CanvasRenderingContext2D,
+    drawing: { points: { x: number; y: number }[]; isPencil?: boolean },
+    zoom: number
+  ) {
+    const pts = drawing.points;
+    if (pts.length === 0) return;
+
+    ctx.save();
+    ctx.strokeStyle = '#0d99ff';
+    ctx.lineWidth = 2 / zoom;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i].x, pts[i].y);
+    }
+    ctx.stroke();
+
+    if (!drawing.isPencil) {
+      const dotRadius = 3.5 / zoom;
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#0d99ff';
+      ctx.lineWidth = 1.5 / zoom;
+
+      for (const pt of pts) {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, dotRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
     }
 
     ctx.restore();

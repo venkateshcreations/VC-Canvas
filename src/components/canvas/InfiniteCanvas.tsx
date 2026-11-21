@@ -4,7 +4,17 @@ import { CanvasEngine, MarqueeSelection } from '../../core/canvas/CanvasEngine';
 import { CoordinateTransform } from '../../core/canvas/CoordinateTransform';
 import { TransformManager, HandleType, BoundingBox } from '../../core/canvas/TransformManager';
 import { SnappingEngine } from '../../core/canvas/SnappingEngine';
-import { SceneNode } from '../../core/document/types';
+import { VectorShapeRenderer } from '../../core/canvas/VectorShapeRenderer';
+import {
+  SceneNode,
+  VectorPoint,
+  PolygonNode,
+  StarNode,
+  ArrowNode,
+  LineNode,
+  PathNode,
+  TextNode,
+} from '../../core/document/types';
 
 export const InfiniteCanvas: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -38,20 +48,47 @@ export const InfiniteCanvas: React.FC = () => {
   // Dragging and interaction state
   const isDraggingRef = useRef(false);
   const isSpacePressedRef = useRef(false);
-  const dragModeRef = useRef<'pan' | 'drag-nodes' | 'resize-nodes' | 'rotate-nodes' | 'create-shape' | 'marquee' | null>(null);
+  const dragModeRef = useRef<
+    | 'pan'
+    | 'drag-nodes'
+    | 'resize-nodes'
+    | 'rotate-nodes'
+    | 'create-shape'
+    | 'pencil-draw'
+    | 'marquee'
+    | null
+  >(null);
   const activeHandleRef = useRef<HandleType | null>(null);
   const dragStartScreenRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragStartWorldRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const initialBoundsRef = useRef<BoundingBox | null>(null);
-  const initialNodesStateRef = useRef<Record<string, { x: number; y: number; width: number; height: number; rotation: number }>>({});
+  const initialNodesStateRef = useRef<
+    Record<string, { x: number; y: number; width: number; height: number; rotation: number }>
+  >({});
   const [marquee, setMarquee] = useState<MarqueeSelection | null>(null);
 
-  // Track spacebar for panning
+  // Pen tool anchor points
+  const [penPoints, setPenPoints] = useState<VectorPoint[]>([]);
+  // Pencil tool freehand points
+  const pencilPointsRef = useRef<{ x: number; y: number }[]>([]);
+  const [activeDrawing, setActiveDrawing] = useState<{
+    points: { x: number; y: number }[];
+    isPencil?: boolean;
+  } | null>(null);
+
+  // Track spacebar for panning & keyboard shortcuts for Pen tool
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
+      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
+
+      if (e.code === 'Space') {
         isSpacePressedRef.current = true;
         if (canvasRef.current) canvasRef.current.style.cursor = 'grab';
+      } else if (e.key === 'Enter' || e.key === 'Escape') {
+        // Finish Pen tool path
+        if (activeTool === 'pen' && penPoints.length > 1) {
+          finishPenPath(false);
+        }
       }
     };
     const handleKeyUp = (e: KeyboardEvent) => {
@@ -66,7 +103,58 @@ export const InfiniteCanvas: React.FC = () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, []);
+  }, [activeTool, penPoints]);
+
+  // Finish Pen Path
+  const finishPenPath = (isClosed: boolean) => {
+    if (penPoints.length < 2) {
+      setPenPoints([]);
+      setActiveDrawing(null);
+      return;
+    }
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    for (const pt of penPoints) {
+      minX = Math.min(minX, pt.x);
+      minY = Math.min(minY, pt.y);
+      maxX = Math.max(maxX, pt.x);
+      maxY = Math.max(maxY, pt.y);
+    }
+
+    const svgPath = VectorShapeRenderer.pointsToSvgPath(penPoints, isClosed);
+    const newPathNode: PathNode = {
+      id: `path_${Date.now()}`,
+      name: `Vector ${activePage.nodes.length + 1}`,
+      type: 'path',
+      x: minX,
+      y: minY,
+      width: Math.max(10, maxX - minX),
+      height: Math.max(10, maxY - minY),
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      pathData: svgPath,
+      points: penPoints,
+      isClosed,
+      fills: isClosed
+        ? [{ id: 'f1', type: 'solid', color: '#0d99ff', opacity: 0.3, visible: true }]
+        : [],
+      strokes: [
+        { id: 's1', color: '#0d99ff', width: 2, align: 'center', style: 'solid', opacity: 1, visible: true },
+      ],
+      effects: [],
+    };
+
+    addNode(newPathNode);
+    setPenPoints([]);
+    setActiveDrawing(null);
+    setActiveTool('select');
+  };
 
   // Initialize CanvasEngine
   useEffect(() => {
@@ -87,6 +175,7 @@ export const InfiniteCanvas: React.FC = () => {
         activeGuides,
         showRulers,
         cursorWorldPos,
+        activeDrawing,
         isDarkTheme
       );
     };
@@ -110,9 +199,21 @@ export const InfiniteCanvas: React.FC = () => {
       activeGuides,
       showRulers,
       cursorWorldPos,
+      activeDrawing,
       isDarkTheme
     );
-  }, [viewport, activePage.nodes, selectedIds, hoveredId, marquee, activeGuides, showRulers, cursorWorldPos, isDarkTheme]);
+  }, [
+    viewport,
+    activePage.nodes,
+    selectedIds,
+    hoveredId,
+    marquee,
+    activeGuides,
+    showRulers,
+    cursorWorldPos,
+    activeDrawing,
+    isDarkTheme,
+  ]);
 
   // Hit test nodes in world space (topmost first)
   const hitTest = useCallback(
@@ -143,12 +244,10 @@ export const InfiniteCanvas: React.FC = () => {
     const screenY = e.clientY - rect.top;
 
     if (e.ctrlKey || e.metaKey) {
-      // Zoom centered on cursor
       const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
       const nextVp = CoordinateTransform.zoomAtPoint(screenX, screenY, viewport, zoomFactor);
       setViewport(nextVp);
     } else {
-      // Pan
       setViewport({
         panX: viewport.panX - e.deltaX,
         panY: viewport.panY - e.deltaY,
@@ -174,15 +273,41 @@ export const InfiniteCanvas: React.FC = () => {
       return;
     }
 
-    if (e.button !== 0) return; // Only primary button for selection and shape tools
+    if (e.button !== 0) return;
+
+    // Pencil Tool
+    if (activeTool === 'pencil') {
+      dragModeRef.current = 'pencil-draw';
+      pencilPointsRef.current = [worldPoint];
+      setActiveDrawing({ points: [worldPoint], isPencil: true });
+      return;
+    }
+
+    // Pen Tool
+    if (activeTool === 'pen') {
+      // Check if clicking near the first point to close
+      if (penPoints.length > 2) {
+        const firstPt = penPoints[0];
+        const distToStart = Math.hypot(worldPoint.x - firstPt.x, worldPoint.y - firstPt.y);
+        if (distToStart < 12 / viewport.zoom) {
+          finishPenPath(true);
+          return;
+        }
+      }
+
+      const nextPoints = [...penPoints, { x: Math.round(worldPoint.x), y: Math.round(worldPoint.y) }];
+      setPenPoints(nextPoints);
+      setActiveDrawing({ points: nextPoints, isPencil: false });
+      return;
+    }
 
     // Shape creation tools
-    if (['rectangle', 'ellipse', 'frame', 'line', 'text'].includes(activeTool)) {
+    if (['rectangle', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'frame', 'text'].includes(activeTool)) {
       dragModeRef.current = 'create-shape';
       return;
     }
 
-    // Check if clicked on a transform or rotation handle of currently selected object(s)
+    // Select Tool: Transform Handles
     if (selectedIds.length > 0) {
       const selectedNodes = activePage.nodes.filter((n) => selectedIds.includes(n.id));
       const collectiveBounds = TransformManager.getCollectiveBounds(selectedNodes);
@@ -199,18 +324,13 @@ export const InfiniteCanvas: React.FC = () => {
           activeHandleRef.current = handleHit;
           initialBoundsRef.current = collectiveBounds;
 
-          // Snapshot node dimensions & offsets for relative scaling
           const nodeMap: Record<string, { x: number; y: number; width: number; height: number; rotation: number }> = {};
           for (const n of selectedNodes) {
             nodeMap[n.id] = { x: n.x, y: n.y, width: n.width, height: n.height, rotation: n.rotation || 0 };
           }
           initialNodesStateRef.current = nodeMap;
 
-          if (handleHit === 'rot') {
-            dragModeRef.current = 'rotate-nodes';
-          } else {
-            dragModeRef.current = 'resize-nodes';
-          }
+          dragModeRef.current = handleHit === 'rot' ? 'rotate-nodes' : 'resize-nodes';
           return;
         }
       }
@@ -235,7 +355,6 @@ export const InfiniteCanvas: React.FC = () => {
         effectiveSelectedIds = selectedIds;
       }
 
-      // Snapshot positions of selected nodes for delta drag
       const nodeMap: Record<string, { x: number; y: number; width: number; height: number; rotation: number }> = {};
       for (const id of effectiveSelectedIds) {
         const n = activePage.nodes.find((item) => item.id === id);
@@ -248,7 +367,6 @@ export const InfiniteCanvas: React.FC = () => {
         activePage.nodes.filter((n) => effectiveSelectedIds.includes(n.id))
       );
     } else {
-      // Clicked empty canvas: start marquee selection
       if (!e.shiftKey) setSelectedIds([]);
       dragModeRef.current = 'marquee';
       setMarquee({
@@ -270,11 +388,14 @@ export const InfiniteCanvas: React.FC = () => {
 
     setCursorPos(worldPoint);
 
-    // If not dragging, update hover state and handle cursors
     if (!isDraggingRef.current) {
       if (canvasRef.current) {
         if (activeTool === 'hand' || isSpacePressedRef.current) {
           canvasRef.current.style.cursor = 'grab';
+        } else if (activeTool === 'pen' || activeTool === 'pencil') {
+          canvasRef.current.style.cursor = 'crosshair';
+        } else if (['rectangle', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'text'].includes(activeTool)) {
+          canvasRef.current.style.cursor = 'crosshair';
         } else if (selectedIds.length > 0) {
           const selectedNodes = activePage.nodes.filter((n) => selectedIds.includes(n.id));
           const bounds = TransformManager.getCollectiveBounds(selectedNodes);
@@ -308,11 +429,13 @@ export const InfiniteCanvas: React.FC = () => {
         panY: viewport.panY + deltaY,
       });
       dragStartScreenRef.current = { x: screenX, y: screenY };
+    } else if (dragModeRef.current === 'pencil-draw') {
+      pencilPointsRef.current.push(worldPoint);
+      setActiveDrawing({ points: [...pencilPointsRef.current], isPencil: true });
     } else if (dragModeRef.current === 'drag-nodes') {
       let worldDeltaX = deltaX / viewport.zoom;
       let worldDeltaY = deltaY / viewport.zoom;
 
-      // Snapping Engine
       if (snapToObjects && initialBoundsRef.current) {
         const candidateBox = {
           x: initialBoundsRef.current.x + worldDeltaX,
@@ -342,7 +465,7 @@ export const InfiniteCanvas: React.FC = () => {
             x: Math.round(initialPos.x + worldDeltaX),
             y: Math.round(initialPos.y + worldDeltaY),
           },
-          true // skip history during continuous dragging
+          true
         );
       }
     } else if (dragModeRef.current === 'resize-nodes' && initialBoundsRef.current && activeHandleRef.current) {
@@ -412,7 +535,48 @@ export const InfiniteCanvas: React.FC = () => {
     const screenY = e.clientY - rect.top;
     const worldPoint = CoordinateTransform.screenToWorld(screenX, screenY, viewport);
 
-    if (dragModeRef.current === 'create-shape') {
+    if (dragModeRef.current === 'pencil-draw') {
+      const pts = pencilPointsRef.current;
+      if (pts.length > 1) {
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+
+        for (const pt of pts) {
+          minX = Math.min(minX, pt.x);
+          minY = Math.min(minY, pt.y);
+          maxX = Math.max(maxX, pt.x);
+          maxY = Math.max(maxY, pt.y);
+        }
+
+        const svgPath = VectorShapeRenderer.smoothPointsToSvgPath(pts);
+        const newPathNode: PathNode = {
+          id: `pencil_${Date.now()}`,
+          name: `Drawing ${activePage.nodes.length + 1}`,
+          type: 'path',
+          x: minX,
+          y: minY,
+          width: Math.max(10, maxX - minX),
+          height: Math.max(10, maxY - minY),
+          rotation: 0,
+          opacity: 1,
+          visible: true,
+          locked: false,
+          pathData: svgPath,
+          fills: [],
+          strokes: [
+            { id: 's1', color: '#0d99ff', width: 2, align: 'center', style: 'solid', opacity: 1, visible: true },
+          ],
+          effects: [],
+        };
+
+        addNode(newPathNode);
+      }
+      pencilPointsRef.current = [];
+      setActiveDrawing(null);
+      setActiveTool('select');
+    } else if (dragModeRef.current === 'create-shape') {
       const startW = dragStartWorldRef.current;
       const x = Math.min(startW.x, worldPoint.x);
       const y = Math.min(startW.y, worldPoint.y);
@@ -420,65 +584,175 @@ export const InfiniteCanvas: React.FC = () => {
       const height = Math.max(20, Math.abs(worldPoint.y - startW.y));
 
       const newId = `node_${Date.now()}`;
-      if (activeTool === 'rectangle') {
-        addNode({
-          id: newId,
-          name: `Rectangle ${activePage.nodes.length + 1}`,
-          type: 'rectangle',
-          x,
-          y,
-          width,
-          height,
-          rotation: 0,
-          opacity: 1,
-          visible: true,
-          locked: false,
-          cornerRadius: 0,
-          fills: [{ id: 'f1', type: 'solid', color: '#0d99ff', opacity: 1, visible: true }],
-          strokes: [],
-          effects: [],
-        });
-      } else if (activeTool === 'ellipse') {
-        addNode({
-          id: newId,
-          name: `Ellipse ${activePage.nodes.length + 1}`,
-          type: 'ellipse',
-          x,
-          y,
-          width,
-          height,
-          rotation: 0,
-          opacity: 1,
-          visible: true,
-          locked: false,
-          fills: [{ id: 'f1', type: 'solid', color: '#10b981', opacity: 1, visible: true }],
-          strokes: [],
-          effects: [],
-        });
-      } else if (activeTool === 'text') {
-        addNode({
-          id: newId,
-          name: `Text ${activePage.nodes.length + 1}`,
-          type: 'text',
-          x,
-          y,
-          width: Math.max(120, width),
-          height: Math.max(30, height),
-          rotation: 0,
-          opacity: 1,
-          visible: true,
-          locked: false,
-          text: 'CanvasForge Text',
-          fontSize: 20,
-          fontFamily: 'Inter, sans-serif',
-          fontWeight: 500,
-          textAlign: 'left',
-          letterSpacing: 0,
-          lineHeight: 28,
-          fills: [{ id: 'f1', type: 'solid', color: '#ffffff', opacity: 1, visible: true }],
-          strokes: [],
-          effects: [],
-        });
+
+      switch (activeTool) {
+        case 'rectangle':
+          addNode({
+            id: newId,
+            name: `Rectangle ${activePage.nodes.length + 1}`,
+            type: 'rectangle',
+            x,
+            y,
+            width,
+            height,
+            rotation: 0,
+            opacity: 1,
+            visible: true,
+            locked: false,
+            cornerRadius: 0,
+            fills: [{ id: 'f1', type: 'solid', color: '#0d99ff', opacity: 1, visible: true }],
+            strokes: [],
+            effects: [],
+          });
+          break;
+
+        case 'ellipse':
+          addNode({
+            id: newId,
+            name: `Ellipse ${activePage.nodes.length + 1}`,
+            type: 'ellipse',
+            x,
+            y,
+            width,
+            height,
+            rotation: 0,
+            opacity: 1,
+            visible: true,
+            locked: false,
+            fills: [{ id: 'f1', type: 'solid', color: '#10b981', opacity: 1, visible: true }],
+            strokes: [],
+            effects: [],
+          });
+          break;
+
+        case 'polygon':
+          addNode({
+            id: newId,
+            name: `Polygon ${activePage.nodes.length + 1}`,
+            type: 'polygon',
+            x,
+            y,
+            width,
+            height,
+            sides: 3,
+            rotation: 0,
+            opacity: 1,
+            visible: true,
+            locked: false,
+            fills: [{ id: 'f1', type: 'solid', color: '#8b5cf6', opacity: 1, visible: true }],
+            strokes: [],
+            effects: [],
+          });
+          break;
+
+        case 'star':
+          addNode({
+            id: newId,
+            name: `Star ${activePage.nodes.length + 1}`,
+            type: 'star',
+            x,
+            y,
+            width,
+            height,
+            points: 5,
+            innerRadiusRatio: 0.38,
+            rotation: 0,
+            opacity: 1,
+            visible: true,
+            locked: false,
+            fills: [{ id: 'f1', type: 'solid', color: '#f59e0b', opacity: 1, visible: true }],
+            strokes: [],
+            effects: [],
+          });
+          break;
+
+        case 'line':
+          addNode({
+            id: newId,
+            name: `Line ${activePage.nodes.length + 1}`,
+            type: 'line',
+            x: startW.x,
+            y: startW.y,
+            width: worldPoint.x - startW.x,
+            height: worldPoint.y - startW.y,
+            rotation: 0,
+            opacity: 1,
+            visible: true,
+            locked: false,
+            fills: [],
+            strokes: [{ id: 's1', color: '#ffffff', width: 2, align: 'center', style: 'solid', opacity: 1, visible: true }],
+            effects: [],
+          });
+          break;
+
+        case 'arrow':
+          addNode({
+            id: newId,
+            name: `Arrow ${activePage.nodes.length + 1}`,
+            type: 'arrow',
+            x: startW.x,
+            y: startW.y,
+            width: worldPoint.x - startW.x,
+            height: worldPoint.y - startW.y,
+            arrowSize: 14,
+            rotation: 0,
+            opacity: 1,
+            visible: true,
+            locked: false,
+            fills: [],
+            strokes: [{ id: 's1', color: '#0d99ff', width: 2, align: 'center', style: 'solid', opacity: 1, visible: true }],
+            effects: [],
+          });
+          break;
+
+        case 'frame':
+          addNode({
+            id: newId,
+            name: `Frame ${activePage.nodes.length + 1}`,
+            type: 'frame',
+            x,
+            y,
+            width,
+            height,
+            rotation: 0,
+            opacity: 1,
+            visible: true,
+            locked: false,
+            backgroundColor: '#ffffff',
+            clipContent: true,
+            isArtboard: true,
+            children: [],
+            fills: [],
+            strokes: [],
+            effects: [],
+          });
+          break;
+
+        case 'text':
+          addNode({
+            id: newId,
+            name: `Text ${activePage.nodes.length + 1}`,
+            type: 'text',
+            x,
+            y,
+            width: Math.max(120, width),
+            height: Math.max(30, height),
+            rotation: 0,
+            opacity: 1,
+            visible: true,
+            locked: false,
+            text: 'Type something...',
+            fontSize: 20,
+            fontFamily: 'Inter, sans-serif',
+            fontWeight: 500,
+            textAlign: 'left',
+            letterSpacing: 0,
+            lineHeight: 28,
+            fills: [{ id: 'f1', type: 'solid', color: '#ffffff', opacity: 1, visible: true }],
+            strokes: [],
+            effects: [],
+          });
+          break;
       }
       setActiveTool('select');
     } else if (
@@ -486,7 +760,6 @@ export const InfiniteCanvas: React.FC = () => {
       dragModeRef.current === 'resize-nodes' ||
       dragModeRef.current === 'rotate-nodes'
     ) {
-      // Commit the finished gesture into undo/redo history once!
       commitHistory();
     } else if (dragModeRef.current === 'marquee' && marquee) {
       const marqueeWorldStart = CoordinateTransform.screenToWorld(marquee.startX, marquee.startY, viewport);

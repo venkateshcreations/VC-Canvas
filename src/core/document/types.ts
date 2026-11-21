@@ -78,6 +78,17 @@ export interface EllipseNode extends BaseNode {
   type: 'ellipse';
 }
 
+export interface PolygonNode extends BaseNode {
+  type: 'polygon';
+  sides: number; // Default: 3 (triangle)
+}
+
+export interface StarNode extends BaseNode {
+  type: 'star';
+  points: number; // Default: 5
+  innerRadiusRatio: number; // 0 to 1, default 0.38
+}
+
 export interface FrameNode extends BaseNode {
   type: 'frame';
   backgroundColor: string;
@@ -92,9 +103,14 @@ export interface GroupNode extends BaseNode {
 }
 
 export interface LineNode extends BaseNode {
-  type: 'line' | 'arrow';
-  endArrow?: boolean;
-  startArrow?: boolean;
+  type: 'line';
+  arrowStart?: boolean;
+  arrowEnd?: boolean;
+}
+
+export interface ArrowNode extends BaseNode {
+  type: 'arrow';
+  arrowSize?: number;
 }
 
 export interface TextNode extends BaseNode {
@@ -108,19 +124,48 @@ export interface TextNode extends BaseNode {
   lineHeight: number;
 }
 
+export interface VectorPoint {
+  x: number;
+  y: number;
+  handleIn?: { x: number; y: number };
+  handleOut?: { x: number; y: number };
+}
+
 export interface PathNode extends BaseNode {
   type: 'path';
   pathData: string; // SVG path d-string
+  points?: VectorPoint[];
+  isClosed?: boolean;
+}
+
+export interface ImageCrop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ImageNode extends BaseNode {
+  type: 'image';
+  src: string; // Base64 data URL
+  naturalWidth?: number;
+  naturalHeight?: number;
+  crop?: ImageCrop;
+  maskNodeId?: string;
 }
 
 export type SceneNode =
   | RectangleNode
   | EllipseNode
+  | PolygonNode
+  | StarNode
   | FrameNode
   | GroupNode
   | LineNode
+  | ArrowNode
   | TextNode
-  | PathNode;
+  | PathNode
+  | ImageNode;
 
 export interface DocumentPage {
   id: string;
@@ -152,6 +197,8 @@ export type ToolType =
   | 'frame'
   | 'rectangle'
   | 'ellipse'
+  | 'polygon'
+  | 'star'
   | 'line'
   | 'arrow'
   | 'pen'

@@ -1,12 +1,17 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   MousePointer,
   Hand,
   Square,
   Circle,
+  Triangle,
+  Star,
   Type,
   PenTool,
+  Pencil,
   Minus,
+  ArrowUpRight,
+  Image as ImageIcon,
   ZoomIn,
   ZoomOut,
   Maximize2,
@@ -17,9 +22,12 @@ import {
   Redo2,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
-import { ToolType } from '../../core/document/types';
+import { ToolType, ImageNode } from '../../core/document/types';
+import { CoordinateTransform } from '../../core/canvas/CoordinateTransform';
 
 export const TopToolbar: React.FC = () => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const {
     activeTool,
     setActiveTool,
@@ -29,18 +37,78 @@ export const TopToolbar: React.FC = () => {
     redo,
     canUndo,
     canRedo,
+    addNode,
+    document: doc,
   } = useDocumentStore();
 
-  const tools: { id: ToolType; label: string; shortcut: string; icon: React.FC<{ className?: string }> }[] = [
+  const tools: { id: ToolType; label: string; shortcut?: string; icon: React.FC<{ className?: string }> }[] = [
     { id: 'select', label: 'Select', shortcut: 'V', icon: MousePointer },
     { id: 'hand', label: 'Hand / Pan', shortcut: 'H', icon: Hand },
     { id: 'frame', label: 'Frame', shortcut: 'F', icon: Layout },
     { id: 'rectangle', label: 'Rectangle', shortcut: 'R', icon: Square },
     { id: 'ellipse', label: 'Ellipse', shortcut: 'O', icon: Circle },
+    { id: 'polygon', label: 'Polygon', icon: Triangle },
+    { id: 'star', label: 'Star', icon: Star },
     { id: 'line', label: 'Line', shortcut: 'L', icon: Minus },
+    { id: 'arrow', label: 'Arrow', icon: ArrowUpRight },
     { id: 'pen', label: 'Pen Tool', shortcut: 'P', icon: PenTool },
+    { id: 'pencil', label: 'Pencil Tool', icon: Pencil },
     { id: 'text', label: 'Text', shortcut: 'T', icon: Type },
   ];
+
+  const handleImageImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const src = event.target?.result as string;
+      const img = new Image();
+      img.onload = () => {
+        const centerWorld = CoordinateTransform.screenToWorld(600, 400, viewport);
+        const maxDim = 400;
+        let w = img.naturalWidth || 300;
+        let h = img.naturalHeight || 300;
+
+        if (w > maxDim || h > maxDim) {
+          if (w > h) {
+            h = (h / w) * maxDim;
+            w = maxDim;
+          } else {
+            w = (w / h) * maxDim;
+            h = maxDim;
+          }
+        }
+
+        const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
+        const newImageNode: ImageNode = {
+          id: `img_${Date.now()}`,
+          name: file.name.replace(/\.[^/.]+$/, '') || `Image ${activePage.nodes.length + 1}`,
+          type: 'image',
+          src,
+          naturalWidth: img.naturalWidth,
+          naturalHeight: img.naturalHeight,
+          x: Math.round(centerWorld.x - w / 2),
+          y: Math.round(centerWorld.y - h / 2),
+          width: Math.round(w),
+          height: Math.round(h),
+          rotation: 0,
+          opacity: 1,
+          visible: true,
+          locked: false,
+          fills: [],
+          strokes: [],
+          effects: [],
+        };
+
+        addNode(newImageNode);
+        setActiveTool('select');
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   const zoomPercent = Math.round(viewport.zoom * 100);
 
@@ -55,7 +123,7 @@ export const TopToolbar: React.FC = () => {
             <button
               key={t.id}
               onClick={() => setActiveTool(t.id)}
-              title={`${t.label} (${t.shortcut})`}
+              title={`${t.label}${t.shortcut ? ` (${t.shortcut})` : ''}`}
               className={`p-1.5 rounded flex items-center gap-1 transition-colors ${
                 isActive
                   ? 'bg-ui-accent text-white shadow-sm'
@@ -66,6 +134,22 @@ export const TopToolbar: React.FC = () => {
             </button>
           );
         })}
+
+        {/* Image Import Button */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*,.svg"
+          onChange={handleImageImport}
+          className="hidden"
+        />
+        <button
+          onClick={() => fileInputRef.current?.click()}
+          title="Import Image (PNG, JPG, SVG)"
+          className="p-1.5 rounded text-ui-muted hover:text-ui-text hover:bg-ui-hover transition-colors"
+        >
+          <ImageIcon className="w-4 h-4" />
+        </button>
 
         <div className="h-4 w-px bg-ui-border mx-1.5" />
 
