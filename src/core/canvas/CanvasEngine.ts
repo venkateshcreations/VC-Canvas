@@ -38,6 +38,8 @@ export class CanvasEngine {
   private dpr: number = 1;
   private spatialIndex: SpatialIndex | null = null;
   private lastNodeCount: number = 0;
+  private selectedIds: string[] = [];
+  private hoveredId: string | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -66,6 +68,9 @@ export class CanvasEngine {
     activeDrawingPath: { points: { x: number; y: number }[]; isPencil?: boolean } | null = null,
     isDarkTheme: boolean = true
   ) {
+    this.selectedIds = selectedIds;
+    this.hoveredId = hoveredId;
+
     const ctx = this.ctx;
     const width = this.canvas.width / this.dpr;
     const height = this.canvas.height / this.dpr;
@@ -276,16 +281,49 @@ export class CanvasEngine {
     node: FrameNode,
     visibleWorld: { x: number; y: number; width: number; height: number }
   ) {
-    ctx.fillStyle = node.backgroundColor || '#ffffff';
-    ctx.fillRect(node.x, node.y, node.width, node.height);
+    const isSelected = this.selectedIds.includes(node.id);
+    const isHovered = this.hoveredId === node.id;
 
-    ctx.font = '11px Inter, sans-serif';
-    ctx.fillStyle = '#888888';
-    ctx.fillText(node.name, node.x, node.y - 6);
+    // 1. Render Frame Title Header above top-left corner (Figma Standard)
+    ctx.save();
+    ctx.font = '500 12px Inter, -apple-system, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = isSelected ? '#0c8ce9' : isHovered ? '#ffffff' : '#9ca3af';
+    ctx.fillText(node.name || 'Frame', node.x, node.y - 7);
+    ctx.restore();
 
-    ctx.strokeStyle = 'rgba(128, 128, 128, 0.2)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(node.x, node.y, node.width, node.height);
+    // 2. Render Frame Background / Fills
+    if (node.fills && node.fills.length > 0) {
+      for (const fill of node.fills) {
+        if (!fill.visible) continue;
+        ctx.fillStyle = PaintEffectsEngine.getFillStyle(
+          ctx,
+          fill,
+          node.x,
+          node.y,
+          node.width,
+          node.height
+        );
+        ctx.fillRect(node.x, node.y, node.width, node.height);
+      }
+    } else {
+      ctx.fillStyle = node.backgroundColor || '#ffffff';
+      ctx.fillRect(node.x, node.y, node.width, node.height);
+    }
+
+    // 3. Render Frame Boundary / Stroke
+    if (node.strokes && node.strokes.length > 0) {
+      for (const stroke of node.strokes) {
+        if (!stroke.visible) continue;
+        PaintEffectsEngine.applyStroke(ctx, stroke);
+        ctx.strokeRect(node.x, node.y, node.width, node.height);
+      }
+    } else {
+      ctx.strokeStyle = 'rgba(128, 128, 128, 0.2)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(node.x, node.y, node.width, node.height);
+    }
 
     if (node.children && node.children.length > 0) {
       if (node.clipContent) {
@@ -553,6 +591,31 @@ export class CanvasEngine {
     ctx.fillStyle = '#ffffff';
     ctx.fill();
     ctx.stroke();
+
+    // Figma Dimension Badge underneath selection (matching user screenshot 3)
+    const dimText = `${Math.round(bounds.width)} × ${Math.round(bounds.height)}`;
+    const fontSize = Math.max(10, Math.min(13, 11 / zoom));
+    ctx.font = `600 ${fontSize}px Inter, sans-serif`;
+    const textMetrics = ctx.measureText(dimText);
+    const badgePadX = 7 / zoom;
+    const badgePadY = 3.5 / zoom;
+    const badgeW = textMetrics.width + badgePadX * 2;
+    const badgeH = fontSize + badgePadY * 2;
+    const badgeX = bounds.x + bounds.width / 2 - badgeW / 2;
+    const badgeY = bounds.y + bounds.height + 8 / zoom;
+
+    ctx.fillStyle = '#0c8ce9';
+    if (typeof ctx.roundRect === 'function') {
+      ctx.beginPath();
+      ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 4 / zoom);
+      ctx.fill();
+    } else {
+      ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(dimText, bounds.x + bounds.width / 2, badgeY + badgeH / 2);
 
     ctx.restore();
   }

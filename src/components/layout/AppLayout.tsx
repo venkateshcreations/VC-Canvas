@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AppHeader } from './AppHeader';
-import { TopToolbar } from './TopToolbar';
+import { FloatingToolbar } from './FloatingToolbar';
 import { LeftSidebar } from './LeftSidebar';
 import { RightInspector } from './RightInspector';
 import { BottomStatusBar } from './BottomStatusBar';
@@ -160,10 +160,10 @@ export const AppLayout: React.FC = () => {
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
       />
-      <TopToolbar />
       <div className="flex-1 flex overflow-hidden relative">
         <LeftSidebar />
         <InfiniteCanvas />
+        <FloatingToolbar />
         <RightInspector />
       </div>
       <BottomStatusBar />

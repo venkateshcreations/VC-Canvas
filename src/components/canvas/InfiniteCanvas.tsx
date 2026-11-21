@@ -40,6 +40,7 @@ export const InfiniteCanvas: React.FC = () => {
     isDarkTheme,
     addNode,
     updateNode,
+    moveNodeToParent,
     commitHistory,
   } = useDocumentStore();
 
@@ -215,24 +216,83 @@ export const InfiniteCanvas: React.FC = () => {
     isDarkTheme,
   ]);
 
-  // Hit test nodes in world space (topmost first)
-  const hitTest = useCallback(
-    (worldX: number, worldY: number): SceneNode | null => {
-      const reversed = [...activePage.nodes].reverse();
-      for (const node of reversed) {
-        if (!node.visible || node.locked) continue;
-        if (
-          worldX >= node.x &&
-          worldX <= node.x + node.width &&
-          worldY >= node.y &&
-          worldY <= node.y + node.height
-        ) {
-          return node;
+  const findNodeRecursive = useCallback((nodes: SceneNode[], id: string): SceneNode | null => {
+    for (const node of nodes) {
+      if (node.id === id) return node;
+      if (node.children) {
+        const found = findNodeRecursive(node.children, id);
+        if (found) return found;
+      }
+    }
+    return null;
+  }, []);
+
+  const findContainingFrame = useCallback(
+    (x: number, y: number, width: number, height: number): SceneNode | null => {
+      const cx = x + width / 2;
+      const cy = y + height / 2;
+      for (let i = activePage.nodes.length - 1; i >= 0; i--) {
+        const node = activePage.nodes[i];
+        if (node.type === 'frame' && node.visible && !node.locked) {
+          if (cx >= node.x && cx <= node.x + node.width && cy >= node.y && cy <= node.y + node.height) {
+            return node;
+          }
         }
       }
       return null;
     },
     [activePage.nodes]
+  );
+
+  // Hit test nodes in world space (topmost first with Figma frame title prioritization)
+  const hitTest = useCallback(
+    (worldX: number, worldY: number): SceneNode | null => {
+      // 1. Frame Title check (highest priority: clicking title always selects the frame)
+      for (let i = activePage.nodes.length - 1; i >= 0; i--) {
+        const node = activePage.nodes[i];
+        if (!node.visible || node.locked) continue;
+        if (node.type === 'frame' || node.type === 'component' || node.type === 'instance') {
+          const titleWidth = Math.max(90, (node.name || 'Frame').length * 8 + 24);
+          const titleHeight = Math.max(20, 24 / viewport.zoom);
+          if (
+            worldX >= node.x - 4 &&
+            worldX <= node.x + titleWidth &&
+            worldY >= node.y - titleHeight &&
+            worldY <= node.y + 2
+          ) {
+            return node;
+          }
+        }
+      }
+
+      // 2. Deep recursive hit test for child elements & frames
+      const hitTestList = (nodes: SceneNode[]): SceneNode | null => {
+        for (let i = nodes.length - 1; i >= 0; i--) {
+          const node = nodes[i];
+          if (!node.visible || node.locked) continue;
+
+          // If node has children, check if a child was hit first
+          if (node.children && node.children.length > 0) {
+            const childHit = hitTestList(node.children);
+            if (childHit) return childHit;
+          }
+
+          // Check if cursor is within node bounds
+          if (
+            worldX >= node.x &&
+            worldX <= node.x + node.width &&
+            worldY >= node.y &&
+            worldY <= node.y + node.height
+          ) {
+            return node;
+          }
+        }
+        return null;
+      };
+
+      return hitTestList(activePage.nodes);
+    },
+    [activePage.nodes, viewport.zoom]
   );
 
   // Wheel event for smooth panning & zoom
@@ -309,7 +369,9 @@ export const InfiniteCanvas: React.FC = () => {
 
     // Select Tool: Transform Handles
     if (selectedIds.length > 0) {
-      const selectedNodes = activePage.nodes.filter((n) => selectedIds.includes(n.id));
+      const selectedNodes = selectedIds
+        .map((id) => findNodeRecursive(activePage.nodes, id))
+        .filter((n): n is SceneNode => n !== null);
       const collectiveBounds = TransformManager.getCollectiveBounds(selectedNodes);
 
       if (collectiveBounds) {
@@ -325,8 +387,14 @@ export const InfiniteCanvas: React.FC = () => {
           initialBoundsRef.current = collectiveBounds;
 
           const nodeMap: Record<string, { x: number; y: number; width: number; height: number; rotation: number }> = {};
-          for (const n of selectedNodes) {
+          const collectPositions = (n: SceneNode) => {
             nodeMap[n.id] = { x: n.x, y: n.y, width: n.width, height: n.height, rotation: n.rotation || 0 };
+            if (n.children) {
+              for (const c of n.children) collectPositions(c);
+            }
+          };
+          for (const n of selectedNodes) {
+            collectPositions(n);
           }
           initialNodesStateRef.current = nodeMap;
 
@@ -356,16 +424,22 @@ export const InfiniteCanvas: React.FC = () => {
       }
 
       const nodeMap: Record<string, { x: number; y: number; width: number; height: number; rotation: number }> = {};
-      for (const id of effectiveSelectedIds) {
-        const n = activePage.nodes.find((item) => item.id === id);
-        if (n) {
-          nodeMap[id] = { x: n.x, y: n.y, width: n.width, height: n.height, rotation: n.rotation || 0 };
+      const collectPositions = (n: SceneNode) => {
+        nodeMap[n.id] = { x: n.x, y: n.y, width: n.width, height: n.height, rotation: n.rotation || 0 };
+        if (n.children) {
+          for (const c of n.children) collectPositions(c);
         }
+      };
+      for (const id of effectiveSelectedIds) {
+        const n = findNodeRecursive(activePage.nodes, id);
+        if (n) collectPositions(n);
       }
       initialNodesStateRef.current = nodeMap;
-      initialBoundsRef.current = TransformManager.getCollectiveBounds(
-        activePage.nodes.filter((n) => effectiveSelectedIds.includes(n.id))
-      );
+
+      const selectedNodeObjects = effectiveSelectedIds
+        .map((id) => findNodeRecursive(activePage.nodes, id))
+        .filter((n): n is SceneNode => n !== null);
+      initialBoundsRef.current = TransformManager.getCollectiveBounds(selectedNodeObjects);
     } else {
       if (!e.shiftKey) setSelectedIds([]);
       dragModeRef.current = 'marquee';
@@ -584,6 +658,9 @@ export const InfiniteCanvas: React.FC = () => {
       const height = Math.max(20, Math.abs(worldPoint.y - startW.y));
 
       const newId = `node_${Date.now()}`;
+      // In Figma: newly drawn shapes inside a frame belong to that frame's children!
+      const targetParent = activeTool !== 'frame' ? findContainingFrame(x, y, width, height) : null;
+      const parentFrameId = targetParent ? targetParent.id : undefined;
 
       switch (activeTool) {
         case 'rectangle':
@@ -603,7 +680,7 @@ export const InfiniteCanvas: React.FC = () => {
             fills: [{ id: 'f1', type: 'solid', color: '#0d99ff', opacity: 1, visible: true }],
             strokes: [],
             effects: [],
-          });
+          }, parentFrameId);
           break;
 
         case 'ellipse':
@@ -622,7 +699,7 @@ export const InfiniteCanvas: React.FC = () => {
             fills: [{ id: 'f1', type: 'solid', color: '#10b981', opacity: 1, visible: true }],
             strokes: [],
             effects: [],
-          });
+          }, parentFrameId);
           break;
 
         case 'polygon':
@@ -642,7 +719,7 @@ export const InfiniteCanvas: React.FC = () => {
             fills: [{ id: 'f1', type: 'solid', color: '#8b5cf6', opacity: 1, visible: true }],
             strokes: [],
             effects: [],
-          });
+          }, parentFrameId);
           break;
 
         case 'star':
@@ -663,7 +740,7 @@ export const InfiniteCanvas: React.FC = () => {
             fills: [{ id: 'f1', type: 'solid', color: '#f59e0b', opacity: 1, visible: true }],
             strokes: [],
             effects: [],
-          });
+          }, parentFrameId);
           break;
 
         case 'line':
@@ -682,7 +759,7 @@ export const InfiniteCanvas: React.FC = () => {
             fills: [],
             strokes: [{ id: 's1', color: '#ffffff', width: 2, align: 'center', style: 'solid', opacity: 1, visible: true }],
             effects: [],
-          });
+          }, parentFrameId);
           break;
 
         case 'arrow':
@@ -702,7 +779,7 @@ export const InfiniteCanvas: React.FC = () => {
             fills: [],
             strokes: [{ id: 's1', color: '#0d99ff', width: 2, align: 'center', style: 'solid', opacity: 1, visible: true }],
             effects: [],
-          });
+          }, parentFrameId);
           break;
 
         case 'frame':
@@ -751,12 +828,25 @@ export const InfiniteCanvas: React.FC = () => {
             fills: [{ id: 'f1', type: 'solid', color: '#ffffff', opacity: 1, visible: true }],
             strokes: [],
             effects: [],
-          });
+          }, parentFrameId);
           break;
       }
       setActiveTool('select');
+    } else if (dragModeRef.current === 'drag-nodes') {
+      commitHistory();
+      // Automatic reparenting when dragging into / out of a frame (matching Figma)
+      for (const id of selectedIds) {
+        const node = findNodeRecursive(activePage.nodes, id);
+        if (node && node.type !== 'frame') {
+          const containingFrame = findContainingFrame(node.x, node.y, node.width, node.height);
+          if (containingFrame && node.parentId !== containingFrame.id) {
+            moveNodeToParent(node.id, containingFrame.id);
+          } else if (!containingFrame && node.parentId) {
+            moveNodeToParent(node.id, null);
+          }
+        }
+      }
     } else if (
-      dragModeRef.current === 'drag-nodes' ||
       dragModeRef.current === 'resize-nodes' ||
       dragModeRef.current === 'rotate-nodes'
     ) {

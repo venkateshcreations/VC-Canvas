@@ -34,6 +34,7 @@ import { MCPToolExecutionModal } from '../mcp/MCPToolExecutionModal';
 
 export const LeftSidebar: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'layers' | 'assets' | 'mcp'>('layers');
+  const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
   const tokenFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
@@ -93,6 +94,8 @@ export const LeftSidebar: React.FC = () => {
   const renderNodeItem = (node: SceneNode, depth: number = 0) => {
     const isSelected = selectedIds.includes(node.id);
     const isHovered = hoveredId === node.id;
+    const hasChildren = !!(node.children && node.children.length > 0);
+    const isCollapsed = !!collapsedIds[node.id];
 
     return (
       <div key={node.id} className="flex flex-col">
@@ -111,18 +114,39 @@ export const LeftSidebar: React.FC = () => {
           }}
           onMouseEnter={() => setHoveredId(node.id)}
           onMouseLeave={() => setHoveredId(null)}
-          style={{ paddingLeft: `${depth * 12 + 8}px` }}
-          className={`h-7 flex items-center justify-between pr-2 text-xs cursor-pointer select-none rounded-sm transition-colors group ${
+          style={{ paddingLeft: `${depth * 14 + 6}px` }}
+          className={`h-7 flex items-center justify-between pr-2 text-xs cursor-pointer select-none rounded-md transition-colors group ${
             isSelected
-              ? 'bg-ui-accent text-white font-medium'
+              ? 'bg-[#0c8ce9]/20 text-[#38bdf8] font-medium border-l-2 border-[#0c8ce9]'
               : isHovered
               ? 'bg-ui-hover text-ui-text'
-              : 'text-ui-text'
+              : 'text-zinc-300'
           }`}
         >
-          <div className="flex items-center gap-1.5 truncate">
-            {getNodeIcon(node.type)}
-            <span className="truncate">{node.name}</span>
+          <div className="flex items-center gap-1 truncate">
+            {/* Expand / Collapse Chevron (matching user screenshot 4) */}
+            {hasChildren ? (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setCollapsedIds((prev) => ({ ...prev, [node.id]: !prev[node.id] }));
+                }}
+                className="w-4 h-4 flex items-center justify-center text-zinc-400 hover:text-white"
+              >
+                {isCollapsed ? (
+                  <ChevronRight className="w-3 h-3" />
+                ) : (
+                  <ChevronDown className="w-3 h-3" />
+                )}
+              </button>
+            ) : (
+              <div className="w-4 h-4" />
+            )}
+
+            <div className="flex items-center gap-1.5 truncate">
+              {getNodeIcon(node.type)}
+              <span className="truncate">{node.name}</span>
+            </div>
           </div>
 
           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -158,9 +182,9 @@ export const LeftSidebar: React.FC = () => {
         </div>
 
         {/* Recursive children for frames / groups */}
-        {node.children && node.children.length > 0 && (
+        {hasChildren && !isCollapsed && (
           <div className="flex flex-col">
-            {node.children.map((child) => renderNodeItem(child, depth + 1))}
+            {node.children!.map((child) => renderNodeItem(child, depth + 1))}
           </div>
         )}
       </div>

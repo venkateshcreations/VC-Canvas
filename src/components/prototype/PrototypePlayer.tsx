@@ -6,12 +6,14 @@ import {
   Lightbulb,
   Maximize2,
   Minimize2,
+  ChevronDown,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import {
   FrameNode,
   SceneNode,
   TextNode,
+  ImageNode,
   TransitionType,
 } from '../../core/document/types';
 import { PrototypeEngine, PrototypeState } from '../../core/prototype/PrototypeEngine';
@@ -22,7 +24,7 @@ interface PrototypePlayerProps {
 }
 
 export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClose }) => {
-  const { document: doc } = useDocumentStore();
+  const { document: doc, selectedIds } = useDocumentStore();
 
   const [protoState, setProtoState] = useState<PrototypeState | null>(null);
   const [showHints, setShowHints] = useState(false);
@@ -31,30 +33,60 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
   const [transitionType, setTransitionType] = useState<TransitionType>('instant');
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Initialize prototype state when player is opened
+  const allFrames = PrototypeEngine.getAllFrames(doc);
+
+  // Initialize prototype state when player is opened: prioritize selected frame!
   useEffect(() => {
     if (isOpen) {
-      const startFrame = PrototypeEngine.getStartingFrame(doc);
-      if (startFrame) {
-        setProtoState(PrototypeEngine.initPrototypeState(startFrame.id));
+      let targetFrame: FrameNode | null = null;
+
+      // 1. Check if the currently selected node is a Frame
+      if (selectedIds.length > 0) {
+        const selectedId = selectedIds[0];
+        targetFrame = allFrames.find((f) => f.id === selectedId) || null;
+
+        // If not a frame, check if it's a child of a frame
+        if (!targetFrame) {
+          for (const f of allFrames) {
+            const hasChild = (nodes: SceneNode[]): boolean => {
+              for (const n of nodes) {
+                if (n.id === selectedId) return true;
+                if (n.children && hasChild(n.children)) return true;
+              }
+              return false;
+            };
+            if (f.children && hasChild(f.children)) {
+              targetFrame = f;
+              break;
+            }
+          }
+        }
+      }
+
+      // 2. If no valid frame selected, fallback to starting frame or first frame
+      if (!targetFrame) {
+        targetFrame = PrototypeEngine.getStartingFrame(doc) || allFrames[0] || null;
+      }
+
+      if (targetFrame) {
+        setProtoState(PrototypeEngine.initPrototypeState(targetFrame.id));
       }
     } else {
       setProtoState(null);
     }
-  }, [isOpen, doc]);
+  }, [isOpen, doc, selectedIds]);
 
   if (!isOpen || !protoState) {
     return null;
   }
 
-  const allFrames = PrototypeEngine.getAllFrames(doc);
   const currentFrame = allFrames.find((f) => f.id === protoState.currentFrameId);
 
   if (!currentFrame) {
     return (
       <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center text-white">
         <div className="p-6 bg-ui-panel border border-ui-border rounded-lg max-w-sm text-center">
-          <p className="font-semibold text-base mb-2">No Starting Frame</p>
+          <p className="font-semibold text-base mb-2">No Frames Found</p>
           <p className="text-xs text-ui-muted mb-4">
             Please add at least one Artboard or Frame to preview your interactive prototype.
           </p>
@@ -93,10 +125,11 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
   };
 
   const handleRestart = () => {
-    const startFrame = PrototypeEngine.getStartingFrame(doc);
-    if (startFrame) {
-      setProtoState(PrototypeEngine.initPrototypeState(startFrame.id));
-    }
+    setProtoState(PrototypeEngine.initPrototypeState(currentFrame.id));
+  };
+
+  const handleSwitchFrame = (frameId: string) => {
+    setProtoState(PrototypeEngine.initPrototypeState(frameId));
   };
 
   const handleBack = () => {
@@ -148,34 +181,46 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
     if ('cornerRadius' in node) {
       const r = (node as any).cornerRadius;
       if (typeof r === 'number') style.borderRadius = `${r}px`;
-      else if (Array.isArray(r)) style.borderRadius = `${r[0]}px ${r[1]}px ${r[2]}px ${r[3]}px`;
     }
 
-    // Typography
-    if (node.type === 'text') {
-      const tn = node as TextNode;
-      style.fontSize = `${tn.fontSize}px`;
-      style.fontFamily = tn.fontFamily || 'Inter, sans-serif';
-      style.fontWeight = tn.fontWeight || 400;
-      style.textAlign = tn.textAlign || 'left';
-      style.lineHeight = `${tn.lineHeight || tn.fontSize * 1.2}px`;
-      if (tn.fills?.[0]?.color) {
-        style.color = tn.fills[0].color;
-      }
-    }
-
-    const isHinted = isInteractive && (showHints || hintFlash);
+    // Interactive hotspot border highlight
+    const showBorder = (showHints || hintFlash) && isInteractive;
 
     return (
       <div
         key={node.id}
-        style={style}
         onClick={(e) => handleNodeClick(e, node)}
-        className={`transition-shadow ${
-          isHinted ? 'ring-2 ring-blue-500 ring-offset-1 ring-offset-transparent animate-pulse' : ''
+        style={style}
+        className={`transition-all select-none ${
+          showBorder ? 'ring-2 ring-blue-500/80 ring-offset-1 ring-offset-black/20' : ''
         }`}
       >
-        {node.type === 'text' && (node as TextNode).text}
+        {node.type === 'text' && (
+          <div
+            style={{
+              fontSize: `${(node as TextNode).fontSize || 14}px`,
+              fontFamily: (node as TextNode).fontFamily || 'Inter, sans-serif',
+              fontWeight: (node as TextNode).fontWeight || 400,
+              color: node.fills?.[0]?.color || '#ffffff',
+              textAlign: ((node as TextNode).textAlign as any) || 'left',
+              lineHeight: (node as TextNode).lineHeight ? `${(node as TextNode).lineHeight}px` : 'normal',
+              width: '100%',
+              height: '100%',
+              display: 'flex',
+              alignItems: 'center',
+            }}
+          >
+            {(node as TextNode).text}
+          </div>
+        )}
+
+        {node.type === 'image' && (node as ImageNode).src && (
+          <img
+            src={(node as ImageNode).src}
+            alt={node.name}
+            className="w-full h-full object-cover pointer-events-none"
+          />
+        )}
 
         {node.children && node.children.map((child) => renderPlayerNode(child))}
       </div>
@@ -183,46 +228,62 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0f0f11] flex flex-col select-none text-white overflow-hidden">
-      {/* Prototype Top Bar Controls */}
-      <div className="h-11 bg-[#18181b] border-b border-[#27272a] px-4 flex items-center justify-between z-50">
+    <div
+      className={`fixed inset-0 z-50 bg-[#09090b] flex flex-col select-none ${
+        isFullscreen ? 'w-screen h-screen' : ''
+      }`}
+    >
+      {/* Player Top Navigation Bar (Figma Presentation Header) */}
+      <div className="h-12 bg-[#18181b] border-b border-[#27272a] px-4 flex items-center justify-between text-xs text-white z-50">
         <div className="flex items-center gap-3">
-          <span className="font-semibold text-xs tracking-wide text-white">
-            {doc.name} — <span className="text-ui-accent">{currentFrame.name}</span>
-          </span>
-          <span className="text-[10px] bg-[#27272a] text-ui-muted px-2 py-0.5 rounded font-mono">
-            {currentFrame.width} x {currentFrame.height}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
           {/* Back button */}
           <button
             onClick={handleBack}
             disabled={protoState.history.length <= 1}
-            title="Previous Screen"
-            className={`p-1.5 rounded hover:bg-[#27272a] transition-colors ${
-              protoState.history.length <= 1 ? 'opacity-30 cursor-not-allowed' : 'text-white'
-            }`}
+            title="Go Back"
+            className="p-1.5 rounded hover:bg-[#27272a] text-zinc-300 disabled:opacity-30 disabled:pointer-events-none transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
 
-          {/* Restart button */}
+          {/* Frame Switcher Dropdown */}
+          <div className="relative flex items-center gap-1.5 bg-[#27272a] border border-white/10 rounded-lg px-2.5 py-1">
+            <span className="text-zinc-400 text-[11px] font-medium">Frame:</span>
+            <select
+              value={currentFrame.id}
+              onChange={(e) => handleSwitchFrame(e.target.value)}
+              className="bg-transparent text-white font-semibold outline-none cursor-pointer pr-1 text-xs"
+            >
+              {allFrames.map((f) => (
+                <option key={f.id} value={f.id} className="bg-[#18181b] text-white">
+                  {f.name} ({f.width}×{f.height})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <span className="text-zinc-500 text-[11px]">
+            {allFrames.length} {allFrames.length === 1 ? 'frame' : 'frames'} available
+          </span>
+        </div>
+
+        {/* Action Controls */}
+        <div className="flex items-center gap-2">
+          {/* Restart */}
           <button
             onClick={handleRestart}
             title="Restart Prototype (R)"
-            className="p-1.5 rounded hover:bg-[#27272a] text-white transition-colors"
+            className="p-1.5 rounded hover:bg-[#27272a] text-zinc-300 hover:text-white transition-colors"
           >
             <RotateCcw className="w-4 h-4" />
           </button>
 
-          {/* Toggle Hotspot hints */}
+          {/* Hotspot hints */}
           <button
             onClick={() => setShowHints(!showHints)}
-            title="Toggle Clickable Hotspot Hints"
+            title="Highlight Clickable Areas"
             className={`p-1.5 rounded transition-colors ${
-              showHints ? 'bg-blue-600 text-white' : 'hover:bg-[#27272a] text-ui-muted hover:text-white'
+              showHints ? 'bg-blue-600 text-white' : 'hover:bg-[#27272a] text-zinc-300'
             }`}
           >
             <Lightbulb className="w-4 h-4" />
@@ -232,7 +293,7 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
           <button
             onClick={() => setIsFullscreen(!isFullscreen)}
             title="Toggle Fullscreen"
-            className="p-1.5 rounded hover:bg-[#27272a] text-white transition-colors"
+            className="p-1.5 rounded hover:bg-[#27272a] text-zinc-300 hover:text-white transition-colors"
           >
             {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </button>
@@ -243,7 +304,7 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
           <button
             onClick={onClose}
             title="Close Prototype (Esc)"
-            className="p-1.5 rounded hover:bg-red-500 text-white transition-colors"
+            className="p-1.5 rounded hover:bg-red-500 text-zinc-300 hover:text-white transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -262,7 +323,7 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
             backgroundColor: currentFrame.backgroundColor || '#ffffff',
             position: 'relative',
             overflow: currentFrame.clipContent ? 'hidden' : 'visible',
-            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)',
+            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.8)',
             transition:
               transitioning && transitionType === 'dissolve'
                 ? 'opacity 300ms ease-in-out'

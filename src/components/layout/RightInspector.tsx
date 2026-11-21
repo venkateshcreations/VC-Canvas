@@ -1,33 +1,30 @@
 import React, { useState } from 'react';
 import {
-  Sliders,
   Type,
-  Palette,
   Eye,
   EyeOff,
   Plus,
+  Minus,
   Trash2,
   RotateCw,
-  Sparkles,
-  Layers,
-  Underline,
-  Strikethrough,
-  ArrowRight,
-  ArrowDown,
-  Maximize2,
-  Minimize2,
-  Rows,
-  Columns,
-  Box,
-  SlidersHorizontal,
-  PlayCircle,
-  Zap,
   Play,
+  Share2,
   Code as CodeIcon,
   Copy,
   Check,
   ShieldCheck,
   AlertCircle,
+  PlayCircle,
+  HelpCircle,
+  Sun,
+  Moon,
+  ChevronDown,
+  Layout,
+  Component,
+  Sliders,
+  Sparkles,
+  Maximize2,
+  Layers,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import { CodeGenerator, CodeExportFormat } from '../../core/code/CodeGenerator';
@@ -62,6 +59,71 @@ import {
 import { FRAME_PRESETS } from '../../core/layout/framePresets';
 import { PrototypeEngine } from '../../core/prototype/PrototypeEngine';
 
+// Figma-identical Alignment & Flip SVG Icons
+const AlignLeftIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 16 16" fill="currentColor" className={className}>
+    <rect x="2" y="1" width="1.5" height="14" rx="0.5" />
+    <rect x="5" y="3.5" width="8" height="3" rx="0.75" />
+    <rect x="5" y="9.5" width="5" height="3" rx="0.75" />
+  </svg>
+);
+
+const AlignCenterHorizontalIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 16 16" fill="currentColor" className={className}>
+    <rect x="7.25" y="1" width="1.5" height="14" rx="0.5" />
+    <rect x="3" y="3.5" width="10" height="3" rx="0.75" />
+    <rect x="5" y="9.5" width="6" height="3" rx="0.75" />
+  </svg>
+);
+
+const AlignRightIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 16 16" fill="currentColor" className={className}>
+    <rect x="12.5" y="1" width="1.5" height="14" rx="0.5" />
+    <rect x="3" y="3.5" width="8" height="3" rx="0.75" />
+    <rect x="6" y="9.5" width="5" height="3" rx="0.75" />
+  </svg>
+);
+
+const AlignTopIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 16 16" fill="currentColor" className={className}>
+    <rect x="1" y="2" width="14" height="1.5" rx="0.5" />
+    <rect x="3.5" y="5" width="3" height="8" rx="0.75" />
+    <rect x="9.5" y="5" width="3" height="5" rx="0.75" />
+  </svg>
+);
+
+const AlignCenterVerticalIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 16 16" fill="currentColor" className={className}>
+    <rect x="1" y="7.25" width="14" height="1.5" rx="0.5" />
+    <rect x="3.5" y="3" width="3" height="10" rx="0.75" />
+    <rect x="9.5" y="5" width="3" height="6" rx="0.75" />
+  </svg>
+);
+
+const AlignBottomIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 16 16" fill="currentColor" className={className}>
+    <rect x="1" y="12.5" width="14" height="1.5" rx="0.5" />
+    <rect x="3.5" y="3" width="3" height="8" rx="0.75" />
+    <rect x="9.5" y="6" width="3" height="5" rx="0.75" />
+  </svg>
+);
+
+const FlipHorizontalIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 16 16" fill="currentColor" className={className}>
+    <polygon points="5,3 1,8 5,13" opacity="0.9" />
+    <polygon points="11,3 15,8 11,13" opacity="0.9" />
+    <rect x="7.5" y="1" width="1" height="14" opacity="0.4" />
+  </svg>
+);
+
+const FlipVerticalIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 16 16" fill="currentColor" className={className}>
+    <polygon points="3,5 8,1 13,5" opacity="0.9" />
+    <polygon points="3,11 8,15 13,11" opacity="0.9" />
+    <rect x="1" y="7.5" width="14" height="1" opacity="0.4" />
+  </svg>
+);
+
 export const RightInspector: React.FC = () => {
   const {
     document: doc,
@@ -72,9 +134,15 @@ export const RightInspector: React.FC = () => {
     detachSelectedInstance,
     updateComponentProperty,
     openPrototype,
+    openExport,
     addInteraction,
     removeInteraction,
     setStartingFrame,
+    viewport,
+    setViewport,
+    isDarkTheme,
+    toggleTheme,
+    createComponentFromSelection,
   } = useDocumentStore();
 
   const [inspectorTab, setInspectorTab] = useState<'design' | 'prototype' | 'code' | 'a11y'>('design');
@@ -85,7 +153,6 @@ export const RightInspector: React.FC = () => {
   const [expandedPadding, setExpandedPadding] = useState(false);
 
   const allFrames = PrototypeEngine.getAllFrames(doc);
-
   const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
 
   const findNode = (nodes: SceneNode[], id: string): SceneNode | null => {
@@ -101,135 +168,66 @@ export const RightInspector: React.FC = () => {
 
   const selectedNode = selectedIds.length === 1 ? findNode(activePage.nodes, selectedIds[0]) : null;
 
-  if (!selectedNode) {
-    return (
-      <aside className="w-72 bg-ui-panel border-l border-ui-border flex flex-col select-none text-xs text-ui-text z-30">
-        {/* Tab Headers */}
-        <div className="flex border-b border-ui-border bg-ui-bg text-xs">
-          {(['design', 'prototype', 'code', 'a11y'] as const).map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setInspectorTab(tab)}
-              className={`flex-1 py-2 font-medium capitalize text-center border-b-2 transition-colors ${
-                inspectorTab === tab
-                  ? 'border-ui-accent text-ui-accent bg-ui-panel font-semibold'
-                  : 'border-transparent text-ui-muted hover:text-ui-text'
-              }`}
-            >
-              {tab === 'a11y' ? 'A11y' : tab}
-            </button>
-          ))}
-        </div>
+  // Alignment Handlers
+  const alignLeft = () => {
+    if (!selectedNode) return;
+    const parent = selectedNode.parentId ? findNode(activePage.nodes, selectedNode.parentId) : null;
+    updateNode(selectedNode.id, { x: parent ? parent.x : 0 });
+  };
 
-        <div className="p-3 flex-1 overflow-y-auto">
-          {inspectorTab === 'design' ? (
-            <div>
-              <div className="text-[11px] font-semibold text-ui-muted tracking-wider mb-2">PAGE PROPERTIES</div>
-              <div className="p-2.5 rounded bg-ui-bg border border-ui-border flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-ui-muted">Background</span>
-                  <div className="flex items-center gap-1.5">
-                    <div className="w-4 h-4 rounded border border-ui-border bg-[#1e1e1e]" />
-                    <span className="font-mono text-[11px]">#1E1E1E</span>
-                  </div>
-                </div>
-              </div>
-              <div className="mt-8 text-center text-ui-muted text-xs">
-                Select an object on the canvas to inspect and edit its properties.
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-4">
-              <div className="text-[11px] font-semibold text-ui-muted tracking-wider">PROTOTYPE SETTINGS</div>
-              <div className="p-2.5 rounded bg-ui-bg border border-ui-border flex flex-col gap-2">
-                <span className="text-ui-muted text-[10px]">Starting Frame</span>
-                <select
-                  value={doc.startingFrameId || allFrames[0]?.id || ''}
-                  onChange={(e) => setStartingFrame(e.target.value)}
-                  className="bg-ui-panel border border-ui-border rounded px-2 py-1 text-xs text-ui-text outline-none"
-                >
-                  {allFrames.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <button
-                onClick={openPrototype}
-                className="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-medium flex items-center justify-center gap-2 text-xs transition-colors shadow-sm"
-              >
-                <Play className="w-3.5 h-3.5 fill-white" />
-                <span>Present Prototype</span>
-              </button>
-            </div>
-          )}
-        </div>
-      </aside>
-    );
-  }
-
-  const isRect = selectedNode.type === 'rectangle';
-  const isPoly = selectedNode.type === 'polygon';
-  const isStar = selectedNode.type === 'star';
-  const isArrow = selectedNode.type === 'arrow';
-  const isText = selectedNode.type === 'text';
-  const isImage = selectedNode.type === 'image';
-  const isFrame = selectedNode.type === 'frame';
-  const isComp = selectedNode.type === 'component';
-  const isInst = selectedNode.type === 'instance';
-
-  const findMasterComponent = (nodes: SceneNode[], compId: string): ComponentNode | null => {
-    for (const n of nodes) {
-      if (n.type === 'component' && (n as ComponentNode).componentId === compId) {
-        return n as ComponentNode;
-      }
-      if (n.children) {
-        const res = findMasterComponent(n.children, compId);
-        if (res) return res;
-      }
+  const alignHorizontalCenters = () => {
+    if (!selectedNode) return;
+    const parent = selectedNode.parentId ? findNode(activePage.nodes, selectedNode.parentId) : null;
+    if (parent) {
+      updateNode(selectedNode.id, { x: Math.round(parent.x + (parent.width - selectedNode.width) / 2) });
     }
-    return null;
   };
 
-  const masterComp = isInst
-    ? doc.pages.reduce<ComponentNode | null>(
-        (found, p) => found || findMasterComponent(p.nodes, (selectedNode as InstanceNode).componentId),
-        null
-      )
-    : null;
-
-  const getFramePadding = (): [number, number, number, number] => {
-    if (selectedNode.type !== 'frame') return [0, 0, 0, 0];
-    const pad = (selectedNode as FrameNode).padding;
-    if (!pad) return [0, 0, 0, 0];
-    if (Array.isArray(pad)) return pad;
-    return [pad, pad, pad, pad];
+  const alignRight = () => {
+    if (!selectedNode) return;
+    const parent = selectedNode.parentId ? findNode(activePage.nodes, selectedNode.parentId) : null;
+    if (parent) {
+      updateNode(selectedNode.id, { x: Math.round(parent.x + parent.width - selectedNode.width) });
+    }
   };
 
-  const setUnifiedPadding = (val: number) => {
-    updateNode(selectedNode.id, { padding: [val, val, val, val] });
+  const alignTop = () => {
+    if (!selectedNode) return;
+    const parent = selectedNode.parentId ? findNode(activePage.nodes, selectedNode.parentId) : null;
+    updateNode(selectedNode.id, { y: parent ? parent.y : 0 });
   };
 
-  const setIndividualPadding = (idx: 0 | 1 | 2 | 3, val: number) => {
-    const current = [...getFramePadding()] as [number, number, number, number];
-    current[idx] = Math.max(0, val);
-    updateNode(selectedNode.id, { padding: current });
+  const alignVerticalCenters = () => {
+    if (!selectedNode) return;
+    const parent = selectedNode.parentId ? findNode(activePage.nodes, selectedNode.parentId) : null;
+    if (parent) {
+      updateNode(selectedNode.id, { y: Math.round(parent.y + (parent.height - selectedNode.height) / 2) });
+    }
   };
 
-  const getConstraints = (): Constraints => {
-    return selectedNode.constraints || { horizontal: 'left', vertical: 'top' };
+  const alignBottom = () => {
+    if (!selectedNode) return;
+    const parent = selectedNode.parentId ? findNode(activePage.nodes, selectedNode.parentId) : null;
+    if (parent) {
+      updateNode(selectedNode.id, { y: Math.round(parent.y + parent.height - selectedNode.height) });
+    }
   };
 
-  const updateConstraints = (updates: Partial<Constraints>) => {
-    updateNode(selectedNode.id, {
-      constraints: { ...getConstraints(), ...updates },
-    });
+  const flipHorizontal = () => {
+    if (!selectedNode) return;
+    const curRot = selectedNode.rotation || 0;
+    updateNode(selectedNode.id, { rotation: (180 - curRot) % 360 });
+  };
+
+  const flipVertical = () => {
+    if (!selectedNode) return;
+    const curRot = selectedNode.rotation || 0;
+    updateNode(selectedNode.id, { rotation: (360 - curRot) % 360 });
   };
 
   // Helper for Fills
   const addFill = () => {
+    if (!selectedNode) return;
     const newFill: PaintStyle = {
       id: `f_${Date.now()}`,
       type: 'solid',
@@ -241,18 +239,21 @@ export const RightInspector: React.FC = () => {
   };
 
   const updateFill = (index: number, updates: Partial<PaintStyle>) => {
+    if (!selectedNode) return;
     const fills = [...(selectedNode.fills || [])];
     fills[index] = { ...fills[index], ...updates };
     updateNode(selectedNode.id, { fills });
   };
 
   const removeFill = (index: number) => {
-    const fills = selectedNode.fills.filter((_, i) => i !== index);
+    if (!selectedNode) return;
+    const fills = (selectedNode.fills || []).filter((_, i) => i !== index);
     updateNode(selectedNode.id, { fills });
   };
 
   // Helper for Strokes
   const addStroke = () => {
+    if (!selectedNode) return;
     const newStroke: StrokeStyle = {
       id: `s_${Date.now()}`,
       color: '#000000',
@@ -266,18 +267,21 @@ export const RightInspector: React.FC = () => {
   };
 
   const updateStroke = (index: number, updates: Partial<StrokeStyle>) => {
+    if (!selectedNode) return;
     const strokes = [...(selectedNode.strokes || [])];
     strokes[index] = { ...strokes[index], ...updates };
     updateNode(selectedNode.id, { strokes });
   };
 
   const removeStroke = (index: number) => {
-    const strokes = selectedNode.strokes.filter((_, i) => i !== index);
+    if (!selectedNode) return;
+    const strokes = (selectedNode.strokes || []).filter((_, i) => i !== index);
     updateNode(selectedNode.id, { strokes });
   };
 
   // Helper for Effects
   const addEffect = (type: 'drop-shadow' | 'layer-blur' = 'drop-shadow') => {
+    if (!selectedNode) return;
     const newEffect: EffectStyle = {
       id: `eff_${Date.now()}`,
       type,
@@ -292,1463 +296,611 @@ export const RightInspector: React.FC = () => {
   };
 
   const updateEffect = (index: number, updates: Partial<EffectStyle>) => {
+    if (!selectedNode) return;
     const effects = [...(selectedNode.effects || [])];
     effects[index] = { ...effects[index], ...updates };
     updateNode(selectedNode.id, { effects });
   };
 
   const removeEffect = (index: number) => {
-    const effects = selectedNode.effects.filter((_, i) => i !== index);
+    if (!selectedNode) return;
+    const effects = (selectedNode.effects || []).filter((_, i) => i !== index);
     updateNode(selectedNode.id, { effects });
   };
 
-  // Corner radii handling
+  // Corner radii
   const getCornerRadii = (): [number, number, number, number] => {
-    if (!isRect) return [0, 0, 0, 0];
-    const r = (selectedNode as RectangleNode).cornerRadius;
-    if (Array.isArray(r)) return r;
+    if (!selectedNode) return [0, 0, 0, 0];
+    const r = (selectedNode as any).cornerRadius;
+    if (Array.isArray(r) && r.length === 4) {
+      return [Number(r[0]) || 0, Number(r[1]) || 0, Number(r[2]) || 0, Number(r[3]) || 0];
+    }
     const n = Number(r || 0);
     return [n, n, n, n];
   };
 
   const setUnifiedRadius = (val: number) => {
+    if (!selectedNode) return;
     updateNode(selectedNode.id, { cornerRadius: Math.max(0, val) });
   };
 
-  const setIndividualRadius = (index: 0 | 1 | 2 | 3, val: number) => {
-    const current = [...getCornerRadii()] as [number, number, number, number];
-    current[index] = Math.max(0, val);
-    updateNode(selectedNode.id, { cornerRadius: current });
-  };
-
-  const blendModes: BlendMode[] = [
-    'normal',
-    'multiply',
-    'screen',
-    'overlay',
-    'darken',
-    'lighten',
-    'color-dodge',
-    'color-burn',
-    'hard-light',
-    'soft-light',
-    'difference',
-  ];
+  const isRect = selectedNode?.type === 'rectangle';
+  const isPoly = selectedNode?.type === 'polygon';
+  const isStar = selectedNode?.type === 'star';
+  const isArrow = selectedNode?.type === 'arrow';
+  const isText = selectedNode?.type === 'text';
+  const isImage = selectedNode?.type === 'image';
+  const isFrame = selectedNode?.type === 'frame';
+  const isComp = selectedNode?.type === 'component';
+  const isInst = selectedNode?.type === 'instance';
 
   return (
-    <aside className="w-72 bg-ui-panel border-l border-ui-border flex flex-col select-none text-xs text-ui-text z-30 overflow-y-auto">
-      {/* Top Tab Bar: Design | Prototype | Code | A11y */}
-      <div className="flex border-b border-ui-border bg-ui-bg text-xs shrink-0">
-        {(['design', 'prototype', 'code', 'a11y'] as const).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setInspectorTab(tab)}
-            className={`flex-1 py-2 font-medium capitalize text-center border-b-2 transition-colors ${
-              inspectorTab === tab
-                ? 'border-ui-accent text-ui-accent bg-ui-panel font-semibold'
-                : 'border-transparent text-ui-muted hover:text-ui-text'
-            }`}
-          >
-            {tab === 'a11y' ? 'A11y' : tab}
-          </button>
-        ))}
-      </div>
+    <aside className="w-72 bg-[#1e1e20] border-l border-white/10 flex flex-col select-none text-xs text-zinc-200 z-30 h-full relative font-sans">
+      {/* 1. TOP HEADER (Avatar, Play, Share) - Exact Figma UI */}
+      <div className="h-11 px-3 border-b border-white/10 flex items-center justify-between shrink-0 bg-[#252528]">
+        {/* User avatar badge */}
+        <div className="flex items-center gap-1.5 cursor-pointer">
+          <div className="w-6 h-6 rounded-full bg-amber-500 text-white font-bold flex items-center justify-center text-[11px] shadow-sm">
+            V
+          </div>
+          <ChevronDown className="w-3 h-3 text-zinc-400" />
+        </div>
 
-      {/* Header */}
-      <div className="p-3 border-b border-ui-border font-semibold flex items-center justify-between">
-        <span className="truncate">{selectedNode.name}</span>
-        <span className="text-[10px] text-ui-accent uppercase font-mono px-1.5 py-0.5 rounded bg-ui-hover">
-          {selectedNode.type}
-        </span>
-      </div>
-
-      {inspectorTab === 'prototype' ? (
-        <div className="p-3 flex flex-col gap-4">
-          <div className="flex items-center justify-between text-[11px] font-semibold text-ui-muted tracking-wider">
-            <span>INTERACTIONS</span>
+        {/* Action buttons (Play & Share) */}
+        <div className="flex items-center gap-2">
+          {/* Play / Preview button */}
+          <div className="flex items-center bg-zinc-800 border border-white/10 rounded-lg overflow-hidden hover:bg-zinc-700 transition-colors">
             <button
-              onClick={() => {
-                const newInteraction: PrototypeInteraction = {
-                  id: `inter_${Date.now()}`,
-                  trigger: 'click',
-                  action: 'navigate',
-                  targetFrameId: allFrames[0]?.id,
-                  transition: 'dissolve',
-                  duration: 300,
-                  easing: 'ease-out',
-                };
-                addInteraction(selectedNode.id, newInteraction);
-              }}
-              title="Add Interaction"
-              className="px-2 py-0.5 rounded bg-ui-accent hover:bg-ui-accent-hover text-white transition-colors flex items-center gap-1 text-[10px] font-medium"
+              onClick={openPrototype}
+              className="p-1.5 px-2 text-zinc-200 hover:text-white flex items-center gap-1"
+              title="Present Interactive Prototype (starts from selected frame)"
             >
-              <Plus className="w-3 h-3" />
-              <span>Interaction</span>
+              <Play className="w-3.5 h-3.5 fill-current" />
+            </button>
+            <button
+              onClick={openPrototype}
+              className="p-1.5 border-l border-white/10 text-zinc-400 hover:text-white"
+            >
+              <ChevronDown className="w-2.5 h-2.5" />
             </button>
           </div>
 
-          {(!selectedNode.interactions || selectedNode.interactions.length === 0) ? (
-            <div className="p-4 rounded bg-ui-bg border border-ui-border text-center text-ui-muted text-xs">
-              <PlayCircle className="w-6 h-6 mx-auto mb-1 text-ui-muted opacity-50" />
-              <p className="font-medium text-ui-text text-[11px]">No Interactions</p>
-              <p className="text-[10px] mt-0.5">Click "+ Interaction" to connect frames, add triggers and animations.</p>
+          {/* Blue Share button */}
+          <button
+            onClick={openExport}
+            className="px-3 py-1 bg-[#0c8ce9] hover:bg-[#007be5] text-white font-semibold rounded-lg text-xs shadow-md transition-all active:scale-95"
+          >
+            Share
+          </button>
+        </div>
+      </div>
+
+      {/* 2. TABS ROW: Design | Prototype & Zoom dropdown */}
+      <div className="flex items-center justify-between px-3 border-b border-white/10 bg-[#1e1e20] text-xs shrink-0">
+        <div className="flex items-center gap-4">
+          <button
+            onClick={() => setInspectorTab('design')}
+            className={`py-2.5 font-medium transition-colors border-b-2 ${
+              inspectorTab === 'design'
+                ? 'border-white text-white font-semibold'
+                : 'border-transparent text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            Design
+          </button>
+          <button
+            onClick={() => setInspectorTab('prototype')}
+            className={`py-2.5 font-medium transition-colors border-b-2 ${
+              inspectorTab === 'prototype'
+                ? 'border-white text-white font-semibold'
+                : 'border-transparent text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            Prototype
+          </button>
+        </div>
+
+        {/* Zoom selector e.g. 38% ⌵ */}
+        <div className="flex items-center gap-1 text-zinc-400 hover:text-zinc-200 cursor-pointer text-[11px]">
+          <select
+            value={Math.round(viewport.zoom * 100)}
+            onChange={(e) => setViewport({ zoom: Number(e.target.value) / 100 })}
+            className="bg-transparent outline-none cursor-pointer text-zinc-300 font-mono text-[11px]"
+          >
+            <option value="25" className="bg-[#1e1e20]">25%</option>
+            <option value="38" className="bg-[#1e1e20]">38%</option>
+            <option value="50" className="bg-[#1e1e20]">50%</option>
+            <option value="75" className="bg-[#1e1e20]">75%</option>
+            <option value="100" className="bg-[#1e1e20]">100%</option>
+            <option value="150" className="bg-[#1e1e20]">150%</option>
+            <option value="200" className="bg-[#1e1e20]">200%</option>
+          </select>
+        </div>
+      </div>
+
+      {/* 3. INSPECTOR BODY */}
+      <div className="flex-1 overflow-y-auto divide-y divide-white/10">
+        {!selectedNode ? (
+          /* Blank state: Canvas / Page Properties */
+          <div className="p-3.5 flex flex-col gap-4">
+            <div className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">
+              Page Properties
             </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {selectedNode.interactions.map((interaction, idx) => (
-                <div
-                  key={interaction.id}
-                  className="p-2.5 rounded bg-ui-bg border border-ui-border flex flex-col gap-2"
-                >
+            <div className="p-2.5 rounded-lg bg-zinc-800/40 border border-white/5 flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-zinc-400">Background</span>
+                <div className="flex items-center gap-1.5">
+                  <div className="w-4 h-4 rounded border border-white/20 bg-[#1e1e1e]" />
+                  <span className="font-mono text-[11px] text-zinc-300">#1E1E1E</span>
+                </div>
+              </div>
+            </div>
+            <div className="mt-6 text-center text-zinc-500 text-xs">
+              Select any frame or element on the canvas to inspect its operational properties.
+            </div>
+          </div>
+        ) : inspectorTab === 'prototype' ? (
+          /* Prototype tab */
+          <div className="p-3.5 flex flex-col gap-3">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">
+              <span>Interactions</span>
+              <button
+                onClick={() => {
+                  const newInteraction: PrototypeInteraction = {
+                    id: `inter_${Date.now()}`,
+                    trigger: 'click',
+                    action: 'navigate',
+                    targetFrameId: allFrames[0]?.id,
+                    transition: 'dissolve',
+                    duration: 300,
+                    easing: 'ease-out',
+                  };
+                  addInteraction(selectedNode.id, newInteraction);
+                }}
+                className="p-1 text-zinc-400 hover:text-white"
+                title="Add Interaction"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
+
+            {(!selectedNode.interactions || selectedNode.interactions.length === 0) ? (
+              <div className="p-4 rounded-lg bg-zinc-800/30 border border-white/5 text-center text-zinc-500 text-xs">
+                Click "+" to create click/hover transitions to another frame.
+              </div>
+            ) : (
+              selectedNode.interactions.map((interaction, idx) => (
+                <div key={interaction.id} className="p-2.5 rounded-lg bg-zinc-800/50 border border-white/10 flex flex-col gap-2">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-ui-accent text-[11px]">
-                      Interaction {idx + 1}
-                    </span>
+                    <span className="font-medium text-blue-400 text-[11px]">Interaction {idx + 1}</span>
                     <button
                       onClick={() => removeInteraction(selectedNode.id, interaction.id)}
-                      title="Remove Interaction"
-                      className="p-0.5 rounded text-ui-muted hover:text-red-400"
+                      className="text-zinc-400 hover:text-red-400"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
-
-                  {/* Trigger selector */}
-                  <div className="flex items-center justify-between">
-                    <span className="text-ui-muted text-[10px]">Trigger</span>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-zinc-400">Trigger:</span>
                     <select
                       value={interaction.trigger}
                       onChange={(e) => {
                         const updated = { ...interaction, trigger: e.target.value as TriggerType };
-                        const current = [...(selectedNode.interactions || [])];
-                        current[idx] = updated;
-                        updateNode(selectedNode.id, { interactions: current });
+                        const cur = [...(selectedNode.interactions || [])];
+                        cur[idx] = updated;
+                        updateNode(selectedNode.id, { interactions: cur });
                       }}
-                      className="bg-ui-panel border border-ui-border rounded px-1.5 py-0.5 text-[11px] text-ui-text outline-none"
+                      className="bg-zinc-800 border border-white/10 rounded px-1.5 py-0.5 text-zinc-200 text-xs"
                     >
                       <option value="click">On Click</option>
                       <option value="hover">On Hover</option>
                       <option value="drag">On Drag</option>
-                      <option value="mouse-enter">Mouse Enter</option>
-                      <option value="mouse-leave">Mouse Leave</option>
                     </select>
                   </div>
-
-                  {/* Action selector */}
-                  <div className="flex items-center justify-between">
-                    <span className="text-ui-muted text-[10px]">Action</span>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-zinc-400">Navigate to:</span>
                     <select
-                      value={interaction.action}
+                      value={interaction.targetFrameId || ''}
                       onChange={(e) => {
-                        const updated = { ...interaction, action: e.target.value as ActionType };
-                        const current = [...(selectedNode.interactions || [])];
-                        current[idx] = updated;
-                        updateNode(selectedNode.id, { interactions: current });
+                        const updated = { ...interaction, targetFrameId: e.target.value };
+                        const cur = [...(selectedNode.interactions || [])];
+                        cur[idx] = updated;
+                        updateNode(selectedNode.id, { interactions: cur });
                       }}
-                      className="bg-ui-panel border border-ui-border rounded px-1.5 py-0.5 text-[11px] text-ui-text outline-none"
+                      className="bg-zinc-800 border border-white/10 rounded px-1.5 py-0.5 text-zinc-200 text-xs max-w-[140px] truncate"
                     >
-                      <option value="navigate">Navigate To</option>
-                      <option value="open-overlay">Open Overlay</option>
-                      <option value="close-overlay">Close Overlay</option>
-                      <option value="back">Go Back</option>
+                      {allFrames.map((f) => (
+                        <option key={f.id} value={f.id}>{f.name}</option>
+                      ))}
                     </select>
                   </div>
-
-                  {/* Destination Target Frame */}
-                  {(interaction.action === 'navigate' || interaction.action === 'open-overlay') && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-ui-muted text-[10px]">Destination</span>
-                      <select
-                        value={interaction.targetFrameId || ''}
-                        onChange={(e) => {
-                          const updated = { ...interaction, targetFrameId: e.target.value };
-                          const current = [...(selectedNode.interactions || [])];
-                          current[idx] = updated;
-                          updateNode(selectedNode.id, { interactions: current });
-                        }}
-                        className="bg-ui-panel border border-ui-border rounded px-1.5 py-0.5 text-[11px] text-ui-text outline-none max-w-[130px] truncate"
-                      >
-                        <option value="" disabled>Choose Frame...</option>
-                        {allFrames.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {f.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  {/* Animation / Transition */}
-                  <div className="flex items-center justify-between">
-                    <span className="text-ui-muted text-[10px]">Animation</span>
-                    <select
-                      value={interaction.transition}
-                      onChange={(e) => {
-                        const updated = { ...interaction, transition: e.target.value as TransitionType };
-                        const current = [...(selectedNode.interactions || [])];
-                        current[idx] = updated;
-                        updateNode(selectedNode.id, { interactions: current });
-                      }}
-                      className="bg-ui-panel border border-ui-border rounded px-1.5 py-0.5 text-[11px] text-ui-text outline-none"
-                    >
-                      <option value="instant">Instant</option>
-                      <option value="dissolve">Dissolve</option>
-                      <option value="slide-in">Slide In</option>
-                      <option value="slide-out">Slide Out</option>
-                      <option value="smart-animate">Smart Animate</option>
-                    </select>
-                  </div>
-
-                  {/* Duration */}
-                  {interaction.transition !== 'instant' && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-ui-muted text-[10px]">Duration</span>
-                      <div className="flex items-center gap-1">
-                        <input
-                          type="number"
-                          min="50"
-                          max="3000"
-                          step="50"
-                          value={interaction.duration || 300}
-                          onChange={(e) => {
-                            const updated = { ...interaction, duration: Number(e.target.value) };
-                            const current = [...(selectedNode.interactions || [])];
-                            current[idx] = updated;
-                            updateNode(selectedNode.id, { interactions: current });
-                          }}
-                          className="w-16 bg-ui-panel border border-ui-border rounded px-1 py-0.5 text-right font-mono text-[10px] text-ui-text outline-none"
-                        />
-                        <span className="text-[10px] text-ui-muted">ms</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Easing */}
-                  {interaction.transition !== 'instant' && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-ui-muted text-[10px]">Easing</span>
-                      <select
-                        value={interaction.easing || 'ease-out'}
-                        onChange={(e) => {
-                          const updated = { ...interaction, easing: e.target.value as TransitionEasing };
-                          const current = [...(selectedNode.interactions || [])];
-                          current[idx] = updated;
-                          updateNode(selectedNode.id, { interactions: current });
-                        }}
-                        className="bg-ui-panel border border-ui-border rounded px-1.5 py-0.5 text-[11px] text-ui-text outline-none"
-                      >
-                        <option value="linear">Linear</option>
-                        <option value="ease-in">Ease In</option>
-                        <option value="ease-out">Ease Out</option>
-                        <option value="ease-in-out">Ease In Out</option>
-                      </select>
-                    </div>
-                  )}
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="p-3 flex flex-col gap-4">
-        {/* Master Component Controls */}
-        {isComp && (
-          <div className="p-2.5 rounded bg-purple-950/30 border border-purple-500/40 flex flex-col gap-2">
-            <div className="flex items-center justify-between text-purple-400 font-semibold text-[11px]">
-              <span className="flex items-center gap-1">
-                <span>❖</span> MASTER COMPONENT
-              </span>
-              <button
-                onClick={() => insertComponentInstance((selectedNode as ComponentNode).componentId)}
-                className="text-[10px] bg-purple-600 hover:bg-purple-700 text-white px-2 py-0.5 rounded transition-colors"
-              >
-                + Instance
-              </button>
-            </div>
-            <p className="text-[10px] text-ui-muted">
-              Editing this component automatically updates all linked instances across the project.
-            </p>
-
-            {/* Exposed Component Properties */}
-            <div className="border-t border-purple-500/20 pt-2 flex flex-col gap-1.5">
-              <div className="flex items-center justify-between text-[10px] text-ui-muted font-medium">
-                <span>EXPOSED PROPERTIES</span>
-                <button
-                  onClick={() => {
-                    const propName = prompt('Enter text property name (e.g., Label):');
-                    if (!propName) return;
-                    const textChild = (selectedNode as ComponentNode).children.find((c) => c.type === 'text');
-                    const newProp: ComponentProperty = {
-                      id: `prop_${Date.now()}`,
-                      name: propName,
-                      type: 'text',
-                      defaultValue: textChild ? (textChild as any).text : 'Sample',
-                      nodeTargetId: textChild?.id,
-                      nodeTargetField: 'text',
-                    };
-                    updateComponentProperty((selectedNode as ComponentNode).componentId, newProp);
-                  }}
-                  className="text-purple-400 hover:underline text-[10px]"
-                >
-                  + Add Property
-                </button>
-              </div>
-
-              {((selectedNode as ComponentNode).properties || []).map((prop) => (
-                <div key={prop.id} className="flex items-center justify-between bg-ui-bg/70 px-2 py-1 rounded text-[11px]">
-                  <span className="text-ui-text font-mono">{prop.name}</span>
-                  <span className="text-[10px] text-ui-muted capitalize">{prop.type}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Component Instance Controls */}
-        {isInst && (
-          <div className="p-2.5 rounded bg-cyan-950/30 border border-cyan-500/40 flex flex-col gap-2">
-            <div className="flex items-center justify-between text-cyan-400 font-semibold text-[11px]">
-              <span className="flex items-center gap-1">
-                <span>◇</span> INSTANCE
-              </span>
-              <button
-                onClick={detachSelectedInstance}
-                className="text-[10px] bg-ui-hover hover:bg-red-500/80 hover:text-white text-ui-text px-2 py-0.5 rounded transition-colors border border-ui-border"
-              >
-                Detach
-              </button>
-            </div>
-            <div className="text-[10px] text-ui-muted flex items-center justify-between">
-              <span>Main: {masterComp ? masterComp.name.replace(/^❖\s*/, '') : 'Linked Component'}</span>
-              {masterComp && (
-                <button
-                  onClick={() => setSelectedIds([masterComp.id])}
-                  className="text-cyan-400 hover:underline"
-                >
-                  Go to Main
-                </button>
-              )}
-            </div>
-
-            {/* Overrides and Property Values */}
-            {masterComp && masterComp.properties && masterComp.properties.length > 0 && (
-              <div className="border-t border-cyan-500/20 pt-2 flex flex-col gap-2">
-                <span className="text-[10px] text-ui-muted font-medium">COMPONENT VALUES</span>
-                {masterComp.properties.map((prop) => {
-                  const currentVal =
-                    (selectedNode as InstanceNode).propertyValues?.[prop.name] ?? prop.defaultValue;
-
-                  if (prop.type === 'text') {
-                    return (
-                      <div key={prop.id} className="flex flex-col gap-1">
-                        <span className="text-[10px] text-ui-muted">{prop.name}</span>
-                        <input
-                          type="text"
-                          value={String(currentVal)}
-                          onChange={(e) => {
-                            const updatedVals = {
-                              ...((selectedNode as InstanceNode).propertyValues || {}),
-                              [prop.name]: e.target.value,
-                            };
-                            updateNode(selectedNode.id, { propertyValues: updatedVals });
-                          }}
-                          className="bg-ui-bg border border-ui-border rounded px-2 py-1 text-xs text-ui-text outline-none"
-                        />
-                      </div>
-                    );
-                  }
-
-                  if (prop.type === 'boolean') {
-                    return (
-                      <div key={prop.id} className="flex items-center justify-between">
-                        <span className="text-[11px] text-ui-text">{prop.name}</span>
-                        <input
-                          type="checkbox"
-                          checked={Boolean(currentVal)}
-                          onChange={(e) => {
-                            const updatedVals = {
-                              ...((selectedNode as InstanceNode).propertyValues || {}),
-                              [prop.name]: e.target.checked,
-                            };
-                            updateNode(selectedNode.id, { propertyValues: updatedVals });
-                          }}
-                          className="rounded accent-cyan-400 cursor-pointer"
-                        />
-                      </div>
-                    );
-                  }
-
-                  return null;
-                })}
-              </div>
+              ))
             )}
           </div>
-        )}
+        ) : (
+          /* Design Tab (Exact Match to Figma Snapshot 2) */
+          <>
+            {/* Selected Node Header: Frame ⌵ | </> | ❖ | ☀️ */}
+            <div className="p-3 flex items-center justify-between bg-[#212124]">
+              <div className="flex items-center gap-1 font-semibold text-zinc-100">
+                <span className="capitalize">{selectedNode.type}</span>
+                <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+              </div>
 
-        {/* Transform / Geometry */}
-        <div>
-          <div className="text-[11px] font-semibold text-ui-muted tracking-wider mb-2">LAYOUT & POSITION</div>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-              <span className="text-ui-muted w-4 font-mono text-[10px]">X</span>
-              <input
-                type="number"
-                value={Math.round(selectedNode.x)}
-                onChange={(e) => updateNode(selectedNode.id, { x: Number(e.target.value) })}
-                className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-              />
-            </div>
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-              <span className="text-ui-muted w-4 font-mono text-[10px]">Y</span>
-              <input
-                type="number"
-                value={Math.round(selectedNode.y)}
-                onChange={(e) => updateNode(selectedNode.id, { y: Number(e.target.value) })}
-                className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-              />
-            </div>
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-              <span className="text-ui-muted w-4 font-mono text-[10px]">W</span>
-              <input
-                type="number"
-                value={Math.round(selectedNode.width)}
-                onChange={(e) => updateNode(selectedNode.id, { width: Math.max(1, Number(e.target.value)) })}
-                className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-              />
-            </div>
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-              <span className="text-ui-muted w-4 font-mono text-[10px]">H</span>
-              <input
-                type="number"
-                value={Math.round(selectedNode.height)}
-                onChange={(e) => updateNode(selectedNode.id, { height: Math.max(1, Number(e.target.value)) })}
-                className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-              />
-            </div>
-          </div>
-
-          {/* Rotation & Blend Mode */}
-          <div className="grid grid-cols-2 gap-2 mt-2">
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-              <span className="text-ui-muted text-[11px] w-12 flex items-center gap-1">
-                <RotateCw className="w-3 h-3" />
-              </span>
-              <input
-                type="number"
-                value={Math.round(selectedNode.rotation || 0)}
-                onChange={(e) => updateNode(selectedNode.id, { rotation: Number(e.target.value) })}
-                className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-              />
-              <span className="text-ui-muted text-[10px] ml-0.5">°</span>
-            </div>
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-              <select
-                value={selectedNode.blendMode || 'normal'}
-                onChange={(e) => updateNode(selectedNode.id, { blendMode: e.target.value as BlendMode })}
-                className="w-full bg-transparent outline-none capitalize text-ui-text text-[11px]"
-              >
-                {blendModes.map((bm) => (
-                  <option key={bm} value={bm} className="bg-ui-panel text-ui-text">
-                    {bm}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Corner radius for rectangles */}
-          {isRect && (
-            <div className="mt-2">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-ui-muted text-[11px]">Corner Radius</span>
+              <div className="flex items-center gap-2 text-zinc-400">
+                {/* Code view tab toggle */}
                 <button
-                  onClick={() => setExpandedRadii(!expandedRadii)}
-                  className="text-[10px] text-ui-accent hover:underline"
+                  onClick={() => setInspectorTab(inspectorTab === 'code' ? 'design' : 'code')}
+                  className={`p-1 rounded hover:bg-white/10 ${inspectorTab === 'code' ? 'text-blue-400' : ''}`}
+                  title="Design-to-Code"
                 >
-                  {expandedRadii ? 'Unified' : 'Individual'}
+                  <CodeIcon className="w-3.5 h-3.5" />
+                </button>
+                {/* Component action */}
+                <button
+                  onClick={createComponentFromSelection}
+                  className="p-1 rounded hover:bg-white/10 hover:text-purple-400"
+                  title="Create Component"
+                >
+                  <Component className="w-3.5 h-3.5" />
+                </button>
+                {/* Theme toggle */}
+                <button
+                  onClick={toggleTheme}
+                  className="p-1 rounded hover:bg-white/10 hover:text-amber-400"
+                  title="Toggle Theme"
+                >
+                  {isDarkTheme ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            </div>
+
+            {/* SECTION 1: POSITION (Alignment, X/Y, Rotation/Flip) */}
+            <div className="p-3 flex flex-col gap-2.5">
+              <span className="text-[11px] font-semibold text-zinc-300">Position</span>
+
+              {/* 6 Alignment Icons in a sleek row */}
+              <div className="grid grid-cols-6 gap-1 bg-zinc-800/40 p-1 rounded-lg border border-white/5 text-zinc-400">
+                <button onClick={alignLeft} className="p-1.5 flex items-center justify-center hover:bg-white/10 hover:text-white rounded" title="Align Left">
+                  <AlignLeftIcon />
+                </button>
+                <button onClick={alignHorizontalCenters} className="p-1.5 flex items-center justify-center hover:bg-white/10 hover:text-white rounded" title="Align Horizontal Centers">
+                  <AlignCenterHorizontalIcon />
+                </button>
+                <button onClick={alignRight} className="p-1.5 flex items-center justify-center hover:bg-white/10 hover:text-white rounded" title="Align Right">
+                  <AlignRightIcon />
+                </button>
+                <button onClick={alignTop} className="p-1.5 flex items-center justify-center hover:bg-white/10 hover:text-white rounded" title="Align Top">
+                  <AlignTopIcon />
+                </button>
+                <button onClick={alignVerticalCenters} className="p-1.5 flex items-center justify-center hover:bg-white/10 hover:text-white rounded" title="Align Vertical Centers">
+                  <AlignCenterVerticalIcon />
+                </button>
+                <button onClick={alignBottom} className="p-1.5 flex items-center justify-center hover:bg-white/10 hover:text-white rounded" title="Align Bottom">
+                  <AlignBottomIcon />
                 </button>
               </div>
 
-              {!expandedRadii ? (
-                <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-                  <span className="text-ui-muted text-[11px] w-16">All</span>
+              {/* Position Inputs: X & Y */}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
+                  <span className="text-zinc-400 font-mono text-xs w-4">X</span>
                   <input
                     type="number"
+                    value={Math.round(selectedNode.x)}
+                    onChange={(e) => updateNode(selectedNode.id, { x: Number(e.target.value) })}
+                    className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
+                  />
+                </div>
+                <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
+                  <span className="text-zinc-400 font-mono text-xs w-4">Y</span>
+                  <input
+                    type="number"
+                    value={Math.round(selectedNode.y)}
+                    onChange={(e) => updateNode(selectedNode.id, { y: Number(e.target.value) })}
+                    className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* Rotation & Flip Controls */}
+              <div className="flex items-center gap-2">
+                <div className="flex-1 flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
+                  <span className="text-zinc-400 text-xs mr-1 font-mono">∠</span>
+                  <input
+                    type="number"
+                    value={Math.round(selectedNode.rotation || 0)}
+                    onChange={(e) => updateNode(selectedNode.id, { rotation: Number(e.target.value) })}
+                    className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
+                  />
+                  <span className="text-zinc-400 text-xs ml-0.5">°</span>
+                </div>
+
+                <div className="flex items-center gap-1 bg-zinc-800/40 p-1 rounded-lg border border-white/5 text-zinc-400">
+                  <button onClick={flipHorizontal} className="p-1 hover:bg-white/10 hover:text-white rounded" title="Flip Horizontal">
+                    <FlipHorizontalIcon />
+                  </button>
+                  <button onClick={flipVertical} className="p-1 hover:bg-white/10 hover:text-white rounded" title="Flip Vertical">
+                    <FlipVerticalIcon />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* SECTION 2: LAYOUT (Auto layout flow, Dimensions W/H, Clip content) */}
+            <div className="p-3 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-zinc-300">Layout</span>
+                <Layout className="w-3.5 h-3.5 text-zinc-400" />
+              </div>
+
+              {/* Flow Buttons (None, Vertical, Horizontal, Grid) */}
+              {isFrame && (
+                <div className="grid grid-cols-4 gap-1 bg-zinc-800/40 p-1 rounded-lg border border-white/5 text-xs text-zinc-400">
+                  {(
+                    [
+                      { mode: 'none', label: 'None' },
+                      { mode: 'vertical', label: '↓ Col' },
+                      { mode: 'horizontal', label: '→ Row' },
+                      { mode: 'horizontal-wrap', label: '⊞ Grid' },
+                    ] as const
+                  ).map(({ mode, label }) => {
+                    const isActive = ((selectedNode as FrameNode).layoutMode || 'none') === mode;
+                    return (
+                      <button
+                        key={mode}
+                        onClick={() => updateNode(selectedNode.id, { layoutMode: mode as any })}
+                        className={`py-1 rounded text-center text-[10px] font-medium transition-colors ${
+                          isActive
+                            ? 'bg-zinc-700 text-white shadow-sm'
+                            : 'hover:bg-white/5 hover:text-zinc-200'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Dimensions W & H */}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
+                  <span className="text-zinc-400 font-mono text-xs w-4">W</span>
+                  <input
+                    type="number"
+                    value={Math.round(selectedNode.width)}
+                    onChange={(e) => updateNode(selectedNode.id, { width: Math.max(1, Number(e.target.value)) })}
+                    className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
+                  />
+                </div>
+                <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
+                  <span className="text-zinc-400 font-mono text-xs w-4">H</span>
+                  <input
+                    type="number"
+                    value={Math.round(selectedNode.height)}
+                    onChange={(e) => updateNode(selectedNode.id, { height: Math.max(1, Number(e.target.value)) })}
+                    className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* Checkbox: Clip Content */}
+              {isFrame && (
+                <label className="flex items-center gap-2 cursor-pointer mt-1 text-xs text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={(selectedNode as FrameNode).clipContent ?? true}
+                    onChange={(e) => updateNode(selectedNode.id, { clipContent: e.target.checked })}
+                    className="w-3.5 h-3.5 rounded accent-[#0c8ce9]"
+                  />
+                  <span>Clip content</span>
+                </label>
+              )}
+            </div>
+
+            {/* SECTION 3: APPEARANCE (Opacity, Corner radius) */}
+            <div className="p-3 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-zinc-300">Appearance</span>
+                <div className="flex items-center gap-1.5 text-zinc-400">
+                  <Eye className="w-3.5 h-3.5" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {/* Opacity */}
+                <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
+                  <span className="text-zinc-400 text-[10px] w-12">Opacity</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={Math.round((selectedNode.opacity ?? 1) * 100)}
+                    onChange={(e) => updateNode(selectedNode.id, { opacity: Math.max(0, Math.min(100, Number(e.target.value))) / 100 })}
+                    className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
+                  />
+                  <span className="text-zinc-400 text-xs ml-0.5">%</span>
+                </div>
+
+                {/* Corner radius */}
+                <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
+                  <span className="text-zinc-400 text-[10px] w-12">Radius</span>
+                  <input
+                    type="number"
+                    min="0"
                     value={getCornerRadii()[0]}
                     onChange={(e) => setUnifiedRadius(Number(e.target.value))}
-                    className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
+                    className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
                   />
+                  <span className="text-zinc-400 text-xs ml-0.5">px</span>
                 </div>
+              </div>
+            </div>
+
+            {/* SECTION 4: FILL */}
+            <div className="p-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-zinc-300">Fill</span>
+                <button
+                  onClick={addFill}
+                  className="p-1 text-zinc-400 hover:text-white hover:bg-white/10 rounded transition-colors"
+                  title="Add Fill"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+
+              {(!selectedNode.fills || selectedNode.fills.length === 0) ? (
+                <div className="text-[11px] text-zinc-500 py-1">No fills applied</div>
               ) : (
-                <div className="grid grid-cols-4 gap-1">
-                  {(['TL', 'TR', 'BR', 'BL'] as const).map((lbl, idx) => (
-                    <div key={lbl} className="flex flex-col bg-ui-bg border border-ui-border rounded p-1">
-                      <span className="text-[9px] text-ui-muted text-center">{lbl}</span>
+                selectedNode.fills.map((fill, idx) => (
+                  <div key={fill.id || idx} className="flex items-center justify-between gap-2 bg-zinc-800/50 p-1.5 rounded-lg border border-white/5">
+                    <div className="flex items-center gap-2 flex-1">
                       <input
-                        type="number"
-                        value={getCornerRadii()[idx as 0 | 1 | 2 | 3]}
-                        onChange={(e) => setIndividualRadius(idx as 0 | 1 | 2 | 3, Number(e.target.value))}
-                        className="w-full bg-transparent text-center outline-none font-mono text-ui-text text-[11px]"
+                        type="color"
+                        value={fill.color || '#ffffff'}
+                        onChange={(e) => updateFill(idx, { color: e.target.value })}
+                        className="w-6 h-6 rounded cursor-pointer border border-white/20 bg-transparent p-0"
+                      />
+                      <input
+                        type="text"
+                        value={(fill.color || '#FFFFFF').replace('#', '').toUpperCase()}
+                        onChange={(e) => updateFill(idx, { color: `#${e.target.value}` })}
+                        className="w-20 bg-transparent font-mono text-xs text-zinc-200 outline-none uppercase"
                       />
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
 
-          {/* Polygon sides */}
-          {isPoly && (
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1 mt-2">
-              <span className="text-ui-muted text-[11px] w-20">Sides</span>
-              <input
-                type="number"
-                min="3"
-                max="24"
-                value={(selectedNode as PolygonNode).sides || 3}
-                onChange={(e) => updateNode(selectedNode.id, { sides: Math.max(3, Number(e.target.value)) })}
-                className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-              />
-            </div>
-          )}
-
-          {/* Star points and ratio */}
-          {isStar && (
-            <div className="flex flex-col gap-2 mt-2">
-              <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-                <span className="text-ui-muted text-[11px] w-20">Points</span>
-                <input
-                  type="number"
-                  min="3"
-                  max="32"
-                  value={(selectedNode as StarNode).points || 5}
-                  onChange={(e) => updateNode(selectedNode.id, { points: Math.max(3, Number(e.target.value)) })}
-                  className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-                />
-              </div>
-              <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-                <span className="text-ui-muted text-[11px] w-20">Inner %</span>
-                <input
-                  type="number"
-                  min="10"
-                  max="90"
-                  value={Math.round(((selectedNode as StarNode).innerRadiusRatio ?? 0.38) * 100)}
-                  onChange={(e) =>
-                    updateNode(selectedNode.id, {
-                      innerRadiusRatio: Math.max(0.1, Number(e.target.value) / 100),
-                    })
-                  }
-                  className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Arrow size */}
-          {isArrow && (
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1 mt-2">
-              <span className="text-ui-muted text-[11px] w-20">Head Size</span>
-              <input
-                type="number"
-                min="6"
-                max="40"
-                value={(selectedNode as ArrowNode).arrowSize || 14}
-                onChange={(e) => updateNode(selectedNode.id, { arrowSize: Math.max(6, Number(e.target.value)) })}
-                className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Frame & Auto Layout Panel */}
-        {isFrame && (
-          <div className="flex flex-col gap-3 border-t border-ui-border pt-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-ui-muted tracking-wider">FRAME PRESETS</span>
-            </div>
-            {/* Device Frame Presets Dropdown */}
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-              <span className="text-ui-muted text-[11px] w-14">Preset</span>
-              <select
-                onChange={(e) => {
-                  const p = FRAME_PRESETS.find((preset) => preset.id === e.target.value);
-                  if (p) {
-                    updateNode(selectedNode.id, { width: p.width, height: p.height, name: p.name });
-                  }
-                }}
-                defaultValue=""
-                className="w-full bg-transparent outline-none text-ui-text text-[11px]"
-              >
-                <option value="" disabled className="bg-ui-panel">Choose Preset...</option>
-                <optgroup label="Desktop" className="bg-ui-panel">
-                  {FRAME_PRESETS.filter((p) => p.category === 'Desktop').map((p) => (
-                    <option key={p.id} value={p.id} className="bg-ui-panel">
-                      {p.name} ({p.width}x{p.height})
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Tablet" className="bg-ui-panel">
-                  {FRAME_PRESETS.filter((p) => p.category === 'Tablet').map((p) => (
-                    <option key={p.id} value={p.id} className="bg-ui-panel">
-                      {p.name} ({p.width}x{p.height})
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Mobile" className="bg-ui-panel">
-                  {FRAME_PRESETS.filter((p) => p.category === 'Mobile').map((p) => (
-                    <option key={p.id} value={p.id} className="bg-ui-panel">
-                      {p.name} ({p.width}x{p.height})
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Social" className="bg-ui-panel">
-                  {FRAME_PRESETS.filter((p) => p.category === 'Social').map((p) => (
-                    <option key={p.id} value={p.id} className="bg-ui-panel">
-                      {p.name} ({p.width}x{p.height})
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            </div>
-
-            {/* Clip Content Toggle */}
-            <div className="flex items-center justify-between">
-              <span className="text-ui-muted text-[11px]">Clip Content</span>
-              <input
-                type="checkbox"
-                checked={(selectedNode as FrameNode).clipContent ?? true}
-                onChange={(e) => updateNode(selectedNode.id, { clipContent: e.target.checked })}
-                className="rounded accent-ui-accent cursor-pointer"
-              />
-            </div>
-
-            {/* Auto Layout Controls */}
-            <div className="border-t border-ui-border/60 pt-2 flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-ui-muted tracking-wider">AUTO LAYOUT</span>
-              </div>
-
-              {/* Layout Direction */}
-              <div className="flex items-center bg-ui-bg border border-ui-border rounded p-0.5">
-                {(
-                  [
-                    { mode: 'none', label: 'None' },
-                    { mode: 'horizontal', label: 'Horizontal →' },
-                    { mode: 'vertical', label: 'Vertical ↓' },
-                  ] as const
-                ).map(({ mode, label }) => {
-                  const isActive = ((selectedNode as FrameNode).layoutMode || 'none') === mode;
-                  return (
-                    <button
-                      key={mode}
-                      onClick={() => updateNode(selectedNode.id, { layoutMode: mode })}
-                      className={`flex-1 py-1 rounded text-center text-[10px] transition-colors ${
-                        isActive ? 'bg-ui-active text-white font-medium shadow-sm' : 'text-ui-muted hover:text-ui-text'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* When Auto Layout is active */}
-              {((selectedNode as FrameNode).layoutMode && (selectedNode as FrameNode).layoutMode !== 'none') && (
-                <div className="flex flex-col gap-2 mt-1">
-                  {/* Wrap Toggle */}
-                  <div className="flex items-center justify-between">
-                    <span className="text-ui-muted text-[11px]">Wrap Content</span>
-                    <input
-                      type="checkbox"
-                      checked={Boolean((selectedNode as FrameNode).layoutWrap)}
-                      onChange={(e) => updateNode(selectedNode.id, { layoutWrap: e.target.checked })}
-                      className="rounded accent-ui-accent cursor-pointer"
-                    />
-                  </div>
-
-                  {/* Gap / Item Spacing */}
-                  <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-                    <span className="text-ui-muted text-[11px] w-20">Item Gap</span>
-                    <input
-                      type="number"
-                      min="0"
-                      value={(selectedNode as FrameNode).itemSpacing ?? 8}
-                      onChange={(e) => updateNode(selectedNode.id, { itemSpacing: Math.max(0, Number(e.target.value)) })}
-                      className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-                    />
-                    <span className="text-ui-muted text-[10px] ml-1">px</span>
-                  </div>
-
-                  {/* Padding */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-ui-muted text-[11px]">Padding</span>
-                      <button
-                        onClick={() => setExpandedPadding(!expandedPadding)}
-                        className="text-[10px] text-ui-accent hover:underline"
-                      >
-                        {expandedPadding ? 'Unified' : 'Individual'}
-                      </button>
-                    </div>
-
-                    {!expandedPadding ? (
-                      <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-                        <span className="text-ui-muted text-[11px] w-16">All</span>
-                        <input
-                          type="number"
-                          min="0"
-                          value={getFramePadding()[0]}
-                          onChange={(e) => setUnifiedPadding(Math.max(0, Number(e.target.value)))}
-                          className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-                        />
-                        <span className="text-ui-muted text-[10px] ml-1">px</span>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-4 gap-1">
-                        {(['Top', 'Right', 'Bottom', 'Left'] as const).map((lbl, idx) => (
-                          <div key={lbl} className="flex flex-col bg-ui-bg border border-ui-border rounded p-1">
-                            <span className="text-[9px] text-ui-muted text-center">{lbl[0]}</span>
-                            <input
-                              type="number"
-                              min="0"
-                              value={getFramePadding()[idx as 0 | 1 | 2 | 3]}
-                              onChange={(e) => setIndividualPadding(idx as 0 | 1 | 2 | 3, Number(e.target.value))}
-                              className="w-full bg-transparent text-center outline-none font-mono text-ui-text text-[11px]"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Primary Axis Alignment & Distribution */}
-                  <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-                    <span className="text-ui-muted text-[11px] w-20">Distribution</span>
-                    <select
-                      value={(selectedNode as FrameNode).primaryAxisAlign || 'start'}
-                      onChange={(e) => updateNode(selectedNode.id, { primaryAxisAlign: e.target.value as PrimaryAxisAlign })}
-                      className="w-full bg-transparent outline-none text-ui-text text-[11px]"
-                    >
-                      <option value="start" className="bg-ui-panel">Start</option>
-                      <option value="center" className="bg-ui-panel">Center</option>
-                      <option value="end" className="bg-ui-panel">End</option>
-                      <option value="space-between" className="bg-ui-panel">Space Between</option>
-                    </select>
-                  </div>
-
-                  {/* Counter Axis Alignment */}
-                  <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-                    <span className="text-ui-muted text-[11px] w-20">Align</span>
-                    <select
-                      value={(selectedNode as FrameNode).counterAxisAlign || 'start'}
-                      onChange={(e) => updateNode(selectedNode.id, { counterAxisAlign: e.target.value as CounterAxisAlign })}
-                      className="w-full bg-transparent outline-none text-ui-text text-[11px]"
-                    >
-                      <option value="start" className="bg-ui-panel">Start</option>
-                      <option value="center" className="bg-ui-panel">Center</option>
-                      <option value="end" className="bg-ui-panel">End</option>
-                    </select>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Responsive Sizing, Constraints & Min/Max */}
-        <div className="border-t border-ui-border pt-3 flex flex-col gap-2">
-          <div className="text-[11px] font-semibold text-ui-muted tracking-wider">RESPONSIVE & SIZING</div>
-          
-          {/* Horizontal Sizing Mode */}
-          <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-            <span className="text-ui-muted text-[11px] w-20">Width</span>
-            <select
-              value={selectedNode.layoutSizingHorizontal || 'fixed'}
-              onChange={(e) => updateNode(selectedNode.id, { layoutSizingHorizontal: e.target.value as SizingMode })}
-              className="w-full bg-transparent outline-none capitalize text-ui-text text-[11px]"
-            >
-              <option value="fixed" className="bg-ui-panel">Fixed Width</option>
-              {isFrame && <option value="hug" className="bg-ui-panel">Hug Contents</option>}
-              <option value="fill" className="bg-ui-panel">Fill Container</option>
-            </select>
-          </div>
-
-          {/* Vertical Sizing Mode */}
-          <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-            <span className="text-ui-muted text-[11px] w-20">Height</span>
-            <select
-              value={selectedNode.layoutSizingVertical || 'fixed'}
-              onChange={(e) => updateNode(selectedNode.id, { layoutSizingVertical: e.target.value as SizingMode })}
-              className="w-full bg-transparent outline-none capitalize text-ui-text text-[11px]"
-            >
-              <option value="fixed" className="bg-ui-panel">Fixed Height</option>
-              {isFrame && <option value="hug" className="bg-ui-panel">Hug Contents</option>}
-              <option value="fill" className="bg-ui-panel">Fill Container</option>
-            </select>
-          </div>
-
-          {/* Constraints (for children inside frames or artboards) */}
-          <div className="grid grid-cols-2 gap-2 mt-1">
-            <div className="flex flex-col bg-ui-bg border border-ui-border rounded p-1.5">
-              <span className="text-[10px] text-ui-muted mb-1">H-Constraint</span>
-              <select
-                value={getConstraints().horizontal}
-                onChange={(e) => updateConstraints({ horizontal: e.target.value as any })}
-                className="bg-transparent outline-none capitalize text-ui-text text-[11px]"
-              >
-                <option value="left" className="bg-ui-panel">Left</option>
-                <option value="center" className="bg-ui-panel">Center</option>
-                <option value="right" className="bg-ui-panel">Right</option>
-                <option value="scale" className="bg-ui-panel">Scale</option>
-                <option value="left-right" className="bg-ui-panel">Left & Right</option>
-              </select>
-            </div>
-
-            <div className="flex flex-col bg-ui-bg border border-ui-border rounded p-1.5">
-              <span className="text-[10px] text-ui-muted mb-1">V-Constraint</span>
-              <select
-                value={getConstraints().vertical}
-                onChange={(e) => updateConstraints({ vertical: e.target.value as any })}
-                className="bg-transparent outline-none capitalize text-ui-text text-[11px]"
-              >
-                <option value="top" className="bg-ui-panel">Top</option>
-                <option value="center" className="bg-ui-panel">Center</option>
-                <option value="bottom" className="bg-ui-panel">Bottom</option>
-                <option value="scale" className="bg-ui-panel">Scale</option>
-                <option value="top-bottom" className="bg-ui-panel">Top & Bottom</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Min / Max Dimensions */}
-          <div className="grid grid-cols-2 gap-2 mt-1">
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-              <span className="text-ui-muted w-10 text-[10px]">Min W</span>
-              <input
-                type="number"
-                placeholder="None"
-                value={selectedNode.minWidth ?? ''}
-                onChange={(e) => updateNode(selectedNode.id, { minWidth: e.target.value ? Number(e.target.value) : undefined })}
-                className="w-full bg-transparent text-right outline-none font-mono text-ui-text text-[11px]"
-              />
-            </div>
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-              <span className="text-ui-muted w-10 text-[10px]">Max W</span>
-              <input
-                type="number"
-                placeholder="None"
-                value={selectedNode.maxWidth ?? ''}
-                onChange={(e) => updateNode(selectedNode.id, { maxWidth: e.target.value ? Number(e.target.value) : undefined })}
-                className="w-full bg-transparent text-right outline-none font-mono text-ui-text text-[11px]"
-              />
-            </div>
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-              <span className="text-ui-muted w-10 text-[10px]">Min H</span>
-              <input
-                type="number"
-                placeholder="None"
-                value={selectedNode.minHeight ?? ''}
-                onChange={(e) => updateNode(selectedNode.id, { minHeight: e.target.value ? Number(e.target.value) : undefined })}
-                className="w-full bg-transparent text-right outline-none font-mono text-ui-text text-[11px]"
-              />
-            </div>
-            <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-              <span className="text-ui-muted w-10 text-[10px]">Max H</span>
-              <input
-                type="number"
-                placeholder="None"
-                value={selectedNode.maxHeight ?? ''}
-                onChange={(e) => updateNode(selectedNode.id, { maxHeight: e.target.value ? Number(e.target.value) : undefined })}
-                className="w-full bg-transparent text-right outline-none font-mono text-ui-text text-[11px]"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Typography */}
-        {isText && (
-          <div>
-            <div className="text-[11px] font-semibold text-ui-muted tracking-wider mb-2">TYPOGRAPHY</div>
-            <div className="flex flex-col gap-2">
-              <textarea
-                value={(selectedNode as TextNode).text}
-                onChange={(e) => updateNode(selectedNode.id, { text: e.target.value })}
-                rows={2}
-                className="w-full bg-ui-bg border border-ui-border rounded p-1.5 text-xs text-ui-text outline-none resize-none"
-              />
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-                  <span className="text-ui-muted text-[11px] w-12">Font</span>
-                  <select
-                    value={(selectedNode as TextNode).fontFamily || 'Inter, sans-serif'}
-                    onChange={(e) => updateNode(selectedNode.id, { fontFamily: e.target.value })}
-                    className="w-full bg-transparent outline-none text-ui-text text-[11px]"
-                  >
-                    <option value="Inter, sans-serif" className="bg-ui-panel">Inter</option>
-                    <option value="Roboto, sans-serif" className="bg-ui-panel">Roboto</option>
-                    <option value="Helvetica, Arial, sans-serif" className="bg-ui-panel">Helvetica</option>
-                    <option value="Georgia, serif" className="bg-ui-panel">Georgia</option>
-                    <option value="monospace" className="bg-ui-panel">Monospace</option>
-                  </select>
-                </div>
-                <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-                  <span className="text-ui-muted text-[11px] w-10">Size</span>
-                  <input
-                    type="number"
-                    value={(selectedNode as TextNode).fontSize || 16}
-                    onChange={(e) => updateNode(selectedNode.id, { fontSize: Math.max(8, Number(e.target.value)) })}
-                    className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-                  <span className="text-ui-muted text-[11px] w-14">Weight</span>
-                  <select
-                    value={(selectedNode as TextNode).fontWeight || 400}
-                    onChange={(e) => updateNode(selectedNode.id, { fontWeight: Number(e.target.value) })}
-                    className="w-full bg-transparent outline-none text-ui-text text-[11px]"
-                  >
-                    <option value={300} className="bg-ui-panel">300 (Light)</option>
-                    <option value={400} className="bg-ui-panel">400 (Regular)</option>
-                    <option value={500} className="bg-ui-panel">500 (Medium)</option>
-                    <option value={600} className="bg-ui-panel">600 (Semi-Bold)</option>
-                    <option value={700} className="bg-ui-panel">700 (Bold)</option>
-                  </select>
-                </div>
-                <div className="flex items-center bg-ui-bg border border-ui-border rounded px-2 py-1">
-                  <span className="text-ui-muted text-[11px] w-12">Height</span>
-                  <input
-                    type="number"
-                    value={Math.round((selectedNode as TextNode).lineHeight || 20)}
-                    onChange={(e) => updateNode(selectedNode.id, { lineHeight: Math.max(8, Number(e.target.value)) })}
-                    className="w-full bg-transparent text-right outline-none font-mono text-ui-text"
-                  />
-                </div>
-              </div>
-
-              {/* Text align and decorations */}
-              <div className="flex items-center justify-between gap-1">
-                <div className="flex items-center bg-ui-bg border border-ui-border rounded p-0.5 flex-1">
-                  <button
-                    onClick={() => updateNode(selectedNode.id, { textAlign: 'left' })}
-                    className={`flex-1 py-1 rounded text-center text-[10px] ${
-                      (selectedNode as TextNode).textAlign === 'left' ? 'bg-ui-active text-white font-medium' : 'text-ui-muted'
-                    }`}
-                  >
-                    Left
-                  </button>
-                  <button
-                    onClick={() => updateNode(selectedNode.id, { textAlign: 'center' })}
-                    className={`flex-1 py-1 rounded text-center text-[10px] ${
-                      (selectedNode as TextNode).textAlign === 'center' ? 'bg-ui-active text-white font-medium' : 'text-ui-muted'
-                    }`}
-                  >
-                    Center
-                  </button>
-                  <button
-                    onClick={() => updateNode(selectedNode.id, { textAlign: 'right' })}
-                    className={`flex-1 py-1 rounded text-center text-[10px] ${
-                      (selectedNode as TextNode).textAlign === 'right' ? 'bg-ui-active text-white font-medium' : 'text-ui-muted'
-                    }`}
-                  >
-                    Right
-                  </button>
-                </div>
-                <div className="flex items-center bg-ui-bg border border-ui-border rounded p-0.5">
-                  <button
-                    onClick={() =>
-                      updateNode(selectedNode.id, {
-                        textDecoration: (selectedNode as TextNode).textDecoration === 'underline' ? 'none' : 'underline',
-                      })
-                    }
-                    className={`p-1 rounded ${
-                      (selectedNode as TextNode).textDecoration === 'underline' ? 'bg-ui-active text-white' : 'text-ui-muted'
-                    }`}
-                  >
-                    <Underline className="w-3 h-3" />
-                  </button>
-                  <button
-                    onClick={() =>
-                      updateNode(selectedNode.id, {
-                        textDecoration: (selectedNode as TextNode).textDecoration === 'line-through' ? 'none' : 'line-through',
-                      })
-                    }
-                    className={`p-1 rounded ${
-                      (selectedNode as TextNode).textDecoration === 'line-through' ? 'bg-ui-active text-white' : 'text-ui-muted'
-                    }`}
-                  >
-                    <Strikethrough className="w-3 h-3" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* FILLS SECTION (Multiple Fills & Gradients) */}
-        {!isImage && (
-          <div>
-            <div className="flex items-center justify-between text-[11px] font-semibold text-ui-muted tracking-wider mb-2">
-              <span>FILLS ({selectedNode.fills?.length || 0})</span>
-              <button
-                onClick={addFill}
-                title="Add Fill"
-                className="p-1 rounded hover:bg-ui-hover text-ui-muted hover:text-ui-text"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              {(selectedNode.fills || []).map((fill, idx) => (
-                <div key={fill.id || idx} className="p-2 bg-ui-bg border border-ui-border rounded flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={fill.type}
-                        onChange={(e) => updateFill(idx, { type: e.target.value as any })}
-                        className="bg-transparent text-[11px] text-ui-text font-medium outline-none"
-                      >
-                        <option value="solid" className="bg-ui-panel">Solid</option>
-                        <option value="gradient-linear" className="bg-ui-panel">Linear Gradient</option>
-                        <option value="gradient-radial" className="bg-ui-panel">Radial Gradient</option>
-                      </select>
-                    </div>
-
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5 text-zinc-400">
+                      <span className="text-[11px] font-mono">{Math.round((fill.opacity ?? 1) * 100)}%</span>
                       <button
                         onClick={() => updateFill(idx, { visible: !fill.visible })}
-                        className="p-0.5 text-ui-muted hover:text-ui-text"
+                        className="p-1 hover:text-white"
                       >
-                        {fill.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3 text-ui-danger" />}
+                        {fill.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5 text-red-400" />}
                       </button>
                       <button
                         onClick={() => removeFill(idx)}
-                        className="p-0.5 text-ui-muted hover:text-ui-danger"
+                        className="p-1 hover:text-red-400"
                       >
-                        <Trash2 className="w-3 h-3" />
+                        <Minus className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
-
-                  {/* Fill Details */}
-                  {fill.type === 'solid' && (
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="color"
-                          value={fill.color?.startsWith('#') ? fill.color : '#3b82f6'}
-                          onChange={(e) => updateFill(idx, { color: e.target.value })}
-                          className="w-5 h-5 rounded border-0 cursor-pointer p-0 bg-transparent"
-                        />
-                        <span className="font-mono text-[11px] uppercase">{fill.color || '#3b82f6'}</span>
-                      </div>
-                      <span className="text-ui-muted text-[10px] font-mono">100%</span>
-                    </div>
-                  )}
-
-                  {fill.type === 'gradient-linear' && (
-                    <div className="flex flex-col gap-1.5 text-[11px]">
-                      <div className="flex items-center justify-between">
-                        <span className="text-ui-muted">Stops</span>
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="color"
-                            value={fill.stops?.[0]?.color || '#3b82f6'}
-                            onChange={(e) =>
-                              updateFill(idx, {
-                                stops: [
-                                  { color: e.target.value, position: 0 },
-                                  { color: fill.stops?.[1]?.color || '#8b5cf6', position: 1 },
-                                ],
-                              })
-                            }
-                            className="w-4 h-4 rounded border-0 cursor-pointer p-0 bg-transparent"
-                          />
-                          <span className="text-ui-muted">→</span>
-                          <input
-                            type="color"
-                            value={fill.stops?.[1]?.color || '#8b5cf6'}
-                            onChange={(e) =>
-                              updateFill(idx, {
-                                stops: [
-                                  { color: fill.stops?.[0]?.color || '#3b82f6', position: 0 },
-                                  { color: e.target.value, position: 1 },
-                                ],
-                              })
-                            }
-                            className="w-4 h-4 rounded border-0 cursor-pointer p-0 bg-transparent"
-                          />
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-ui-muted">Angle</span>
-                        <div className="flex items-center gap-1">
-                          <input
-                            type="number"
-                            min="0"
-                            max="360"
-                            value={fill.angle ?? 180}
-                            onChange={(e) => updateFill(idx, { angle: Number(e.target.value) })}
-                            className="w-12 bg-ui-panel border border-ui-border rounded px-1 text-right font-mono text-[10px]"
-                          />
-                          <span>°</span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {fill.type === 'gradient-radial' && (
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-ui-muted">Radial Colors</span>
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="color"
-                          value={fill.stops?.[0]?.color || '#ffffff'}
-                          onChange={(e) =>
-                            updateFill(idx, {
-                              stops: [
-                                { color: e.target.value, position: 0 },
-                                { color: fill.stops?.[1]?.color || '#3b82f6', position: 1 },
-                              ],
-                            })
-                          }
-                          className="w-4 h-4 rounded border-0 cursor-pointer p-0 bg-transparent"
-                        />
-                        <span className="text-ui-muted">→</span>
-                        <input
-                          type="color"
-                          value={fill.stops?.[1]?.color || '#3b82f6'}
-                          onChange={(e) =>
-                            updateFill(idx, {
-                              stops: [
-                                { color: fill.stops?.[0]?.color || '#ffffff', position: 0 },
-                                { color: e.target.value, position: 1 },
-                              ],
-                            })
-                          }
-                          className="w-4 h-4 rounded border-0 cursor-pointer p-0 bg-transparent"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* STROKES SECTION (Multiple Strokes & Dash Styles) */}
-        <div>
-          <div className="flex items-center justify-between text-[11px] font-semibold text-ui-muted tracking-wider mb-2">
-            <span>STROKES ({selectedNode.strokes?.length || 0})</span>
-            <button
-              onClick={addStroke}
-              title="Add Stroke"
-              className="p-1 rounded hover:bg-ui-hover text-ui-muted hover:text-ui-text"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            {(selectedNode.strokes || []).map((stroke, idx) => (
-              <div key={stroke.id || idx} className="p-2 bg-ui-bg border border-ui-border rounded flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={stroke.color?.startsWith('#') ? stroke.color : '#000000'}
-                      onChange={(e) => updateStroke(idx, { color: e.target.value })}
-                      className="w-5 h-5 rounded border-0 cursor-pointer p-0 bg-transparent"
-                    />
-                    <span className="font-mono text-[11px] uppercase">{stroke.color}</span>
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => updateStroke(idx, { visible: !stroke.visible })}
-                      className="p-0.5 text-ui-muted hover:text-ui-text"
-                    >
-                      {stroke.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3 text-ui-danger" />}
-                    </button>
-                    <button
-                      onClick={() => removeStroke(idx)}
-                      className="p-0.5 text-ui-muted hover:text-ui-danger"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <div className="flex items-center bg-ui-panel border border-ui-border rounded px-1.5 py-0.5">
-                    <span className="text-ui-muted text-[10px] w-10">Width</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="64"
-                      value={stroke.width || 1}
-                      onChange={(e) => updateStroke(idx, { width: Math.max(0, Number(e.target.value)) })}
-                      className="w-full bg-transparent text-right outline-none font-mono text-ui-text text-[11px]"
-                    />
-                  </div>
-                  <div className="flex items-center bg-ui-panel border border-ui-border rounded px-1.5 py-0.5">
-                    <select
-                      value={stroke.style || 'solid'}
-                      onChange={(e) => updateStroke(idx, { style: e.target.value as any })}
-                      className="w-full bg-transparent outline-none capitalize text-ui-text text-[11px]"
-                    >
-                      <option value="solid" className="bg-ui-panel">Solid</option>
-                      <option value="dashed" className="bg-ui-panel">Dashed</option>
-                      <option value="dotted" className="bg-ui-panel">Dotted</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* EFFECTS SECTION (Drop Shadows & Layer Blurs) */}
-        <div>
-          <div className="flex items-center justify-between text-[11px] font-semibold text-ui-muted tracking-wider mb-2">
-            <span>EFFECTS ({selectedNode.effects?.length || 0})</span>
-            <button
-              onClick={() => addEffect('drop-shadow')}
-              title="Add Drop Shadow"
-              className="p-1 rounded hover:bg-ui-hover text-ui-muted hover:text-ui-text"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            {(selectedNode.effects || []).map((eff, idx) => (
-              <div key={eff.id || idx} className="p-2 bg-ui-bg border border-ui-border rounded flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <select
-                    value={eff.type}
-                    onChange={(e) => updateEffect(idx, { type: e.target.value as any })}
-                    className="bg-transparent text-[11px] text-ui-text font-medium outline-none capitalize"
-                  >
-                    <option value="drop-shadow" className="bg-ui-panel">Drop Shadow</option>
-                    <option value="layer-blur" className="bg-ui-panel">Layer Blur</option>
-                  </select>
-
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => updateEffect(idx, { visible: !eff.visible })}
-                      className="p-0.5 text-ui-muted hover:text-ui-text"
-                    >
-                      {eff.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3 text-ui-danger" />}
-                    </button>
-                    <button
-                      onClick={() => removeEffect(idx)}
-                      className="p-0.5 text-ui-muted hover:text-ui-danger"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-
-                {eff.type === 'drop-shadow' && (
-                  <div className="grid grid-cols-3 gap-1.5 text-[10px]">
-                    <div className="flex items-center bg-ui-panel border border-ui-border rounded px-1.5 py-0.5">
-                      <span className="text-ui-muted">X</span>
-                      <input
-                        type="number"
-                        value={eff.x ?? 0}
-                        onChange={(e) => updateEffect(idx, { x: Number(e.target.value) })}
-                        className="w-full bg-transparent text-right outline-none font-mono"
-                      />
-                    </div>
-                    <div className="flex items-center bg-ui-panel border border-ui-border rounded px-1.5 py-0.5">
-                      <span className="text-ui-muted">Y</span>
-                      <input
-                        type="number"
-                        value={eff.y ?? 4}
-                        onChange={(e) => updateEffect(idx, { y: Number(e.target.value) })}
-                        className="w-full bg-transparent text-right outline-none font-mono"
-                      />
-                    </div>
-                    <div className="flex items-center bg-ui-panel border border-ui-border rounded px-1.5 py-0.5">
-                      <span className="text-ui-muted">Blur</span>
-                      <input
-                        type="number"
-                        min="0"
-                        value={eff.blur ?? 12}
-                        onChange={(e) => updateEffect(idx, { blur: Math.max(0, Number(e.target.value)) })}
-                        className="w-full bg-transparent text-right outline-none font-mono"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {eff.type === 'layer-blur' && (
-                  <div className="flex items-center bg-ui-panel border border-ui-border rounded px-2 py-1 text-[11px]">
-                    <span className="text-ui-muted w-16">Radius</span>
-                    <input
-                      type="number"
-                      min="1"
-                      max="100"
-                      value={eff.blur ?? 8}
-                      onChange={(e) => updateEffect(idx, { blur: Math.max(1, Number(e.target.value)) })}
-                      className="w-full bg-transparent text-right outline-none font-mono"
-                    />
-                    <span className="text-ui-muted text-[10px] ml-1">px</span>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* LAYER OPACITY */}
-        <div>
-          <div className="text-[11px] font-semibold text-ui-muted tracking-wider mb-2">LAYER OPACITY</div>
-          <div className="flex items-center gap-2">
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              value={selectedNode.opacity ?? 1}
-              onChange={(e) => updateNode(selectedNode.id, { opacity: Number(e.target.value) })}
-              className="flex-1 accent-ui-accent"
-            />
-            <span className="w-10 text-right font-mono text-[11px] text-ui-text">
-              {Math.round((selectedNode.opacity ?? 1) * 100)}%
-            </span>
-          </div>
-        </div>
-      </div>
-      )}
-
-      {/* CODE GENERATOR TAB */}
-      {inspectorTab === 'code' && (
-        <div className="p-3 flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] text-ui-muted uppercase font-semibold">Target Format</span>
-              <button
-                onClick={() => {
-                  const code = CodeGenerator.generateCode(selectedNode, codeFormat);
-                  navigator.clipboard.writeText(code);
-                  setCopiedCode(true);
-                  setTimeout(() => setCopiedCode(false), 2000);
-                }}
-                className="flex items-center gap-1 text-[11px] text-ui-accent hover:underline font-medium"
-              >
-                {copiedCode ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                <span>{copiedCode ? 'Copied!' : 'Copy Code'}</span>
-              </button>
-            </div>
-            <div className="grid grid-cols-3 gap-1">
-              {(['tailwind', 'react', 'html_css'] as const).map((fmt) => (
-                <button
-                  key={fmt}
-                  onClick={() => setCodeFormat(fmt)}
-                  className={`py-1 rounded text-center text-[10px] uppercase font-mono border transition-colors ${
-                    codeFormat === fmt
-                      ? 'bg-ui-accent text-white border-ui-accent font-semibold'
-                      : 'bg-ui-bg border-ui-border text-ui-muted hover:text-ui-text'
-                  }`}
-                >
-                  {fmt === 'html_css' ? 'HTML/CSS' : fmt}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <span className="text-[10px] text-ui-muted uppercase font-semibold">Export Preview</span>
-            <pre className="p-2.5 rounded bg-black/60 border border-ui-border font-mono text-[10px] text-emerald-300 overflow-x-auto max-h-[500px] leading-relaxed">
-              {CodeGenerator.generateCode(selectedNode, codeFormat)}
-            </pre>
-          </div>
-        </div>
-      )}
-
-      {/* ACCESSIBILITY AUDIT TAB */}
-      {inspectorTab === 'a11y' && (() => {
-        const audit = AccessibilityEngine.runAudit([selectedNode]);
-        return (
-          <div className="p-3 flex flex-col gap-3">
-            <div className="p-3 rounded bg-ui-bg border border-ui-border flex items-center justify-between shadow-sm">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-emerald-400" />
-                <div>
-                  <div className="font-semibold text-xs text-ui-text">WCAG 2.1 Audit</div>
-                  <div className="text-[10px] text-ui-muted">
-                    {audit.passedChecks} of {audit.totalChecks} checks passed
-                  </div>
-                </div>
-              </div>
-              <span
-                className={`text-sm font-mono font-bold px-2.5 py-1 rounded ${
-                  audit.score >= 80
-                    ? 'bg-emerald-950/40 text-emerald-400 border border-emerald-500/30'
-                    : audit.score >= 50
-                    ? 'bg-amber-950/40 text-amber-400 border border-amber-500/30'
-                    : 'bg-red-950/40 text-red-400 border border-red-500/30'
-                }`}
-              >
-                {audit.score}%
-              </span>
-            </div>
-
-            <label className="flex items-center justify-between p-2 rounded bg-ui-bg border border-ui-border cursor-pointer">
-              <span className="text-[11px] text-ui-text">Focus Ring Simulation</span>
-              <input
-                type="checkbox"
-                checked={simulateFocus}
-                onChange={(e) => setSimulateFocus(e.target.checked)}
-                className="accent-ui-accent rounded"
-              />
-            </label>
-
-            <div className="flex flex-col gap-1.5">
-              <span className="text-[10px] text-ui-muted uppercase font-semibold">
-                Findings ({audit.issues.length})
-              </span>
-              {audit.issues.length === 0 ? (
-                <div className="p-3 rounded bg-emerald-950/30 border border-emerald-500/20 text-emerald-300 text-[11px] flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>No accessibility violations detected on this layer!</span>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-1.5 max-h-80 overflow-y-auto">
-                  {audit.issues.map((iss) => (
-                    <div
-                      key={iss.id}
-                      className="p-2.5 rounded bg-ui-bg border border-ui-border text-[11px] flex flex-col gap-1"
-                    >
-                      <div className="flex items-center gap-1.5 font-semibold text-ui-text">
-                        <AlertCircle
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            iss.severity === 'error' ? 'text-red-400' : 'text-amber-400'
-                          }`}
-                        />
-                        <span className="uppercase text-[9px] font-mono text-ui-muted">
-                          [{iss.wcagCriterion}]
-                        </span>
-                      </div>
-                      <div className="text-ui-text">{iss.message}</div>
-                      <div className="text-[10px] text-ui-accent font-mono mt-0.5">
-                        Fix: {iss.recommendation}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                ))
               )}
             </div>
-          </div>
-        );
-      })()}
+
+            {/* SECTION 5: STROKE */}
+            <div className="p-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-zinc-300">Stroke</span>
+                <button
+                  onClick={addStroke}
+                  className="p-1 text-zinc-400 hover:text-white hover:bg-white/10 rounded transition-colors"
+                  title="Add Stroke"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+
+              {(!selectedNode.strokes || selectedNode.strokes.length === 0) ? (
+                <div className="text-[11px] text-zinc-500 py-1">No strokes applied</div>
+              ) : (
+                selectedNode.strokes.map((stroke, idx) => (
+                  <div key={stroke.id || idx} className="flex items-center justify-between gap-2 bg-zinc-800/50 p-1.5 rounded-lg border border-white/5">
+                    <div className="flex items-center gap-2 flex-1">
+                      <input
+                        type="color"
+                        value={stroke.color || '#000000'}
+                        onChange={(e) => updateStroke(idx, { color: e.target.value })}
+                        className="w-6 h-6 rounded cursor-pointer border border-white/20 bg-transparent p-0"
+                      />
+                      <input
+                        type="number"
+                        min="1"
+                        max="50"
+                        value={stroke.width || 1}
+                        onChange={(e) => updateStroke(idx, { width: Math.max(1, Number(e.target.value)) })}
+                        className="w-12 bg-zinc-800 border border-white/10 rounded px-1.5 py-0.5 text-xs text-right font-mono"
+                      />
+                    </div>
+                    <button
+                      onClick={() => removeStroke(idx)}
+                      className="p-1 text-zinc-400 hover:text-red-400"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* SECTION 6: EFFECTS */}
+            <div className="p-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-zinc-300">Effects</span>
+                <button
+                  onClick={() => addEffect('drop-shadow')}
+                  className="p-1 text-zinc-400 hover:text-white hover:bg-white/10 rounded transition-colors"
+                  title="Add Effect"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+
+              {(!selectedNode.effects || selectedNode.effects.length === 0) ? (
+                <div className="text-[11px] text-zinc-500 py-1">No effects applied</div>
+              ) : (
+                selectedNode.effects.map((eff, idx) => (
+                  <div key={eff.id || idx} className="flex items-center justify-between bg-zinc-800/50 p-2 rounded-lg border border-white/5 text-xs">
+                    <span className="capitalize text-zinc-300">{eff.type.replace('-', ' ')}</span>
+                    <button onClick={() => removeEffect(idx)} className="text-zinc-400 hover:text-red-400">
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* SECTION 7: LAYOUT GUIDE */}
+            <div className="p-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-zinc-300">Layout guide</span>
+                <button className="p-1 text-zinc-400 hover:text-white hover:bg-white/10 rounded transition-colors">
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* SECTION 8: EXPORT */}
+            <div className="p-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-zinc-300">Export</span>
+                <button
+                  onClick={openExport}
+                  className="p-1 text-zinc-400 hover:text-white hover:bg-white/10 rounded transition-colors"
+                  title="Export Selection"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Floating Help Question Mark Pill at Bottom Right */}
+      <div className="p-3 flex justify-end shrink-0">
+        <button
+          onClick={openExport}
+          className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-zinc-200 flex items-center justify-center shadow-lg transition-all"
+          title="Help & Shortcuts"
+        >
+          <HelpCircle className="w-4 h-4" />
+        </button>
+      </div>
     </aside>
   );
 };
