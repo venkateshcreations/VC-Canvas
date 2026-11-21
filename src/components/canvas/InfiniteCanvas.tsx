@@ -41,6 +41,7 @@ export const InfiniteCanvas: React.FC = () => {
     isDarkTheme,
     addNode,
     updateNode,
+    duplicateSelected,
     moveNodeToParent,
     commitHistory,
   } = useDocumentStore();
@@ -98,11 +99,17 @@ export const InfiniteCanvas: React.FC = () => {
     isPencil?: boolean;
   } | null>(null);
 
+  // Track Alt key for Figma distance measurements and duplication
+  const [isAltPressed, setIsAltPressed] = useState(false);
+
   // Track spacebar for panning & keyboard shortcuts for Pen tool
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
 
+      if (e.key === 'Alt') {
+        setIsAltPressed(true);
+      }
       if (e.code === 'Space') {
         isSpacePressedRef.current = true;
         if (canvasRef.current) canvasRef.current.style.cursor = 'grab';
@@ -114,6 +121,9 @@ export const InfiniteCanvas: React.FC = () => {
       }
     };
     const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Alt') {
+        setIsAltPressed(false);
+      }
       if (e.code === 'Space') {
         isSpacePressedRef.current = false;
         if (canvasRef.current) canvasRef.current.style.cursor = 'default';
@@ -207,7 +217,8 @@ export const InfiniteCanvas: React.FC = () => {
         showRulers,
         cursorWorldPos,
         activeDrawing,
-        isDarkTheme
+        isDarkTheme,
+        isAltPressed
       );
     };
 
@@ -231,7 +242,8 @@ export const InfiniteCanvas: React.FC = () => {
       showRulers,
       cursorWorldPos,
       activeDrawing,
-      isDarkTheme
+      isDarkTheme,
+      isAltPressed
     );
   }, [
     viewport,
@@ -244,6 +256,7 @@ export const InfiniteCanvas: React.FC = () => {
     cursorWorldPos,
     activeDrawing,
     isDarkTheme,
+    isAltPressed,
   ]);
 
   const findNodeRecursive = useCallback((nodes: SceneNode[], id: string): SceneNode | null => {
@@ -295,11 +308,11 @@ export const InfiniteCanvas: React.FC = () => {
 
   // Hit test nodes in world space with 100% Figma priority:
   // 1. Frame Title Header (highest priority: clicking title always selects the frame)
-  // 2. Frame Borders (4 outline edges: clicking border selects frame even when packed with children)
-  // 3. Already Selected Frame (dragging an active frame moves the frame without deselecting)
-  // 4. Child elements & frames (deep recursive hit test)
+  // 2. Direct recursive hit test: checks child elements before parent containers!
+  //    Allows instant direct selection of any layer (button, text, card, shape) inside any frame.
+  // 3. Frame Borders check (fallback when clicking frame edge)
   const hitTest = useCallback(
-    (worldX: number, worldY: number, isDeepClick: boolean = false): SceneNode | null => {
+    (worldX: number, worldY: number, _isDeepClick: boolean = false): SceneNode | null => {
       // 1. Frame Title check across all frames (recursive) - Figma Parity
       const checkFrameTitles = (nodes: SceneNode[]): SceneNode | null => {
         for (let i = nodes.length - 1; i >= 0; i--) {
@@ -329,7 +342,35 @@ export const InfiniteCanvas: React.FC = () => {
       const titleHit = checkFrameTitles(activePage.nodes);
       if (titleHit) return titleHit;
 
-      // 2. Frame Borders check (Figma standard: 4 edges always pick the frame)
+      // 2. Direct recursive hit test helper: child elements are checked before their parent containers!
+      const hitTestList = (nodes: SceneNode[]): SceneNode | null => {
+        for (let i = nodes.length - 1; i >= 0; i--) {
+          const node = nodes[i];
+          if (!node.visible || node.locked) continue;
+
+          // If node has children, check if a child was hit first
+          if (node.children && node.children.length > 0) {
+            const childHit = hitTestList(node.children);
+            if (childHit) return childHit;
+          }
+
+          // Check if cursor is within node bounds
+          if (
+            worldX >= node.x &&
+            worldX <= node.x + node.width &&
+            worldY >= node.y &&
+            worldY <= node.y + node.height
+          ) {
+            return node;
+          }
+        }
+        return null;
+      };
+
+      const directHit = hitTestList(activePage.nodes);
+      if (directHit) return directHit;
+
+      // 3. Frame Borders check (Figma standard: 4 edges pick the frame when clicking edge)
       const borderTolerance = Math.max(6, 8 / viewport.zoom);
       const checkFrameBorders = (nodes: SceneNode[]): SceneNode | null => {
         for (let i = nodes.length - 1; i >= 0; i--) {
@@ -365,79 +406,9 @@ export const InfiniteCanvas: React.FC = () => {
         return null;
       };
 
-      const borderHit = checkFrameBorders(activePage.nodes);
-      if (borderHit) return borderHit;
-
-      // Deep recursive search helper
-      const hitTestList = (nodes: SceneNode[]): SceneNode | null => {
-        for (let i = nodes.length - 1; i >= 0; i--) {
-          const node = nodes[i];
-          if (!node.visible || node.locked) continue;
-
-          // If node has children, check if a child was hit first
-          if (node.children && node.children.length > 0) {
-            const childHit = hitTestList(node.children);
-            if (childHit) return childHit;
-          }
-
-          // Check if cursor is within node bounds
-          if (
-            worldX >= node.x &&
-            worldX <= node.x + node.width &&
-            worldY >= node.y &&
-            worldY <= node.y + node.height
-          ) {
-            return node;
-          }
-        }
-        return null;
-      };
-
-      // 3. If a container Frame/Group is already selected:
-      // Clicking on child elements selects that child!
-      // Clicking on empty frame space selects/drags the parent frame!
-      if (selectedIds.length === 1) {
-        const selectedNode = findNodeRecursive(activePage.nodes, selectedIds[0]);
-        if (selectedNode && (selectedNode.type === 'frame' || selectedNode.type === 'group' || selectedNode.type === 'component')) {
-          if (selectedNode.children && selectedNode.children.length > 0) {
-            const hitChild = hitTestList(selectedNode.children);
-            if (hitChild) return hitChild;
-          }
-          if (
-            worldX >= selectedNode.x &&
-            worldX <= selectedNode.x + selectedNode.width &&
-            worldY >= selectedNode.y &&
-            worldY <= selectedNode.y + selectedNode.height
-          ) {
-            return selectedNode;
-          }
-        }
-      }
-
-      // 4. Default click on unselected objects:
-      // If isDeepClick (Ctrl or double-click): select innermost child
-      // Else: select top-level element or containing frame
-      if (isDeepClick) {
-        return hitTestList(activePage.nodes);
-      }
-
-      // First click on canvas: return top-level node or frame
-      for (let i = activePage.nodes.length - 1; i >= 0; i--) {
-        const node = activePage.nodes[i];
-        if (!node.visible || node.locked) continue;
-        if (
-          worldX >= node.x &&
-          worldX <= node.x + node.width &&
-          worldY >= node.y &&
-          worldY <= node.y + node.height
-        ) {
-          return node;
-        }
-      }
-
-      return hitTestList(activePage.nodes);
+      return checkFrameBorders(activePage.nodes);
     },
-    [activePage.nodes, viewport.zoom, selectedIds, findNodeRecursive]
+    [activePage.nodes, viewport.zoom]
   );
 
   // Wheel event for smooth panning & zoom
@@ -584,21 +555,30 @@ export const InfiniteCanvas: React.FC = () => {
         effectiveSelectedIds = selectedIds;
       }
 
-      const nodeMap: Record<string, { x: number; y: number; width: number; height: number; rotation: number }> = {};
-      const collectPositions = (n: SceneNode) => {
-        nodeMap[n.id] = { x: n.x, y: n.y, width: n.width, height: n.height, rotation: n.rotation || 0 };
-        if (n.children) {
-          for (const c of n.children) collectPositions(c);
+      // Figma Alt+Drag Duplication: holding Alt duplicates selected node(s) instantly and drags the copies
+      if (e.altKey && effectiveSelectedIds.length > 0) {
+        const clonedIds = duplicateSelected(0);
+        if (clonedIds && clonedIds.length > 0) {
+          effectiveSelectedIds = clonedIds;
         }
-      };
+      }
+
+      // Record initial positions of ONLY directly selected nodes
+      // (DocumentStore.updateNode will automatically shift their children)
+      const currentDocNodes =
+        useDocumentStore.getState().document.pages.find((p) => p.id === activePage.id)?.nodes ||
+        activePage.nodes;
+      const nodeMap: Record<string, { x: number; y: number; width: number; height: number; rotation: number }> = {};
       for (const id of effectiveSelectedIds) {
-        const n = findNodeRecursive(activePage.nodes, id);
-        if (n) collectPositions(n);
+        const n = findNodeRecursive(currentDocNodes, id);
+        if (n) {
+          nodeMap[n.id] = { x: n.x, y: n.y, width: n.width, height: n.height, rotation: n.rotation || 0 };
+        }
       }
       initialNodesStateRef.current = nodeMap;
 
       const selectedNodeObjects = effectiveSelectedIds
-        .map((id) => findNodeRecursive(activePage.nodes, id))
+        .map((id) => findNodeRecursive(currentDocNodes, id))
         .filter((n): n is SceneNode => n !== null);
       initialBoundsRef.current = TransformManager.getCollectiveBounds(selectedNodeObjects);
     } else {
@@ -622,6 +602,7 @@ export const InfiniteCanvas: React.FC = () => {
     const worldPoint = CoordinateTransform.screenToWorld(screenX, screenY, viewport);
 
     setCursorPos(worldPoint);
+    setIsAltPressed(e.altKey);
 
     if (!isDraggingRef.current) {
       if (canvasRef.current) {
@@ -632,7 +613,9 @@ export const InfiniteCanvas: React.FC = () => {
         } else if (['rectangle', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'text'].includes(activeTool)) {
           canvasRef.current.style.cursor = 'crosshair';
         } else if (selectedIds.length > 0) {
-          const selectedNodes = activePage.nodes.filter((n) => selectedIds.includes(n.id));
+          const selectedNodes = selectedIds
+            .map((id) => findNodeRecursive(activePage.nodes, id))
+            .filter((n): n is SceneNode => n !== null);
           const bounds = TransformManager.getCollectiveBounds(selectedNodes);
           const handle = bounds
             ? TransformManager.hitTestHandle(worldPoint.x, worldPoint.y, bounds, viewport.zoom)

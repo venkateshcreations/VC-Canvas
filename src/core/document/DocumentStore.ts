@@ -122,7 +122,7 @@ interface DocumentState {
   frameSelected: () => void;
 
   // Duplication & Clipboard
-  duplicateSelected: () => void;
+  duplicateSelected: (offset?: number) => string[];
   copySelected: () => void;
   cutSelected: () => void;
   paste: () => void;
@@ -1099,13 +1099,23 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     get().triggerAutosave();
   },
 
-  // Grouping
+  // Grouping (operates at any tree level: root, inside frames, or nested groups)
   groupSelected: () => {
     const { document, selectedIds } = get();
     if (selectedIds.length < 2) return;
 
     const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
-    const nodesToGroup = activePage.nodes.filter((n) => selectedIds.includes(n.id));
+
+    const findNodesRecursive = (nodes: SceneNode[], ids: string[]): SceneNode[] => {
+      const res: SceneNode[] = [];
+      for (const n of nodes) {
+        if (ids.includes(n.id)) res.push(n);
+        if (n.children) res.push(...findNodesRecursive(n.children, ids));
+      }
+      return res;
+    };
+
+    const nodesToGroup = findNodesRecursive(activePage.nodes, selectedIds);
     if (nodesToGroup.length < 2) return;
 
     history.push(document);
@@ -1116,7 +1126,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     const groupId = `group_${Date.now()}`;
     const groupNode: GroupNode = {
       id: groupId,
-      name: `Group ${activePage.nodes.filter((n) => n.type === 'group').length + 1}`,
+      name: `Group ${Math.floor(Math.random() * 1000)}`,
       type: 'group',
       x: bounds.x,
       y: bounds.y,
@@ -1129,17 +1139,28 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       fills: [],
       strokes: [],
       effects: [],
-      children: nodesToGroup,
+      children: nodesToGroup.map((n) => ({ ...n, parentId: groupId })),
     };
 
-    // Insert group at the position of the first grouped item
-    const firstIndex = activePage.nodes.findIndex((n) => selectedIds.includes(n.id));
-    const remainingNodes = activePage.nodes.filter((n) => !selectedIds.includes(n.id));
-    remainingNodes.splice(firstIndex, 0, groupNode);
+    // Insert group at the position of the first selected item in its parent container
+    let inserted = false;
+    const processList = (nodes: SceneNode[]): SceneNode[] => {
+      const directMatches = nodes.filter((n) => selectedIds.includes(n.id));
+      if (directMatches.length > 0 && !inserted) {
+        inserted = true;
+        const firstIdx = nodes.findIndex((n) => selectedIds.includes(n.id));
+        const filtered = nodes.filter((n) => !selectedIds.includes(n.id));
+        filtered.splice(firstIdx, 0, groupNode);
+        return filtered.map((n) => (n.children ? { ...n, children: processList(n.children) } : n));
+      }
+      return nodes.map((n) => (n.children ? { ...n, children: processList(n.children) } : n));
+    };
+
+    const newNodes = processList(activePage.nodes);
 
     const updatedPages = document.pages.map((page) => {
       if (page.id === activePage.id) {
-        return { ...page, nodes: remainingNodes };
+        return { ...page, nodes: newNodes };
       }
       return page;
     });
@@ -1156,30 +1177,40 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     get().triggerAutosave();
   },
 
-  // Ungrouping
+  // Ungrouping (operates at any tree level: root, inside frames, or nested groups)
   ungroupSelected: () => {
     const { document, selectedIds } = get();
     if (selectedIds.length === 0) return;
 
     const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
-    const groupsToUngroup = activePage.nodes.filter(
-      (n) => selectedIds.includes(n.id) && n.type === 'group' && n.children
-    ) as GroupNode[];
-
-    if (groupsToUngroup.length === 0) return;
-
-    history.push(document);
-
-    let newNodes = [...activePage.nodes];
     const newlySelectedIds: string[] = [];
 
-    for (const group of groupsToUngroup) {
-      const idx = newNodes.findIndex((n) => n.id === group.id);
-      if (idx !== -1 && group.children) {
-        newNodes.splice(idx, 1, ...group.children);
-        newlySelectedIds.push(...group.children.map((c) => c.id));
+    const ungroupInList = (nodes: SceneNode[], parentId?: string): SceneNode[] => {
+      const result: SceneNode[] = [];
+      for (const n of nodes) {
+        if (selectedIds.includes(n.id) && n.type === 'group' && n.children) {
+          const unpackedChildren = n.children.map((c) => ({
+            ...c,
+            parentId: parentId || undefined,
+          }));
+          unpackedChildren.forEach((c) => newlySelectedIds.push(c.id));
+          result.push(...unpackedChildren);
+        } else if (n.children) {
+          result.push({
+            ...n,
+            children: ungroupInList(n.children, n.id),
+          });
+        } else {
+          result.push(n);
+        }
       }
-    }
+      return result;
+    };
+
+    history.push(document);
+    const newNodes = ungroupInList(activePage.nodes);
+
+    if (newlySelectedIds.length === 0) return;
 
     const updatedPages = document.pages.map((page) => {
       if (page.id === activePage.id) {
@@ -1200,34 +1231,52 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     get().triggerAutosave();
   },
 
-  // Duplication
-  duplicateSelected: () => {
+  // Duplication (supports in-place Alt+Drag offset=0 or Ctrl+D offset=20 at any tree level)
+  duplicateSelected: (offset: number = 20) => {
     const { document, selectedIds } = get();
-    if (selectedIds.length === 0) return;
+    if (selectedIds.length === 0) return [];
 
     const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
-    const toDuplicate = activePage.nodes.filter((n) => selectedIds.includes(n.id));
-    if (toDuplicate.length === 0) return;
-
     history.push(document);
 
-    const newNodes: SceneNode[] = [];
-    const newSelectedIds: string[] = [];
-    const offset = 20;
+    const newlySelectedIds: string[] = [];
 
-    for (const node of toDuplicate) {
-      const clone: SceneNode = JSON.parse(JSON.stringify(node));
-      clone.id = `${node.id}_copy_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-      clone.name = `${node.name} Copy`;
-      clone.x += offset;
-      clone.y += offset;
-      newNodes.push(clone);
-      newSelectedIds.push(clone.id);
-    }
+    const updateIdsDeep = (node: SceneNode, pId?: string): SceneNode => {
+      const cloneId = `${node.id}_copy_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+      return {
+        ...node,
+        id: cloneId,
+        parentId: pId,
+        ...(node.children ? { children: node.children.map((c) => updateIdsDeep(c, cloneId)) } : {}),
+      } as SceneNode;
+    };
+
+    const duplicateInList = (nodes: SceneNode[], pId?: string): SceneNode[] => {
+      const result: SceneNode[] = [];
+      for (const node of nodes) {
+        result.push(
+          node.children
+            ? { ...node, children: duplicateInList(node.children, node.id) }
+            : node
+        );
+        if (selectedIds.includes(node.id)) {
+          const clone: SceneNode = JSON.parse(JSON.stringify(node));
+          const updatedClone = updateIdsDeep(clone, pId);
+          updatedClone.name = `${node.name} Copy`;
+          updatedClone.x += offset;
+          updatedClone.y += offset;
+          result.push(updatedClone);
+          newlySelectedIds.push(updatedClone.id);
+        }
+      }
+      return result;
+    };
+
+    const newNodes = duplicateInList(activePage.nodes);
 
     const updatedPages = document.pages.map((page) => {
       if (page.id === activePage.id) {
-        return { ...page, nodes: [...page.nodes, ...newNodes] };
+        return { ...page, nodes: newNodes };
       }
       return page;
     });
@@ -1238,10 +1287,11 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         updatedAt: Date.now(),
         pages: updatedPages,
       },
-      selectedIds: newSelectedIds,
+      selectedIds: newlySelectedIds,
       isDirty: true,
     });
     get().triggerAutosave();
+    return newlySelectedIds;
   },
 
   // Frame Selection (Ctrl+Alt+G in Figma)
@@ -1282,26 +1332,41 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       locked: false,
       backgroundColor: '#ffffff',
       clipContent: true,
-      isArtboard: true,
+      isArtboard: false,
       children: selectedNodes.map((n) => ({ ...n, parentId: frameId })),
       fills: [],
       strokes: [],
       effects: [],
     };
 
-    // Remove selectedNodes from active tree
-    const removeNodes = (nodes: SceneNode[]): SceneNode[] => {
-      return nodes
-        .filter((n) => !selectedIds.includes(n.id))
-        .map((n) => (n.children ? { ...n, children: removeNodes(n.children) } : n));
+    let inserted = false;
+    const processList = (nodes: SceneNode[]): SceneNode[] => {
+      const directMatches = nodes.filter((n) => selectedIds.includes(n.id));
+      if (directMatches.length > 0 && !inserted) {
+        inserted = true;
+        const firstIdx = nodes.findIndex((n) => selectedIds.includes(n.id));
+        const filtered = nodes.filter((n) => !selectedIds.includes(n.id));
+        filtered.splice(firstIdx, 0, newFrame);
+        return filtered.map((n) => (n.children ? { ...n, children: processList(n.children) } : n));
+      }
+      return nodes.map((n) => (n.children ? { ...n, children: processList(n.children) } : n));
     };
 
-    const cleaned = removeNodes(activePage.nodes);
-    cleaned.push(newFrame);
+    const newNodes = processList(activePage.nodes);
 
-    const updatedPages = document.pages.map((p) => (p.id === activePage.id ? { ...p, nodes: cleaned } : p));
+    const updatedPages = document.pages.map((page) => {
+      if (page.id === activePage.id) {
+        return { ...page, nodes: newNodes };
+      }
+      return page;
+    });
+
     set({
-      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
       selectedIds: [frameId],
       isDirty: true,
     });

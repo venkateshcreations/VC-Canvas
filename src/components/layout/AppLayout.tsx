@@ -160,6 +160,9 @@ export const AppLayout: React.FC = () => {
       } else if (e.key === 'Escape') {
         setSelectedIds([]);
         setActiveTool('select');
+      } else if (isCmdOrCtrl && e.key === 'Backspace') {
+        e.preventDefault();
+        ungroupSelected();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         deleteSelected();

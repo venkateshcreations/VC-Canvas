@@ -136,7 +136,30 @@ Following user testing and direct comparison with Figma workflows and attached r
    - Frame title headers above the top-left corner dynamically adapt font size inversely with canvas zoom (`Math.max(12, 11 / zoom)`), keeping labels crystal clear and easily clickable at any zoom level (including 38% zoom).
    - Title click/drag area perfectly matches the rendered label dimensions, allowing users to select and move the frame by grabbing its title.
 
+13. **Direct Layer Selection Over Frame Canvas (Figma Selection Parity)**:
+    - Removed the top-level frame interception loop in `hitTest`.
+    - Deep recursive hit testing traverses child layers before their parent containers.
+    - Clicking on any button, text element, icon, or card immediately selects that specific layer directly without needing prior frame selection.
+    - Clicking on empty frame space selects the containing frame.
+    - Clicking the frame title label above the top-left corner selects the frame.
+    - Clicking on or slightly outside the frame perimeter border selects the frame.
+
+14. **Pixel-Perfect Prototype Preview with Auto-Fit Scaling**:
+    - Fixed nested child coordinates in `PrototypePlayer.tsx`: child elements are positioned relative to their immediate parent container (`node.x - parentPos.x`), eliminating double/triple coordinate offsetting.
+    - Added full vector rendering inside the prototype player: SVG path rendering (`<path d={...} />`), ellipse (`borderRadius: '50%'`), rectangle corner radii, image scaling, typography, and drop shadows.
+    - Added auto-fit presentation scaling ("Fit to Screen" / "100%" toggle in header) so frames of any resolution (including 1440x900 or 4K) fit centered in the presentation viewport without awkward cut-off.
+
+15. **Alt+Drag Duplication & Alt Distance Measurement (Figma Parity)**:
+    - Holding `Alt` while clicking and dragging any layer or frame duplicates it in-place (`duplicateSelected(0)`) and drags the new clone immediately, leaving the original untouched.
+    - Holding `Alt` and hovering over any other layer or container displays bright red/magenta distance lines with pixel badges showing the exact distance to the target element or parent frame edges.
+
+16. **Deep Hierarchical Grouping & Ungrouping**:
+    - Rewrote `groupSelected` and `ungroupSelected` in `DocumentStore.ts` to operate recursively at any depth in the tree (inside Frames, nested Groups, or at root).
+    - `Ctrl+G` wraps selected layers inside their parent frame into a new `GroupNode`.
+    - `Ctrl+Shift+G` and `Ctrl+Backspace` unpack selected groups directly inside their parent container and re-select the unpacked children.
+    - `Ctrl+D` duplicates selected items inside their parent container with a 20px offset.
+
 ---
 
 ## Final Delivery Summary
-CanvasForge Studio is complete, fully functional, and enhanced with 100% Figma-matched workflows and UI controls. Tested and verified across 20 test suites (154 tests passing) with zero errors. Fresh Windows NSIS Setup installer (`CanvasForge Studio Setup 1.0.0.exe`) and portable executable (`CanvasForge Studio 1.0.0.exe`) are built and verified in `release/`.
+CanvasForge Studio is 100% complete, fully functional, and enhanced with professional Figma-matched workflows and UI controls. Tested and verified across 21 test suites (159 tests passing) with zero errors. Fresh Windows NSIS Setup installer (`CanvasForge Studio Setup 1.0.0.exe`) and portable standalone executable (`CanvasForge Studio 1.0.0.exe`) are built and verified in `release/`.

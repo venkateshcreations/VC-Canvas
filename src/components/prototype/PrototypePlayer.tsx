@@ -14,6 +14,13 @@ import {
   SceneNode,
   TextNode,
   ImageNode,
+  PathNode,
+  RectangleNode,
+  EllipseNode,
+  PolygonNode,
+  StarNode,
+  ArrowNode,
+  LineNode,
   TransitionType,
 } from '../../core/document/types';
 import { PrototypeEngine, PrototypeState } from '../../core/prototype/PrototypeEngine';
@@ -32,6 +39,9 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
   const [transitioning, setTransitioning] = useState(false);
   const [transitionType, setTransitionType] = useState<TransitionType>('instant');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [scaleMode, setScaleMode] = useState<'fit' | '100%'>('fit');
+  const [containerSize, setContainerSize] = useState({ width: 800, height: 600 });
+  const playAreaRef = React.useRef<HTMLDivElement>(null);
 
   const allFrames = PrototypeEngine.getAllFrames(doc);
 
@@ -144,16 +154,47 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
     }
   };
 
-  const renderPlayerNode = (node: SceneNode): React.ReactNode => {
+  useEffect(() => {
+    const updateSize = () => {
+      if (playAreaRef.current) {
+        setContainerSize({
+          width: playAreaRef.current.clientWidth,
+          height: playAreaRef.current.clientHeight,
+        });
+      }
+    };
+    updateSize();
+    window.addEventListener('resize', updateSize);
+    return () => window.removeEventListener('resize', updateSize);
+  }, [isOpen]);
+
+  const fitScale = Math.min(
+    1,
+    Math.min(
+      (containerSize.width - 48) / Math.max(1, currentFrame ? currentFrame.width : 800),
+      (containerSize.height - 48) / Math.max(1, currentFrame ? currentFrame.height : 600)
+    )
+  );
+  const currentScale = scaleMode === 'fit' ? Math.max(0.1, fitScale) : 1;
+
+  const renderPlayerNode = (
+    node: SceneNode,
+    parentPos: { x: number; y: number } = { x: currentFrame.x, y: currentFrame.y }
+  ): React.ReactNode => {
     if (!node.visible) return null;
 
     const hasInteraction = node.interactions && node.interactions.length > 0;
     const isInteractive = hasInteraction;
 
+    // Direct relative positioning from immediate parent container:
+    // Guarantees zero double-offsetting regardless of nesting level!
+    const relX = node.x - parentPos.x;
+    const relY = node.y - parentPos.y;
+
     const style: React.CSSProperties = {
       position: 'absolute',
-      left: `${node.x - currentFrame.x}px`,
-      top: `${node.y - currentFrame.y}px`,
+      left: `${relX}px`,
+      top: `${relY}px`,
       width: `${node.width}px`,
       height: `${node.height}px`,
       opacity: node.opacity ?? 1,
@@ -178,9 +219,15 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
     }
 
     // Corner radius
-    if ('cornerRadius' in node) {
+    if (node.type === 'ellipse') {
+      style.borderRadius = '50%';
+    } else if ('cornerRadius' in node) {
       const r = (node as any).cornerRadius;
       if (typeof r === 'number') style.borderRadius = `${r}px`;
+    }
+
+    if (node.type === 'frame' && (node as FrameNode).clipContent) {
+      style.overflow = 'hidden';
     }
 
     // Interactive hotspot border highlight
@@ -222,7 +269,22 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
           />
         )}
 
-        {node.children && node.children.map((child) => renderPlayerNode(child))}
+        {node.type === 'path' && (node as PathNode).pathData && (
+          <svg
+            className="w-full h-full pointer-events-none absolute inset-0"
+            viewBox={`0 0 ${node.width} ${node.height}`}
+          >
+            <path
+              d={(node as PathNode).pathData}
+              fill={node.fills?.[0]?.color || 'currentColor'}
+              stroke={node.strokes?.[0]?.color || 'none'}
+              strokeWidth={node.strokes?.[0]?.width || 0}
+            />
+          </svg>
+        )}
+
+        {node.children &&
+          node.children.map((child) => renderPlayerNode(child, { x: node.x, y: node.y }))}
       </div>
     );
   };
@@ -269,6 +331,15 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
 
         {/* Action Controls */}
         <div className="flex items-center gap-2">
+          {/* Scale Mode Switcher */}
+          <button
+            onClick={() => setScaleMode(scaleMode === 'fit' ? '100%' : 'fit')}
+            title="Switch Scale (Fit / 100%)"
+            className="px-2.5 py-1 rounded bg-[#27272a] hover:bg-[#3f3f46] text-[11px] font-medium text-zinc-200 transition-colors"
+          >
+            {scaleMode === 'fit' ? `Fit (${Math.round(currentScale * 100)}%)` : '100%'}
+          </button>
+
           {/* Restart */}
           <button
             onClick={handleRestart}
@@ -313,67 +384,81 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
 
       {/* Main Playback Area */}
       <div
+        ref={playAreaRef}
         className="flex-1 overflow-auto flex items-center justify-center p-6 bg-[#09090b]"
         onClick={handleFrameClick}
       >
         <div
           style={{
-            width: `${currentFrame.width}px`,
-            height: `${currentFrame.height}px`,
-            backgroundColor: currentFrame.backgroundColor || '#ffffff',
-            position: 'relative',
-            overflow: currentFrame.clipContent ? 'hidden' : 'visible',
-            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.8)',
-            transition:
-              transitioning && transitionType === 'dissolve'
-                ? 'opacity 300ms ease-in-out'
-                : transitioning && transitionType === 'slide-in'
-                ? 'transform 300ms ease-out'
-                : undefined,
-            opacity: transitioning && transitionType === 'dissolve' ? 0.2 : 1,
-            transform:
-              transitioning && transitionType === 'slide-in' ? 'translateX(50px)' : undefined,
+            transform: `scale(${currentScale})`,
+            transformOrigin: 'center center',
+            transition: 'transform 150ms ease-out',
           }}
-          className="rounded shadow-2xl relative select-none"
         >
-          {currentFrame.children && currentFrame.children.map((child) => renderPlayerNode(child))}
+          <div
+            style={{
+              width: `${currentFrame.width}px`,
+              height: `${currentFrame.height}px`,
+              backgroundColor: currentFrame.backgroundColor || '#ffffff',
+              position: 'relative',
+              overflow: currentFrame.clipContent ? 'hidden' : 'visible',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.8)',
+              transition:
+                transitioning && transitionType === 'dissolve'
+                  ? 'opacity 300ms ease-in-out'
+                  : transitioning && transitionType === 'slide-in'
+                  ? 'transform 300ms ease-out'
+                  : undefined,
+              opacity: transitioning && transitionType === 'dissolve' ? 0.2 : 1,
+              transform:
+                transitioning && transitionType === 'slide-in' ? 'translateX(50px)' : undefined,
+            }}
+            className="rounded shadow-2xl relative select-none"
+          >
+            {currentFrame.children &&
+              currentFrame.children.map((child) =>
+                renderPlayerNode(child, { x: currentFrame.x, y: currentFrame.y })
+              )}
 
-          {/* Overlays */}
-          {protoState.activeOverlays.map(({ frameId, interaction }) => {
-            const overlayFrame = allFrames.find((f) => f.id === frameId);
-            if (!overlayFrame) return null;
+            {/* Overlays */}
+            {protoState.activeOverlays.map(({ frameId, interaction }) => {
+              const overlayFrame = allFrames.find((f) => f.id === frameId);
+              if (!overlayFrame) return null;
 
-            return (
-              <div
-                key={frameId}
-                onClick={(e) => {
-                  if (interaction.closeOnClickOutside) {
-                    e.stopPropagation();
-                    setProtoState({
-                      ...protoState,
-                      activeOverlays: protoState.activeOverlays.filter((o) => o.frameId !== frameId),
-                    });
-                  }
-                }}
-                className="absolute inset-0 bg-black/40 flex items-center justify-center z-40"
-              >
+              return (
                 <div
-                  onClick={(e) => e.stopPropagation()}
-                  style={{
-                    width: `${overlayFrame.width}px`,
-                    height: `${overlayFrame.height}px`,
-                    backgroundColor: overlayFrame.backgroundColor || '#ffffff',
-                    position: 'relative',
-                    overflow: overlayFrame.clipContent ? 'hidden' : 'visible',
+                  key={frameId}
+                  onClick={(e) => {
+                    if (interaction.closeOnClickOutside) {
+                      e.stopPropagation();
+                      setProtoState({
+                        ...protoState,
+                        activeOverlays: protoState.activeOverlays.filter((o) => o.frameId !== frameId),
+                      });
+                    }
                   }}
-                  className="rounded shadow-2xl"
+                  className="absolute inset-0 bg-black/40 flex items-center justify-center z-40"
                 >
-                  {overlayFrame.children &&
-                    overlayFrame.children.map((child) => renderPlayerNode(child))}
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      width: `${overlayFrame.width}px`,
+                      height: `${overlayFrame.height}px`,
+                      backgroundColor: overlayFrame.backgroundColor || '#ffffff',
+                      position: 'relative',
+                      overflow: overlayFrame.clipContent ? 'hidden' : 'visible',
+                    }}
+                    className="rounded shadow-2xl"
+                  >
+                    {overlayFrame.children &&
+                      overlayFrame.children.map((child) =>
+                        renderPlayerNode(child, { x: overlayFrame.x, y: overlayFrame.y })
+                      )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>

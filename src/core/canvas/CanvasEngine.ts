@@ -67,7 +67,8 @@ export class CanvasEngine {
     showRulers: boolean = true,
     cursorWorldPos: { x: number; y: number } = { x: 0, y: 0 },
     activeDrawingPath: { points: { x: number; y: number }[]; isPencil?: boolean } | null = null,
-    isDarkTheme: boolean = true
+    isDarkTheme: boolean = true,
+    isAltPressed: boolean = false
   ) {
     this.selectedIds = selectedIds;
     this.hoveredId = hoveredId;
@@ -138,6 +139,14 @@ export class CanvasEngine {
     } else if (selectedNodes.length > 1) {
       // Multi-selection: collective bounding box
       this.renderMultiSelection(ctx, selectedNodes, viewport.zoom);
+    }
+
+    // 4.1 Figma Alt Distance Measurement Guides
+    if (isAltPressed && selectedNodes.length > 0) {
+      const targetNode = hoveredId ? this.findNodeRecursive(nodes, hoveredId) : null;
+      if (targetNode && !selectedIds.includes(targetNode.id)) {
+        this.renderAltDistanceMeasurement(ctx, selectedNodes, targetNode, viewport.zoom);
+      }
     }
 
     // 5. Render Alignment & Snapping Guides (in world coordinates)
@@ -643,6 +652,115 @@ export class CanvasEngine {
         ctx.lineTo(g.to, g.position);
       }
       ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  private renderAltDistanceMeasurement(
+    ctx: CanvasRenderingContext2D,
+    selectedNodes: SceneNode[],
+    targetNode: SceneNode,
+    zoom: number
+  ) {
+    const selBounds = TransformManager.getCollectiveBounds(selectedNodes);
+    if (!selBounds) return;
+
+    ctx.save();
+
+    // Red highlight on target node
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 1.5 / zoom;
+    ctx.strokeRect(targetNode.x, targetNode.y, targetNode.width, targetNode.height);
+
+    const sLeft = selBounds.x;
+    const sRight = selBounds.x + selBounds.width;
+    const sTop = selBounds.y;
+    const sBottom = selBounds.y + selBounds.height;
+    const sMidX = sLeft + selBounds.width / 2;
+    const sMidY = sTop + selBounds.height / 2;
+
+    const tLeft = targetNode.x;
+    const tRight = targetNode.x + targetNode.width;
+    const tTop = targetNode.y;
+    const tBottom = targetNode.y + targetNode.height;
+    const tMidX = tLeft + targetNode.width / 2;
+    const tMidY = tTop + targetNode.height / 2;
+
+    const drawBadge = (text: string, x: number, y: number) => {
+      const fontSize = Math.max(9, Math.min(12, 10 / zoom));
+      ctx.font = `600 ${fontSize}px Inter, sans-serif`;
+      const metrics = ctx.measureText(text);
+      const padX = 5 / zoom;
+      const padY = 2.5 / zoom;
+      const bw = metrics.width + padX * 2;
+      const bh = fontSize + padY * 2;
+      const bx = x - bw / 2;
+      const by = y - bh / 2;
+
+      ctx.fillStyle = '#f43f5e';
+      if (typeof ctx.roundRect === 'function') {
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, 3 / zoom);
+        ctx.fill();
+      } else {
+        ctx.fillRect(bx, by, bw, bh);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x, y);
+    };
+
+    const drawLineWithTicks = (x1: number, y1: number, x2: number, y2: number, dist: number) => {
+      if (dist <= 0) return;
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 1 / zoom;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      const tick = 4 / zoom;
+      ctx.beginPath();
+      if (y1 === y2) {
+        ctx.moveTo(x1, y1 - tick);
+        ctx.lineTo(x1, y1 + tick);
+        ctx.moveTo(x2, y2 - tick);
+        ctx.lineTo(x2, y2 + tick);
+      } else {
+        ctx.moveTo(x1 - tick, y1);
+        ctx.lineTo(x1 + tick, y1);
+        ctx.moveTo(x2 - tick, y2);
+        ctx.lineTo(x2 + tick, y2);
+      }
+      ctx.stroke();
+
+      drawBadge(`${Math.round(dist)}`, (x1 + x2) / 2, (y1 + y2) / 2);
+    };
+
+    if (tLeft >= sRight) {
+      const y = Math.max(Math.min(sMidY, tBottom - 5), tTop + 5);
+      drawLineWithTicks(sRight, y, tLeft, y, tLeft - sRight);
+    } else if (tRight <= sLeft) {
+      const y = Math.max(Math.min(sMidY, tBottom - 5), tTop + 5);
+      drawLineWithTicks(tRight, y, sLeft, y, sLeft - tRight);
+    }
+
+    if (tTop >= sBottom) {
+      const x = Math.max(Math.min(sMidX, tRight - 5), tLeft + 5);
+      drawLineWithTicks(x, sBottom, x, tTop, tTop - sBottom);
+    } else if (tBottom <= sTop) {
+      const x = Math.max(Math.min(sMidX, tRight - 5), tLeft + 5);
+      drawLineWithTicks(x, tBottom, x, sTop, sTop - tBottom);
+    }
+
+    if (sLeft >= tLeft && sRight <= tRight && sTop >= tTop && sBottom <= tBottom) {
+      drawLineWithTicks(tLeft, sMidY, sLeft, sMidY, sLeft - tLeft);
+      drawLineWithTicks(sRight, sMidY, tRight, sMidY, tRight - sRight);
+      drawLineWithTicks(sMidX, tTop, sMidX, sTop, sTop - tTop);
+      drawLineWithTicks(sMidX, sBottom, sMidX, tBottom, tBottom - sBottom);
     }
 
     ctx.restore();
