@@ -10,6 +10,7 @@ import { SettingsDialog } from '../dialogs/SettingsDialog';
 import { ExportDialog } from '../dialogs/ExportDialog';
 import { PrototypePlayer } from '../prototype/PrototypePlayer';
 import { MCPCommandCenterDialog } from '../mcp/MCPCommandCenterDialog';
+import { AIDesignAssistantDialog } from '../ai/AIDesignAssistantDialog';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 
 export const AppLayout: React.FC = () => {
@@ -43,6 +44,9 @@ export const AppLayout: React.FC = () => {
     closeExport,
     isMcpOpen,
     closeMcp,
+    isAiOpen,
+    openAi,
+    closeAi,
   } = useDocumentStore();
 
   // Global Keyboard Shortcuts (Figma-standard)
@@ -94,6 +98,10 @@ export const AppLayout: React.FC = () => {
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'r') {
         e.preventDefault();
         toggleRulers();
+      } else if (isCmdOrCtrl && e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        if (isAiOpen) closeAi();
+        else openAi();
       } else if (isCmdOrCtrl && e.key === '0') {
         e.preventDefault();
         resetViewport();
@@ -160,6 +168,7 @@ export const AppLayout: React.FC = () => {
       <PrototypePlayer isOpen={isPrototypeOpen} onClose={closePrototype} />
       <ExportDialog isOpen={isExportOpen} onClose={closeExport} />
       <MCPCommandCenterDialog isOpen={isMcpOpen} onClose={closeMcp} />
+      <AIDesignAssistantDialog isOpen={isAiOpen} onClose={closeAi} />
       <ShortcutsDialog isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <SettingsDialog isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>

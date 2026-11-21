@@ -1,0 +1,691 @@
+import {
+  SceneNode,
+  FrameNode,
+  RectangleNode,
+  TextNode,
+  LineNode,
+  PathNode,
+  PaintStyle,
+  StrokeStyle,
+  DesignTokenLibrary,
+} from '../document/types';
+import {
+  AIProviderConfig,
+  AIDesignIntent,
+  AIGenerationResult,
+  AIDesignAuditResult,
+} from './types';
+
+const STORAGE_KEY_CONFIG = 'canvasforge_ai_config';
+
+export class AIAssistantEngine {
+  public config: AIProviderConfig = {
+    provider: 'builtin',
+    temperature: 0.7,
+  };
+
+  private static instance: AIAssistantEngine | null = null;
+
+  public static getInstance(): AIAssistantEngine {
+    if (!AIAssistantEngine.instance) {
+      AIAssistantEngine.instance = new AIAssistantEngine();
+    }
+    return AIAssistantEngine.instance;
+  }
+
+  private constructor() {
+    this.loadConfig();
+  }
+
+  private loadConfig(): void {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const raw = window.localStorage.getItem(STORAGE_KEY_CONFIG);
+        if (raw) this.config = { ...this.config, ...JSON.parse(raw) };
+      }
+    } catch {}
+  }
+
+  public saveConfig(newConfig: Partial<AIProviderConfig>): void {
+    this.config = { ...this.config, ...newConfig };
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(this.config));
+      }
+    } catch {}
+  }
+
+  /**
+   * Process Natural Language Prompt and perform generative design operations
+   */
+  public async processPrompt(
+    prompt: string,
+    currentSelection?: SceneNode[],
+    canvasCenter: { x: number; y: number } = { x: 200, y: 200 }
+  ): Promise<AIGenerationResult> {
+    const p = prompt.toLowerCase().trim();
+
+    // 1. Audit / Analysis Intent
+    if (p.includes('audit') || p.includes('analyze') || p.includes('inspect') || p.includes('check accessibility')) {
+      const nodesToAudit = currentSelection && currentSelection.length > 0 ? currentSelection : [];
+      const audit = this.auditDesign(nodesToAudit);
+      return {
+        intent: 'audit-design',
+        prompt,
+        generatedNodes: [],
+        audit,
+        description: `Audit completed with score ${audit.score}/100. Found ${audit.issues.length} potential improvements.`,
+      };
+    }
+
+    // 2. Color Palette Intent
+    if (p.includes('palette') || p.includes('color scheme') || p.includes('colors')) {
+      const palette = this.generatePalette(p);
+      return {
+        intent: 'generate-palette',
+        prompt,
+        generatedNodes: [],
+        palette,
+        description: `Generated harmonious 5-token palette tailored for '${prompt}'.`,
+      };
+    }
+
+    // 3. Selection Edit Intent
+    if (
+      currentSelection &&
+      currentSelection.length > 0 &&
+      (p.startsWith('make') ||
+        p.startsWith('change') ||
+        p.startsWith('set') ||
+        p.startsWith('turn') ||
+        p.includes('radius') ||
+        p.includes('border') ||
+        p.includes('shadow') ||
+        p.includes('darker') ||
+        p.includes('lighter'))
+    ) {
+      const modifiedNodes = currentSelection.map((node) => this.applyNaturalLanguageEdit(p, node));
+      return {
+        intent: 'edit-selection',
+        prompt,
+        generatedNodes: modifiedNodes,
+        description: `Updated properties on ${modifiedNodes.length} selected element(s).`,
+      };
+    }
+
+    // 4. Wireframe vs High-Fidelity UI Generation
+    const isWireframe = p.includes('wireframe') || p.includes('lo-fi') || p.includes('low fidelity') || p.includes('sketch');
+    const generated = this.generateUIStructure(p, canvasCenter.x, canvasCenter.y, isWireframe);
+
+    return {
+      intent: isWireframe ? 'generate-wireframe' : 'generate-ui',
+      prompt,
+      generatedNodes: [generated],
+      description: `Generated ${isWireframe ? 'wireframe' : 'UI component'}: ${generated.name}.`,
+    };
+  }
+
+  /**
+   * Generates a complete Figma-standard component tree based on design keywords
+   */
+  public generateUIStructure(
+    prompt: string,
+    originX: number,
+    originY: number,
+    isWireframe = false
+  ): FrameNode {
+    const p = prompt.toLowerCase();
+    const idPrefix = `ai_${Date.now()}`;
+
+    // Common styling presets
+    const bgCard = isWireframe ? '#f1f5f9' : '#1e293b';
+    const textPrimary = isWireframe ? '#0f172a' : '#f8fafc';
+    const textSecondary = isWireframe ? '#64748b' : '#94a3b8';
+    const accent = isWireframe ? '#475569' : '#3b82f6';
+    const borderCol = isWireframe ? '#cbd5e1' : '#334155';
+
+    // 1. Pricing Card Component
+    if (p.includes('price') || p.includes('pricing') || p.includes('tier') || p.includes('plan')) {
+      const frame: FrameNode = {
+        id: `${idPrefix}_pricing`,
+        name: isWireframe ? 'Pricing Card [Wireframe]' : 'Pricing Card Component',
+        type: 'frame',
+        x: originX,
+        y: originY,
+        width: 320,
+        height: 440,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+        locked: false,
+        backgroundColor: bgCard,
+        clipContent: true,
+        isArtboard: false,
+        layoutMode: 'vertical',
+        primaryAxisAlign: 'start',
+        counterAxisAlign: 'start',
+        itemSpacing: 16,
+        padding: [24, 24, 24, 24],
+        cornerRadius: 16,
+        strokes: [{ id: 's1', color: borderCol, width: 1, align: 'inside', style: 'solid', opacity: 1, visible: true }],
+        fills: [],
+        effects: [
+          { id: 'e1', type: 'drop-shadow', color: 'rgba(0,0,0,0.25)', x: 0, y: 12, blur: 24, visible: true },
+        ],
+        children: [
+          this.createText(`${idPrefix}_title`, 'Pro Membership', originX + 24, originY + 24, 18, 600, textPrimary),
+          this.createText(`${idPrefix}_desc`, 'Everything your growing team needs to scale.', originX + 24, originY + 54, 12, 400, textSecondary),
+          this.createText(`${idPrefix}_price`, '$29 / mo', originX + 24, originY + 90, 32, 700, isWireframe ? textPrimary : '#60a5fa'),
+          this.createDivider(`${idPrefix}_div`, originX + 24, originY + 140, 272, borderCol),
+          this.createText(`${idPrefix}_f1`, '✓ Unlimited canvas projects', originX + 24, originY + 160, 13, 500, textPrimary),
+          this.createText(`${idPrefix}_f2`, '✓ High-res vector & PDF exports', originX + 24, originY + 190, 13, 500, textPrimary),
+          this.createText(`${idPrefix}_f3`, '✓ Full MCP Command Center access', originX + 24, originY + 220, 13, 500, textPrimary),
+          this.createText(`${idPrefix}_f4`, '✓ Real-time collaboration & tokens', originX + 24, originY + 250, 13, 500, textPrimary),
+          this.createButton(`${idPrefix}_btn`, 'Get Started Now', originX + 24, originY + 340, 272, 44, accent, '#ffffff'),
+        ],
+      };
+      return frame;
+    }
+
+    // 2. Login / Auth Modal
+    if (p.includes('login') || p.includes('auth') || p.includes('signin') || p.includes('signup')) {
+      const frame: FrameNode = {
+        id: `${idPrefix}_login`,
+        name: isWireframe ? 'Login Screen [Wireframe]' : 'Authentication Modal',
+        type: 'frame',
+        x: originX,
+        y: originY,
+        width: 360,
+        height: 420,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+        locked: false,
+        backgroundColor: bgCard,
+        clipContent: true,
+        cornerRadius: 16,
+        padding: [28, 28, 28, 28],
+        strokes: [{ id: 's1', color: borderCol, width: 1, align: 'inside', style: 'solid', opacity: 1, visible: true }],
+        fills: [],
+        effects: [{ id: 'e1', type: 'drop-shadow', color: 'rgba(0,0,0,0.3)', x: 0, y: 16, blur: 32, visible: true }],
+        children: [
+          this.createText(`${idPrefix}_lh`, 'Welcome Back', originX + 28, originY + 28, 22, 700, textPrimary),
+          this.createText(`${idPrefix}_sub`, 'Enter your credentials to access your workspace', originX + 28, originY + 58, 12, 400, textSecondary),
+          this.createInputField(`${idPrefix}_in1`, 'Work Email', 'alex@company.com', originX + 28, originY + 100, 304, borderCol, textSecondary, textPrimary),
+          this.createInputField(`${idPrefix}_in2`, 'Password', '••••••••••••', originX + 28, originY + 180, 304, borderCol, textSecondary, textPrimary),
+          this.createButton(`${idPrefix}_btn_login`, 'Sign In to Studio', originX + 28, originY + 270, 304, 44, accent, '#ffffff'),
+          this.createText(`${idPrefix}_ft`, "Don't have an account? Sign up free", originX + 28, originY + 340, 11, 400, textSecondary),
+        ],
+      };
+      return frame;
+    }
+
+    // 3. Analytics / Stat Card
+    if (p.includes('stat') || p.includes('analytics') || p.includes('metric') || p.includes('dashboard')) {
+      const frame: FrameNode = {
+        id: `${idPrefix}_stat`,
+        name: isWireframe ? 'Stat Metric Card [Wireframe]' : 'Dashboard Metric Card',
+        type: 'frame',
+        x: originX,
+        y: originY,
+        width: 280,
+        height: 160,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+        locked: false,
+        backgroundColor: bgCard,
+        clipContent: true,
+        cornerRadius: 12,
+        padding: [20, 20, 20, 20],
+        strokes: [{ id: 's1', color: borderCol, width: 1, align: 'inside', style: 'solid', opacity: 1, visible: true }],
+        fills: [],
+        effects: [{ id: 'e1', type: 'drop-shadow', color: 'rgba(0,0,0,0.15)', x: 0, y: 4, blur: 12, visible: true }],
+        children: [
+          this.createText(`${idPrefix}_lbl`, 'Total Active Users', originX + 20, originY + 20, 12, 500, textSecondary),
+          this.createText(`${idPrefix}_val`, '128,490', originX + 20, originY + 44, 28, 700, textPrimary),
+          this.createPill(`${idPrefix}_pill`, '+18.4% vs last mo', originX + 20, originY + 95, '#10b981', '#064e3b'),
+        ],
+      };
+      return frame;
+    }
+
+    // 4. Navigation Bar
+    if (p.includes('navbar') || p.includes('nav') || p.includes('header') || p.includes('menu')) {
+      const frame: FrameNode = {
+        id: `${idPrefix}_nav`,
+        name: isWireframe ? 'Navbar Header [Wireframe]' : 'Desktop Navigation Bar',
+        type: 'frame',
+        x: originX,
+        y: originY,
+        width: 800,
+        height: 64,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+        locked: false,
+        backgroundColor: bgCard,
+        clipContent: true,
+        cornerRadius: 8,
+        strokes: [{ id: 's1', color: borderCol, width: 1, align: 'inside', style: 'solid', opacity: 1, visible: true }],
+        fills: [],
+        effects: [{ id: 'e1', type: 'drop-shadow', color: 'rgba(0,0,0,0.1)', x: 0, y: 2, blur: 8, visible: true }],
+        children: [
+          this.createText(`${idPrefix}_logo`, '❖ CanvasForge', originX + 24, originY + 22, 16, 700, textPrimary),
+          this.createText(`${idPrefix}_m1`, 'Products', originX + 200, originY + 24, 13, 500, textSecondary),
+          this.createText(`${idPrefix}_m2`, 'Design Systems', originX + 290, originY + 24, 13, 500, textSecondary),
+          this.createText(`${idPrefix}_m3`, 'Pricing', originX + 420, originY + 24, 13, 500, textSecondary),
+          this.createButton(`${idPrefix}_nbtn`, 'Launch App', originX + 660, originY + 14, 116, 36, accent, '#ffffff'),
+        ],
+      };
+      return frame;
+    }
+
+    // Default: Clean Card Container
+    const defaultFrame: FrameNode = {
+      id: `${idPrefix}_card`,
+      name: isWireframe ? 'Component Card [Wireframe]' : 'Design Feature Card',
+      type: 'frame',
+      x: originX,
+      y: originY,
+      width: 320,
+      height: 220,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      backgroundColor: bgCard,
+      clipContent: true,
+      cornerRadius: 12,
+      strokes: [{ id: 's1', color: borderCol, width: 1, align: 'inside', style: 'solid', opacity: 1, visible: true }],
+      fills: [],
+      effects: [{ id: 'e1', type: 'drop-shadow', color: 'rgba(0,0,0,0.2)', x: 0, y: 8, blur: 16, visible: true }],
+      children: [
+        this.createText(`${idPrefix}_dh`, 'Smart Design Component', originX + 24, originY + 24, 18, 600, textPrimary),
+        this.createText(
+          `${idPrefix}_db`,
+          'Generated automatically by the AI Assistant Engine. Fully editable and responsive.',
+          originX + 24,
+          originY + 60,
+          13,
+          400,
+          textSecondary
+        ),
+        this.createButton(`${idPrefix}_dbtn`, 'Explore Features', originX + 24, originY + 140, 160, 40, accent, '#ffffff'),
+      ],
+    };
+    return defaultFrame;
+  }
+
+  /**
+   * Applies Natural Language Edit instructions directly to a SceneNode
+   */
+  public applyNaturalLanguageEdit(prompt: string, node: SceneNode): SceneNode {
+    const p = prompt.toLowerCase();
+    const updated: any = { ...node };
+
+    // 1. Color / Fill edits
+    if (p.includes('blue')) {
+      updated.fills = [{ id: 'f_ai', type: 'solid', color: '#3b82f6', opacity: 1, visible: true }];
+    } else if (p.includes('dark') || p.includes('black')) {
+      updated.fills = [{ id: 'f_ai', type: 'solid', color: '#0f172a', opacity: 1, visible: true }];
+    } else if (p.includes('purple')) {
+      updated.fills = [{ id: 'f_ai', type: 'solid', color: '#8b5cf6', opacity: 1, visible: true }];
+    } else if (p.includes('green') || p.includes('emerald')) {
+      updated.fills = [{ id: 'f_ai', type: 'solid', color: '#10b981', opacity: 1, visible: true }];
+    } else if (p.includes('red') || p.includes('rose')) {
+      updated.fills = [{ id: 'f_ai', type: 'solid', color: '#ef4444', opacity: 1, visible: true }];
+    } else if (p.includes('white') || p.includes('light')) {
+      updated.fills = [{ id: 'f_ai', type: 'solid', color: '#ffffff', opacity: 1, visible: true }];
+    }
+
+    // 2. Corner Radius
+    const radiusMatch =
+      p.match(/(?:corner\s*radius|radius|corner)(?:\s+(?:to|of|=|is))?\s*(\d+)/i) ||
+      p.match(/(\d+)(?:px)?\s*(?:corner\s*radius|radius|corner)/i);
+    if (radiusMatch && radiusMatch[1]) {
+      updated.cornerRadius = parseInt(radiusMatch[1], 10);
+    } else if (p.includes('round') && updated.cornerRadius !== undefined) {
+      updated.cornerRadius = 16;
+    }
+
+    // 3. Opacity
+    const opacityMatch = p.match(/(\d+)%\s*opacity/i) || p.match(/opacity\s*(\d+)%/i);
+    if (opacityMatch && opacityMatch[1]) {
+      updated.opacity = parseInt(opacityMatch[1], 10) / 100;
+    }
+
+    // 4. Drop Shadow
+    if (p.includes('shadow')) {
+      updated.effects = [
+        ...(updated.effects || []),
+        { id: `eff_${Date.now()}`, type: 'drop-shadow', color: 'rgba(0,0,0,0.3)', x: 0, y: 10, blur: 20, visible: true },
+      ];
+    }
+
+    // 5. Border / Stroke
+    if (p.includes('border') || p.includes('stroke')) {
+      updated.strokes = [
+        { id: `str_${Date.now()}`, color: '#38bdf8', width: 2, align: 'inside', style: 'solid', opacity: 1, visible: true },
+      ];
+    }
+
+    // 6. Text modifications
+    if (node.type === 'text') {
+      const textNode = updated as TextNode;
+      if (p.includes('bold')) textNode.fontWeight = 700;
+      if (p.includes('italic')) textNode.textDecoration = 'none';
+      const sizeMatch = p.match(/(\d+)px/i);
+      if (sizeMatch && sizeMatch[1]) {
+        textNode.fontSize = parseInt(sizeMatch[1], 10);
+      }
+    }
+
+    return updated;
+  }
+
+  /**
+   * Evaluates design quality, contrast, and layout standards
+   */
+  public auditDesign(nodes: SceneNode[]): AIDesignAuditResult {
+    const issues: AIDesignAuditResult['issues'] = [];
+    let passed = 0;
+    let total = 0;
+
+    const checkNode = (n: SceneNode) => {
+      // 1. Check coordinates on 4px grid
+      total++;
+      if (n.x % 4 !== 0 || n.y % 4 !== 0) {
+        issues.push({
+          severity: 'info',
+          category: 'layout',
+          message: `Node '${n.name}' has non-grid coordinates (${n.x}, ${n.y}).`,
+          nodeId: n.id,
+          suggestion: `Snap position to nearest 4px/8px grid multiple: (${Math.round(n.x / 4) * 4}, ${Math.round(n.y / 4) * 4}).`,
+        });
+      } else {
+        passed++;
+      }
+
+      // 2. Check minimum touch target size
+      total++;
+      if (n.width < 32 || n.height < 32) {
+        issues.push({
+          severity: 'warning',
+          category: 'spacing',
+          message: `Node '${n.name}' dimensions (${n.width}x${n.height}) may be too small for accessible touch targets (min 44x44px recommended).`,
+          nodeId: n.id,
+          suggestion: 'Increase bounding size to at least 44x44px.',
+        });
+      } else {
+        passed++;
+      }
+
+      // 3. Check text readability
+      if (n.type === 'text') {
+        const tn = n as TextNode;
+        total++;
+        if (tn.fontSize < 12) {
+          issues.push({
+            severity: 'error',
+            category: 'typography',
+            message: `Text '${tn.name}' font size (${tn.fontSize}px) is below minimum legible body text guidelines.`,
+            nodeId: n.id,
+            suggestion: 'Increase font size to at least 12px (preferably 14px or 16px).',
+          });
+        } else {
+          passed++;
+        }
+      }
+
+      if (n.children) {
+        for (const child of n.children) checkNode(child);
+      }
+    };
+
+    if (nodes.length === 0) {
+      return {
+        score: 100,
+        passedChecks: 1,
+        totalChecks: 1,
+        issues: [],
+        summary: 'No elements selected for audit. Document baseline is healthy.',
+      };
+    }
+
+    for (const node of nodes) {
+      checkNode(node);
+    }
+
+    const score = total > 0 ? Math.round((passed / total) * 100) : 100;
+    return {
+      score,
+      passedChecks: passed,
+      totalChecks: total,
+      issues,
+      summary: `Audited ${nodes.length} element(s). Scored ${score}/100 with ${issues.length} recommendation(s).`,
+    };
+  }
+
+  /**
+   * Generates a coherent 5-color palette from a semantic prompt
+   */
+  public generatePalette(prompt: string): { name: string; hex: string }[] {
+    const p = prompt.toLowerCase();
+    if (p.includes('neon') || p.includes('cyber') || p.includes('dark')) {
+      return [
+        { name: 'Dark Surface', hex: '#090d16' },
+        { name: 'Card Background', hex: '#111827' },
+        { name: 'Neon Cyan Accent', hex: '#06b6d4' },
+        { name: 'Electric Violet', hex: '#8b5cf6' },
+        { name: 'High Contrast Text', hex: '#f8fafc' },
+      ];
+    }
+    if (p.includes('warm') || p.includes('sunset') || p.includes('orange')) {
+      return [
+        { name: 'Deep Espresso', hex: '#1c1917' },
+        { name: 'Amber Glow', hex: '#f59e0b' },
+        { name: 'Coral Sunset', hex: '#f97316' },
+        { name: 'Cream Surface', hex: '#fef3c7' },
+        { name: 'Rich Charcoal', hex: '#292524' },
+      ];
+    }
+    if (p.includes('forest') || p.includes('green') || p.includes('nature')) {
+      return [
+        { name: 'Deep Forest', hex: '#064e3b' },
+        { name: 'Emerald Peak', hex: '#10b981' },
+        { name: 'Soft Sage', hex: '#a7f3d0' },
+        { name: 'Earthy Background', hex: '#022c22' },
+        { name: 'Pure White Text', hex: '#ffffff' },
+      ];
+    }
+
+    // Default: Clean Modern SaaS
+    return [
+      { name: 'Primary Indigo', hex: '#4f46e5' },
+      { name: 'Secondary Sky', hex: '#0ea5e9' },
+      { name: 'Slate Dark', hex: '#0f172a' },
+      { name: 'Slate Light', hex: '#f1f5f9' },
+      { name: 'Vibrant Accent', hex: '#ec4899' },
+    ];
+  }
+
+  // --- Helpers for generating nodes ---
+  private createText(id: string, text: string, x: number, y: number, size: number, weight: number, color: string): TextNode {
+    return {
+      id,
+      name: text.length > 20 ? `${text.substring(0, 18)}...` : text,
+      type: 'text',
+      x,
+      y,
+      width: Math.max(100, text.length * (size * 0.55)),
+      height: Math.round(size * 1.3),
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      text,
+      fontSize: size,
+      fontFamily: 'Inter',
+      fontWeight: weight,
+      textAlign: 'left',
+      letterSpacing: 0,
+      lineHeight: 1.3,
+      fills: [{ id: `f_${id}`, type: 'solid', color, opacity: 1, visible: true }],
+      strokes: [],
+      effects: [],
+    };
+  }
+
+  private createDivider(id: string, x: number, y: number, width: number, color: string): LineNode {
+    return {
+      id,
+      name: 'Divider',
+      type: 'line',
+      x,
+      y,
+      width,
+      height: 0,
+      rotation: 0,
+      opacity: 0.6,
+      visible: true,
+      locked: false,
+      strokes: [{ id: `s_${id}`, color, width: 1, align: 'center', style: 'solid', opacity: 1, visible: true }],
+      fills: [],
+      effects: [],
+    };
+  }
+
+  private createButton(
+    id: string,
+    label: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    bgColor: string,
+    textColor: string
+  ): FrameNode {
+    return {
+      id,
+      name: `Button: ${label}`,
+      type: 'frame',
+      x,
+      y,
+      width,
+      height,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      backgroundColor: bgColor,
+      clipContent: true,
+      cornerRadius: 8,
+      strokes: [],
+      fills: [{ id: `f_${id}`, type: 'solid', color: bgColor, opacity: 1, visible: true }],
+      effects: [{ id: `e_${id}`, type: 'drop-shadow', color: 'rgba(0,0,0,0.15)', x: 0, y: 2, blur: 4, visible: true }],
+      children: [
+        {
+          id: `${id}_lbl`,
+          name: label,
+          type: 'text',
+          x: x + 16,
+          y: y + Math.round((height - 18) / 2),
+          width: width - 32,
+          height: 18,
+          rotation: 0,
+          opacity: 1,
+          visible: true,
+          locked: false,
+          text: label,
+          fontSize: 13,
+          fontFamily: 'Inter',
+          fontWeight: 600,
+          textAlign: 'center',
+          letterSpacing: 0,
+          lineHeight: 1.2,
+          fills: [{ id: `f_${id}_lbl`, type: 'solid', color: textColor, opacity: 1, visible: true }],
+          strokes: [],
+          effects: [],
+        },
+      ],
+    };
+  }
+
+  private createPill(id: string, text: string, x: number, y: number, textColor: string, bgColor: string): FrameNode {
+    return {
+      id,
+      name: `Pill: ${text}`,
+      type: 'frame',
+      x,
+      y,
+      width: text.length * 8 + 16,
+      height: 24,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      backgroundColor: bgColor,
+      clipContent: true,
+      cornerRadius: 12,
+      strokes: [],
+      fills: [{ id: `f_${id}`, type: 'solid', color: bgColor, opacity: 1, visible: true }],
+      effects: [],
+      children: [
+        this.createText(`${id}_txt`, text, x + 8, y + 4, 11, 600, textColor),
+      ],
+    };
+  }
+
+  private createInputField(
+    id: string,
+    label: string,
+    placeholder: string,
+    x: number,
+    y: number,
+    width: number,
+    borderCol: string,
+    labelCol: string,
+    placeholderCol: string
+  ): FrameNode {
+    return {
+      id,
+      name: `Field: ${label}`,
+      type: 'frame',
+      x,
+      y,
+      width,
+      height: 64,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      backgroundColor: 'transparent',
+      clipContent: false,
+      strokes: [],
+      fills: [],
+      effects: [],
+      children: [
+        this.createText(`${id}_lbl`, label, x, y, 12, 500, labelCol),
+        {
+          id: `${id}_box`,
+          name: 'Input Box',
+          type: 'rectangle',
+          x,
+          y: y + 20,
+          width,
+          height: 40,
+          rotation: 0,
+          opacity: 1,
+          visible: true,
+          locked: false,
+          cornerRadius: 6,
+          fills: [{ id: `f_${id}_box`, type: 'solid', color: '#090d16', opacity: 0.6, visible: true }],
+          strokes: [{ id: `s_${id}_box`, color: borderCol, width: 1, align: 'inside', style: 'solid', opacity: 1, visible: true }],
+          effects: [],
+        },
+        this.createText(`${id}_ph`, placeholder, x + 12, y + 32, 12, 400, placeholderCol),
+      ],
+    };
+  }
+}

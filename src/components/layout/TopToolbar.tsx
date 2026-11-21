@@ -22,6 +22,7 @@ import {
   Undo2,
   Redo2,
   Cpu,
+  Sparkles,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import { ToolType, ImageNode } from '../../core/document/types';
@@ -47,6 +48,7 @@ export const TopToolbar: React.FC = () => {
     openPrototype,
     openExport,
     openMcp,
+    openAi,
     document: doc,
   } = useDocumentStore();
 
@@ -283,6 +285,16 @@ export const TopToolbar: React.FC = () => {
         >
           <Cpu className="w-3.5 h-3.5 text-ui-accent" />
           <span>MCP</span>
+        </button>
+
+        {/* AI Design Assistant Button */}
+        <button
+          onClick={openAi}
+          title="AI Design Assistant (Ctrl+J)"
+          className="px-2.5 py-1 bg-purple-950/40 hover:bg-purple-900/60 text-purple-300 border border-purple-500/30 rounded flex items-center gap-1.5 transition-colors font-medium text-[11px]"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+          <span>AI</span>
         </button>
 
         {/* Export Button */}

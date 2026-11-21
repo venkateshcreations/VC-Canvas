@@ -151,6 +151,7 @@ export interface FrameNode extends BaseNode {
   clipContent: boolean;
   children: SceneNode[];
   isArtboard?: boolean;
+  cornerRadius?: number | [number, number, number, number];
 
   // Auto Layout Properties
   layoutMode?: LayoutMode;

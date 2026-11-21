@@ -104,6 +104,11 @@ interface DocumentState {
   openMcp: () => void;
   closeMcp: () => void;
 
+  // AI Design Assistant
+  isAiOpen: boolean;
+  openAi: () => void;
+  closeAi: () => void;
+
   // Grouping & Organization
   groupSelected: () => void;
   ungroupSelected: () => void;
@@ -156,6 +161,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isPrototypeOpen: false,
   isExportOpen: false,
   isMcpOpen: false,
+  isAiOpen: false,
 
   isDarkTheme: true,
   autosaveStatus: 'idle',
@@ -972,6 +978,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   openMcp: () => set({ isMcpOpen: true }),
   closeMcp: () => set({ isMcpOpen: false }),
+
+  openAi: () => set({ isAiOpen: true }),
+  closeAi: () => set({ isAiOpen: false }),
 
   deleteSelected: () => {
     const { document, selectedIds } = get();
