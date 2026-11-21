@@ -140,7 +140,23 @@ export const FloatingToolbar: React.FC = () => {
           strokes: [],
           effects: [],
         };
-        addNode(newImageNode);
+        let parentFrameId: string | undefined = undefined;
+        if (selectedIds.length === 1) {
+          const findNode = (nodes: any[]): any => {
+            for (const n of nodes) {
+              if (n.id === selectedIds[0]) return n;
+              if (n.children) {
+                const found = findNode(n.children);
+                if (found) return found;
+              }
+            }
+            return null;
+          };
+          const sel = findNode(activePage.nodes);
+          if (sel && sel.type === 'frame') parentFrameId = sel.id;
+        }
+
+        addNode(newImageNode, parentFrameId);
       };
       img.src = src;
     };

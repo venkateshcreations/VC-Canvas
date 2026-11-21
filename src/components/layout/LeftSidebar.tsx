@@ -15,6 +15,7 @@ import {
   Type,
   Minus,
   Layout,
+  Hash,
   Download,
   Upload,
   Palette,
@@ -72,7 +73,7 @@ export const LeftSidebar: React.FC = () => {
   const getNodeIcon = (type: string) => {
     switch (type) {
       case 'frame':
-        return <Layout className="w-3.5 h-3.5 text-ui-accent" />;
+        return <Hash className="w-3.5 h-3.5 text-ui-accent" />;
       case 'component':
         return <Component className="w-3.5 h-3.5 text-purple-400 font-bold" />;
       case 'instance':

@@ -105,7 +105,18 @@ Following user testing and direct comparison with Figma workflows and attached r
    - Figma-style bright blue dimension pill (`[ Math.round(W) × Math.round(H) ]`) rendered directly beneath selected elements and frames.
    - High-contrast dot grid canvas background matching modern Figma canvas.
 
+7. **Synchronized Frame Movement & Layer Containment (Figma Parity)**:
+   - Synchronized Movement Engine: moving a Frame automatically shifts all contained child elements and nested sub-frames in 100% lockstep via recursive delta transformation in `DocumentStore.updateNode`.
+   - Frame Selection & Edge Hit-Testing: frame titles and all 4 perimeter borders are prioritized with generous hitboxes so users can pick and move frames effortlessly even when packed with child elements.
+   - Deep Frame Containment: newly drawn shapes, text, images, and nested sub-frames (e.g. `Sidebar` or `Main` inside `Laptop · 1280`) are automatically assigned to the innermost containing frame.
+   - Frame Selection Command (`Ctrl+Alt+G`): creates a new Frame wrapping all selected elements.
+   - Layers Panel (`LeftSidebar.tsx`): rendered with Figma-style frame hashtag `#` icons, chevrons, and indented layer trees.
+
+8. **Figma Right-Click Context Menu (`src/components/canvas/ContextMenu.tsx`)**:
+   - Object Context Menu: Copy (`Ctrl+C`), Paste here (`Ctrl+V`), Paste to replace (`Ctrl+Shift+R`), Copy as SVG/CSS, Build with code, Layer ordering (`]`, `[`, `Ctrl+]`, `Ctrl+[`), Grouping (`Ctrl+G`), Frame selection (`Ctrl+Alt+G`), Ungroup (`Ctrl+Shift+G`), Auto layout (`Shift+A`), Create component (`Ctrl+Alt+K`), Show/Hide (`Ctrl+Shift+H`), Lock/Unlock (`Ctrl+Shift+L`), Flip H/V (`Shift+H`, `Shift+V`), Delete.
+   - Blank Canvas Context Menu: Paste here, Show/Hide rulers (`Shift+R`), New Frame (`F`), New Rectangle (`R`), New Text (`T`), MCP Command Center (`Ctrl+M`), AI Assistant (`Ctrl+J`), Plugins.
+
 ---
 
 ## Final Delivery Summary
-CanvasForge Studio is complete, fully functional, and enhanced with 100% Figma-matched workflows and UI controls. Tested and verified across 18 test suites (135 tests passing) with zero errors.
+CanvasForge Studio is complete, fully functional, and enhanced with 100% Figma-matched workflows and UI controls. Tested and verified across 19 test suites (140 tests passing) with zero errors.

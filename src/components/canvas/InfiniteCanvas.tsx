@@ -5,6 +5,7 @@ import { CoordinateTransform } from '../../core/canvas/CoordinateTransform';
 import { TransformManager, HandleType, BoundingBox } from '../../core/canvas/TransformManager';
 import { SnappingEngine } from '../../core/canvas/SnappingEngine';
 import { VectorShapeRenderer } from '../../core/canvas/VectorShapeRenderer';
+import { ContextMenu } from './ContextMenu';
 import {
   SceneNode,
   VectorPoint,
@@ -45,6 +46,15 @@ export const InfiniteCanvas: React.FC = () => {
   } = useDocumentStore();
 
   const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
+
+  // Right-click Context Menu State (Figma Style)
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    worldX: number;
+    worldY: number;
+    targetNode: SceneNode | null;
+  } | null>(null);
 
   // Dragging and interaction state
   const isDraggingRef = useRef(false);
@@ -227,45 +237,132 @@ export const InfiniteCanvas: React.FC = () => {
     return null;
   }, []);
 
+  // Find deepest containing frame (supports nested frames, e.g. Sidebar inside Laptop · 1280)
   const findContainingFrame = useCallback(
-    (x: number, y: number, width: number, height: number): SceneNode | null => {
+    (x: number, y: number, width: number, height: number, excludeId?: string): SceneNode | null => {
       const cx = x + width / 2;
       const cy = y + height / 2;
-      for (let i = activePage.nodes.length - 1; i >= 0; i--) {
-        const node = activePage.nodes[i];
-        if (node.type === 'frame' && node.visible && !node.locked) {
-          if (cx >= node.x && cx <= node.x + node.width && cy >= node.y && cy <= node.y + node.height) {
-            return node;
+
+      const searchInList = (nodes: SceneNode[]): SceneNode | null => {
+        for (let i = nodes.length - 1; i >= 0; i--) {
+          const node = nodes[i];
+          if (!node.visible || node.locked || node.id === excludeId) continue;
+
+          if (node.type === 'frame') {
+            const isInside =
+              (cx >= node.x && cx <= node.x + node.width && cy >= node.y && cy <= node.y + node.height) ||
+              (x >= node.x && x <= node.x + node.width && y >= node.y && y <= node.y + node.height);
+
+            if (isInside) {
+              if (node.children && node.children.length > 0) {
+                const deeper = searchInList(node.children);
+                if (deeper) return deeper;
+              }
+              return node;
+            }
+          } else if (node.children) {
+            const deeper = searchInList(node.children);
+            if (deeper) return deeper;
           }
         }
-      }
-      return null;
+        return null;
+      };
+
+      return searchInList(activePage.nodes);
     },
     [activePage.nodes]
   );
 
-  // Hit test nodes in world space (topmost first with Figma frame title prioritization)
+  // Hit test nodes in world space with 100% Figma priority:
+  // 1. Frame Title Header (highest priority: clicking title always selects the frame)
+  // 2. Frame Borders (4 outline edges: clicking border selects frame even when packed with children)
+  // 3. Already Selected Frame (dragging an active frame moves the frame without deselecting)
+  // 4. Child elements & frames (deep recursive hit test)
   const hitTest = useCallback(
-    (worldX: number, worldY: number): SceneNode | null => {
-      // 1. Frame Title check (highest priority: clicking title always selects the frame)
-      for (let i = activePage.nodes.length - 1; i >= 0; i--) {
-        const node = activePage.nodes[i];
-        if (!node.visible || node.locked) continue;
-        if (node.type === 'frame' || node.type === 'component' || node.type === 'instance') {
-          const titleWidth = Math.max(90, (node.name || 'Frame').length * 8 + 24);
-          const titleHeight = Math.max(20, 24 / viewport.zoom);
+    (worldX: number, worldY: number, isDeepClick: boolean = false): SceneNode | null => {
+      // 1. Frame Title check across all frames (recursive)
+      const checkFrameTitles = (nodes: SceneNode[]): SceneNode | null => {
+        for (let i = nodes.length - 1; i >= 0; i--) {
+          const node = nodes[i];
+          if (!node.visible || node.locked) continue;
+          if (node.type === 'frame' || node.type === 'component' || node.type === 'instance') {
+            const titleWidth = Math.max(90, (node.name || 'Frame').length * 8 + 24);
+            const titleHeight = Math.max(28, 26 / viewport.zoom);
+            if (
+              worldX >= node.x - 8 &&
+              worldX <= node.x + titleWidth + 24 &&
+              worldY >= node.y - titleHeight &&
+              worldY <= node.y + 4
+            ) {
+              return node;
+            }
+          }
+          if (node.children) {
+            const hit = checkFrameTitles(node.children);
+            if (hit) return hit;
+          }
+        }
+        return null;
+      };
+
+      const titleHit = checkFrameTitles(activePage.nodes);
+      if (titleHit) return titleHit;
+
+      // 2. Frame Borders check (Figma standard: 4 edges always pick the frame)
+      const borderTolerance = Math.max(6, 8 / viewport.zoom);
+      const checkFrameBorders = (nodes: SceneNode[]): SceneNode | null => {
+        for (let i = nodes.length - 1; i >= 0; i--) {
+          const node = nodes[i];
+          if (!node.visible || node.locked) continue;
+          if (node.type === 'frame' || node.type === 'component') {
+            const onLeft =
+              Math.abs(worldX - node.x) <= borderTolerance &&
+              worldY >= node.y - borderTolerance &&
+              worldY <= node.y + node.height + borderTolerance;
+            const onRight =
+              Math.abs(worldX - (node.x + node.width)) <= borderTolerance &&
+              worldY >= node.y - borderTolerance &&
+              worldY <= node.y + node.height + borderTolerance;
+            const onTop =
+              Math.abs(worldY - node.y) <= borderTolerance &&
+              worldX >= node.x - borderTolerance &&
+              worldX <= node.x + node.width + borderTolerance;
+            const onBottom =
+              Math.abs(worldY - (node.y + node.height)) <= borderTolerance &&
+              worldX >= node.x - borderTolerance &&
+              worldX <= node.x + node.width + borderTolerance;
+
+            if (onLeft || onRight || onTop || onBottom) {
+              return node;
+            }
+          }
+          if (node.children) {
+            const hit = checkFrameBorders(node.children);
+            if (hit) return hit;
+          }
+        }
+        return null;
+      };
+
+      const borderHit = checkFrameBorders(activePage.nodes);
+      if (borderHit) return borderHit;
+
+      // 3. If a Frame is already selected and clicked inside without Ctrl/Cmd, drag that selected Frame!
+      if (!isDeepClick && selectedIds.length === 1) {
+        const selectedNode = findNodeRecursive(activePage.nodes, selectedIds[0]);
+        if (selectedNode && selectedNode.type === 'frame') {
           if (
-            worldX >= node.x - 4 &&
-            worldX <= node.x + titleWidth &&
-            worldY >= node.y - titleHeight &&
-            worldY <= node.y + 2
+            worldX >= selectedNode.x &&
+            worldX <= selectedNode.x + selectedNode.width &&
+            worldY >= selectedNode.y &&
+            worldY <= selectedNode.y + selectedNode.height
           ) {
-            return node;
+            return selectedNode;
           }
         }
       }
 
-      // 2. Deep recursive hit test for child elements & frames
+      // 4. Deep recursive hit test for child elements & frames
       const hitTestList = (nodes: SceneNode[]): SceneNode | null => {
         for (let i = nodes.length - 1; i >= 0; i--) {
           const node = nodes[i];
@@ -292,7 +389,7 @@ export const InfiniteCanvas: React.FC = () => {
 
       return hitTestList(activePage.nodes);
     },
-    [activePage.nodes, viewport.zoom]
+    [activePage.nodes, viewport.zoom, selectedIds, findNodeRecursive]
   );
 
   // Wheel event for smooth panning & zoom
@@ -405,7 +502,8 @@ export const InfiniteCanvas: React.FC = () => {
     }
 
     // Select Tool: Hit test nodes
-    const hit = hitTest(worldPoint.x, worldPoint.y);
+    const isDeepClick = e.ctrlKey || e.metaKey;
+    const hit = hitTest(worldPoint.x, worldPoint.y, isDeepClick);
     if (hit) {
       dragModeRef.current = 'drag-nodes';
       const isAlreadySelected = selectedIds.includes(hit.id);
@@ -659,7 +757,7 @@ export const InfiniteCanvas: React.FC = () => {
 
       const newId = `node_${Date.now()}`;
       // In Figma: newly drawn shapes inside a frame belong to that frame's children!
-      const targetParent = activeTool !== 'frame' ? findContainingFrame(x, y, width, height) : null;
+      const targetParent = findContainingFrame(x, y, width, height);
       const parentFrameId = targetParent ? targetParent.id : undefined;
 
       switch (activeTool) {
@@ -802,7 +900,7 @@ export const InfiniteCanvas: React.FC = () => {
             fills: [],
             strokes: [],
             effects: [],
-          });
+          }, parentFrameId);
           break;
 
         case 'text':
@@ -837,8 +935,8 @@ export const InfiniteCanvas: React.FC = () => {
       // Automatic reparenting when dragging into / out of a frame (matching Figma)
       for (const id of selectedIds) {
         const node = findNodeRecursive(activePage.nodes, id);
-        if (node && node.type !== 'frame') {
-          const containingFrame = findContainingFrame(node.x, node.y, node.width, node.height);
+        if (node) {
+          const containingFrame = findContainingFrame(node.x, node.y, node.width, node.height, node.id);
           if (containingFrame && node.parentId !== containingFrame.id) {
             moveNodeToParent(node.id, containingFrame.id);
           } else if (!containingFrame && node.parentId) {
@@ -874,6 +972,30 @@ export const InfiniteCanvas: React.FC = () => {
     activeHandleRef.current = null;
   };
 
+  const handleContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const screenX = e.clientX - rect.left;
+    const screenY = e.clientY - rect.top;
+    const worldPoint = CoordinateTransform.screenToWorld(screenX, screenY, viewport);
+
+    const hit = hitTest(worldPoint.x, worldPoint.y, false);
+    if (hit) {
+      if (!selectedIds.includes(hit.id)) {
+        setSelectedIds([hit.id]);
+      }
+    }
+
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      worldX: Math.round(worldPoint.x),
+      worldY: Math.round(worldPoint.y),
+      targetNode: hit,
+    });
+  };
+
   return (
     <div
       ref={containerRef}
@@ -881,9 +1003,20 @@ export const InfiniteCanvas: React.FC = () => {
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onContextMenu={handleContextMenu}
       className="flex-1 relative overflow-hidden outline-none"
     >
       <canvas ref={canvasRef} className="block w-full h-full" />
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          worldX={contextMenu.worldX}
+          worldY={contextMenu.worldY}
+          targetNode={contextMenu.targetNode}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
     </div>
   );
 };

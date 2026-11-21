@@ -30,10 +30,15 @@ export const AppLayout: React.FC = () => {
     paste,
     groupSelected,
     ungroupSelected,
+    frameSelected,
     bringForward,
     sendBackward,
     bringToFront,
     sendToBack,
+    toggleVisibilitySelected,
+    toggleLockSelected,
+    flipHorizontalSelected,
+    flipVerticalSelected,
     toggleRulers,
     setActiveTool,
     resetViewport,
@@ -89,8 +94,15 @@ export const AppLayout: React.FC = () => {
         createComponentFromSelection();
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'g') {
         e.preventDefault();
-        if (e.shiftKey) ungroupSelected();
+        if (e.altKey) frameSelected();
+        else if (e.shiftKey) ungroupSelected();
         else groupSelected();
+      } else if (!isCmdOrCtrl && e.key === ']') {
+        e.preventDefault();
+        bringToFront();
+      } else if (!isCmdOrCtrl && e.key === '[') {
+        e.preventDefault();
+        sendToBack();
       } else if (isCmdOrCtrl && e.key === ']') {
         e.preventDefault();
         if (e.shiftKey) bringToFront();
@@ -99,6 +111,18 @@ export const AppLayout: React.FC = () => {
         e.preventDefault();
         if (e.shiftKey) sendToBack();
         else sendBackward();
+      } else if (isCmdOrCtrl && e.shiftKey && e.key.toLowerCase() === 'h') {
+        e.preventDefault();
+        toggleVisibilitySelected();
+      } else if (isCmdOrCtrl && e.shiftKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        toggleLockSelected();
+      } else if (!isCmdOrCtrl && e.shiftKey && e.key.toUpperCase() === 'H') {
+        e.preventDefault();
+        flipHorizontalSelected();
+      } else if (!isCmdOrCtrl && e.shiftKey && e.key.toUpperCase() === 'V') {
+        e.preventDefault();
+        flipVerticalSelected();
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'r') {
         e.preventDefault();
         toggleRulers();
@@ -143,10 +167,15 @@ export const AppLayout: React.FC = () => {
     paste,
     groupSelected,
     ungroupSelected,
+    frameSelected,
     bringForward,
     sendBackward,
     bringToFront,
     sendToBack,
+    toggleVisibilitySelected,
+    toggleLockSelected,
+    flipHorizontalSelected,
+    flipVerticalSelected,
     toggleRulers,
     setActiveTool,
     resetViewport,
