@@ -71,6 +71,23 @@ export type PrimaryAxisAlign = 'start' | 'center' | 'end' | 'space-between';
 export type CounterAxisAlign = 'start' | 'center' | 'end';
 export type SizingMode = 'fixed' | 'hug' | 'fill';
 
+export type TriggerType = 'click' | 'hover' | 'drag' | 'mouse-enter' | 'mouse-leave';
+export type ActionType = 'navigate' | 'open-overlay' | 'close-overlay' | 'scroll-to' | 'back';
+export type TransitionType = 'instant' | 'dissolve' | 'slide-in' | 'slide-out' | 'smart-animate';
+export type TransitionEasing = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
+
+export interface PrototypeInteraction {
+  id: string;
+  trigger: TriggerType;
+  action: ActionType;
+  targetFrameId?: string;
+  transition: TransitionType;
+  duration: number; // in milliseconds, default 300
+  easing: TransitionEasing;
+  overlayPosition?: 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'manual';
+  closeOnClickOutside?: boolean;
+}
+
 export interface Constraints {
   horizontal: 'left' | 'center' | 'right' | 'scale' | 'left-right';
   vertical: 'top' | 'center' | 'bottom' | 'scale' | 'top-bottom';
@@ -94,6 +111,9 @@ export interface BaseNode {
   effects: EffectStyle[];
   parentId?: string;
   children?: SceneNode[];
+
+  // Prototype Interactions
+  interactions?: PrototypeInteraction[];
 
   // Responsive Constraints & Sizing
   constraints?: Constraints;
@@ -308,6 +328,7 @@ export interface CanvasForgeDocument {
   createdAt: number;
   updatedAt: number;
   activePageId: string;
+  startingFrameId?: string;
   pages: DocumentPage[];
   metadata: DocumentMetadata;
   designTokens?: DesignTokenLibrary;

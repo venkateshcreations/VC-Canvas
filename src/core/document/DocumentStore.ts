@@ -10,6 +10,7 @@ import {
   InstanceNode,
   ComponentProperty,
   DesignTokenLibrary,
+  PrototypeInteraction,
 } from './types';
 import { createDefaultProject } from './defaultProject';
 import { HistoryManager } from '../history/HistoryManager';
@@ -84,6 +85,14 @@ interface DocumentState {
   setInstanceVariant: (instanceId: string, variantProps: Record<string, string>) => void;
   updateDesignTokens: (tokens: DesignTokenLibrary) => void;
 
+  // Prototyping
+  isPrototypeOpen: boolean;
+  openPrototype: () => void;
+  closePrototype: () => void;
+  addInteraction: (nodeId: string, interaction: PrototypeInteraction) => void;
+  removeInteraction: (nodeId: string, interactionId: string) => void;
+  setStartingFrame: (frameId: string) => void;
+
   // Grouping & Organization
   groupSelected: () => void;
   ungroupSelected: () => void;
@@ -133,6 +142,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   activeGuides: [],
   showRulers: true,
   snapToObjects: true,
+  isPrototypeOpen: false,
 
   isDarkTheme: true,
   autosaveStatus: 'idle',
@@ -851,6 +861,93 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         ...document,
         updatedAt: Date.now(),
         designTokens: tokens,
+      },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  openPrototype: () => set({ isPrototypeOpen: true }),
+  closePrototype: () => set({ isPrototypeOpen: false }),
+
+  addInteraction: (nodeId: string, interaction: PrototypeInteraction) => {
+    const { document } = get();
+    history.push(document);
+
+    const updateInterInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((node) => {
+        if (node.id === nodeId) {
+          const currentInteractions = node.interactions || [];
+          return {
+            ...node,
+            interactions: [...currentInteractions, interaction],
+          };
+        }
+        if (node.children) {
+          return { ...node, children: updateInterInList(node.children) };
+        }
+        return node;
+      });
+    };
+
+    const updatedPages = document.pages.map((p) => ({
+      ...p,
+      nodes: updateInterInList(p.nodes),
+    }));
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  removeInteraction: (nodeId: string, interactionId: string) => {
+    const { document } = get();
+    history.push(document);
+
+    const removeInterInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((node) => {
+        if (node.id === nodeId && node.interactions) {
+          return {
+            ...node,
+            interactions: node.interactions.filter((i) => i.id !== interactionId),
+          };
+        }
+        if (node.children) {
+          return { ...node, children: removeInterInList(node.children) };
+        }
+        return node;
+      });
+    };
+
+    const updatedPages = document.pages.map((p) => ({
+      ...p,
+      nodes: removeInterInList(p.nodes),
+    }));
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  setStartingFrame: (frameId: string) => {
+    const { document } = get();
+    set({
+      document: {
+        ...document,
+        startingFrameId: frameId,
+        updatedAt: Date.now(),
       },
       isDirty: true,
     });

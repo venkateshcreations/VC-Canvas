@@ -43,6 +43,7 @@ export const TopToolbar: React.FC = () => {
     createFrameFromPreset,
     createComponentFromSelection,
     selectedIds,
+    openPrototype,
     document: doc,
   } = useDocumentStore();
 
@@ -263,7 +264,8 @@ export const TopToolbar: React.FC = () => {
 
         {/* Present / Play Prototype Button */}
         <button
-          onClick={() => alert('Prototype presentation mode will open the interactive player.')}
+          onClick={openPrototype}
+          title="Present Interactive Prototype"
           className="px-2.5 py-1 bg-ui-hover hover:bg-ui-active text-ui-text rounded flex items-center gap-1.5 transition-colors font-medium text-[11px]"
         >
           <Play className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />

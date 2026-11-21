@@ -7,6 +7,7 @@ import { BottomStatusBar } from './BottomStatusBar';
 import { InfiniteCanvas } from '../canvas/InfiniteCanvas';
 import { ShortcutsDialog } from '../dialogs/ShortcutsDialog';
 import { SettingsDialog } from '../dialogs/SettingsDialog';
+import { PrototypePlayer } from '../prototype/PrototypePlayer';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 
 export const AppLayout: React.FC = () => {
@@ -34,6 +35,8 @@ export const AppLayout: React.FC = () => {
     setViewport,
     viewport,
     createComponentFromSelection,
+    isPrototypeOpen,
+    closePrototype,
   } = useDocumentStore();
 
   // Global Keyboard Shortcuts (Figma-standard)
@@ -147,7 +150,8 @@ export const AppLayout: React.FC = () => {
       </div>
       <BottomStatusBar />
 
-      {/* Modals */}
+      {/* Modals & Overlays */}
+      <PrototypePlayer isOpen={isPrototypeOpen} onClose={closePrototype} />
       <ShortcutsDialog isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <SettingsDialog isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>

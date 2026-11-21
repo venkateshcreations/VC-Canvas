@@ -22,6 +22,7 @@ import { TransformManager, BoundingBox } from './TransformManager';
 import { RulerRenderer } from './RulerRenderer';
 import { VectorShapeRenderer } from './VectorShapeRenderer';
 import { PaintEffectsEngine } from './PaintEffectsEngine';
+import { PrototypeEngine } from '../prototype/PrototypeEngine';
 
 export interface MarqueeSelection {
   startX: number;
@@ -122,6 +123,23 @@ export class CanvasEngine {
     // 5.1 Render in-progress pen / pencil path
     if (activeDrawingPath && activeDrawingPath.points.length > 0) {
       this.renderActiveDrawingPath(ctx, activeDrawingPath, viewport.zoom);
+    }
+
+    // 5.2 Render Prototype Interaction Connection Noodles (Bézier arrows between frames)
+    const allInteractions = PrototypeEngine.getAllInteractions(nodes);
+    if (allInteractions.length > 0) {
+      const connections: { source: SceneNode; target: FrameNode }[] = [];
+      for (const { sourceNode, interaction } of allInteractions) {
+        if (interaction.targetFrameId) {
+          const targetFrame = this.findNodeRecursive(nodes, interaction.targetFrameId);
+          if (targetFrame && targetFrame.type === 'frame') {
+            connections.push({ source: sourceNode, target: targetFrame as FrameNode });
+          }
+        }
+      }
+      if (connections.length > 0) {
+        PrototypeEngine.renderConnectionArrows(ctx, connections);
+      }
     }
 
     ctx.restore();

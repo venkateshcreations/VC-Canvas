@@ -20,6 +20,9 @@ import {
   Columns,
   Box,
   SlidersHorizontal,
+  PlayCircle,
+  Zap,
+  Play,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import {
@@ -43,8 +46,14 @@ import {
   CounterAxisAlign,
   SizingMode,
   Constraints,
+  PrototypeInteraction,
+  TriggerType,
+  ActionType,
+  TransitionType,
+  TransitionEasing,
 } from '../../core/document/types';
 import { FRAME_PRESETS } from '../../core/layout/framePresets';
+import { PrototypeEngine } from '../../core/prototype/PrototypeEngine';
 
 export const RightInspector: React.FC = () => {
   const {
@@ -55,10 +64,17 @@ export const RightInspector: React.FC = () => {
     insertComponentInstance,
     detachSelectedInstance,
     updateComponentProperty,
+    openPrototype,
+    addInteraction,
+    removeInteraction,
+    setStartingFrame,
   } = useDocumentStore();
 
+  const [inspectorTab, setInspectorTab] = useState<'design' | 'prototype'>('design');
   const [expandedRadii, setExpandedRadii] = useState(false);
   const [expandedPadding, setExpandedPadding] = useState(false);
+
+  const allFrames = PrototypeEngine.getAllFrames(doc);
 
   const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
 
@@ -77,20 +93,75 @@ export const RightInspector: React.FC = () => {
 
   if (!selectedNode) {
     return (
-      <aside className="w-72 bg-ui-panel border-l border-ui-border flex flex-col select-none text-xs text-ui-text z-30 p-3">
-        <div className="text-[11px] font-semibold text-ui-muted tracking-wider mb-2">PAGE PROPERTIES</div>
-        <div className="p-2.5 rounded bg-ui-bg border border-ui-border flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <span className="text-ui-muted">Background</span>
-            <div className="flex items-center gap-1.5">
-              <div className="w-4 h-4 rounded border border-ui-border bg-[#1e1e1e]" />
-              <span className="font-mono text-[11px]">#1E1E1E</span>
-            </div>
-          </div>
+      <aside className="w-72 bg-ui-panel border-l border-ui-border flex flex-col select-none text-xs text-ui-text z-30">
+        {/* Tab Headers */}
+        <div className="flex border-b border-ui-border bg-ui-bg text-xs">
+          <button
+            onClick={() => setInspectorTab('design')}
+            className={`flex-1 py-2 font-medium text-center border-b-2 transition-colors ${
+              inspectorTab === 'design'
+                ? 'border-ui-accent text-ui-accent bg-ui-panel'
+                : 'border-transparent text-ui-muted hover:text-ui-text'
+            }`}
+          >
+            Design
+          </button>
+          <button
+            onClick={() => setInspectorTab('prototype')}
+            className={`flex-1 py-2 font-medium text-center border-b-2 transition-colors ${
+              inspectorTab === 'prototype'
+                ? 'border-ui-accent text-ui-accent bg-ui-panel'
+                : 'border-transparent text-ui-muted hover:text-ui-text'
+            }`}
+          >
+            Prototype
+          </button>
         </div>
 
-        <div className="mt-8 text-center text-ui-muted text-xs">
-          Select an object on the canvas to inspect and edit its properties.
+        <div className="p-3 flex-1 overflow-y-auto">
+          {inspectorTab === 'design' ? (
+            <div>
+              <div className="text-[11px] font-semibold text-ui-muted tracking-wider mb-2">PAGE PROPERTIES</div>
+              <div className="p-2.5 rounded bg-ui-bg border border-ui-border flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-ui-muted">Background</span>
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-4 h-4 rounded border border-ui-border bg-[#1e1e1e]" />
+                    <span className="font-mono text-[11px]">#1E1E1E</span>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-8 text-center text-ui-muted text-xs">
+                Select an object on the canvas to inspect and edit its properties.
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <div className="text-[11px] font-semibold text-ui-muted tracking-wider">PROTOTYPE SETTINGS</div>
+              <div className="p-2.5 rounded bg-ui-bg border border-ui-border flex flex-col gap-2">
+                <span className="text-ui-muted text-[10px]">Starting Frame</span>
+                <select
+                  value={doc.startingFrameId || allFrames[0]?.id || ''}
+                  onChange={(e) => setStartingFrame(e.target.value)}
+                  className="bg-ui-panel border border-ui-border rounded px-2 py-1 text-xs text-ui-text outline-none"
+                >
+                  {allFrames.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                onClick={openPrototype}
+                className="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-medium flex items-center justify-center gap-2 text-xs transition-colors shadow-sm"
+              >
+                <Play className="w-3.5 h-3.5 fill-white" />
+                <span>Present Prototype</span>
+              </button>
+            </div>
+          )}
         </div>
       </aside>
     );
@@ -263,6 +334,30 @@ export const RightInspector: React.FC = () => {
 
   return (
     <aside className="w-72 bg-ui-panel border-l border-ui-border flex flex-col select-none text-xs text-ui-text z-30 overflow-y-auto">
+      {/* Top Tab Bar: Design | Prototype */}
+      <div className="flex border-b border-ui-border bg-ui-bg text-xs shrink-0">
+        <button
+          onClick={() => setInspectorTab('design')}
+          className={`flex-1 py-2 font-medium text-center border-b-2 transition-colors ${
+            inspectorTab === 'design'
+              ? 'border-ui-accent text-ui-accent bg-ui-panel'
+              : 'border-transparent text-ui-muted hover:text-ui-text'
+          }`}
+        >
+          Design
+        </button>
+        <button
+          onClick={() => setInspectorTab('prototype')}
+          className={`flex-1 py-2 font-medium text-center border-b-2 transition-colors ${
+            inspectorTab === 'prototype'
+              ? 'border-ui-accent text-ui-accent bg-ui-panel'
+              : 'border-transparent text-ui-muted hover:text-ui-text'
+          }`}
+        >
+          Prototype
+        </button>
+      </div>
+
       {/* Header */}
       <div className="p-3 border-b border-ui-border font-semibold flex items-center justify-between">
         <span className="truncate">{selectedNode.name}</span>
@@ -271,7 +366,195 @@ export const RightInspector: React.FC = () => {
         </span>
       </div>
 
-      <div className="p-3 flex flex-col gap-4">
+      {inspectorTab === 'prototype' ? (
+        <div className="p-3 flex flex-col gap-4">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-ui-muted tracking-wider">
+            <span>INTERACTIONS</span>
+            <button
+              onClick={() => {
+                const newInteraction: PrototypeInteraction = {
+                  id: `inter_${Date.now()}`,
+                  trigger: 'click',
+                  action: 'navigate',
+                  targetFrameId: allFrames[0]?.id,
+                  transition: 'dissolve',
+                  duration: 300,
+                  easing: 'ease-out',
+                };
+                addInteraction(selectedNode.id, newInteraction);
+              }}
+              title="Add Interaction"
+              className="px-2 py-0.5 rounded bg-ui-accent hover:bg-ui-accent-hover text-white transition-colors flex items-center gap-1 text-[10px] font-medium"
+            >
+              <Plus className="w-3 h-3" />
+              <span>Interaction</span>
+            </button>
+          </div>
+
+          {(!selectedNode.interactions || selectedNode.interactions.length === 0) ? (
+            <div className="p-4 rounded bg-ui-bg border border-ui-border text-center text-ui-muted text-xs">
+              <PlayCircle className="w-6 h-6 mx-auto mb-1 text-ui-muted opacity-50" />
+              <p className="font-medium text-ui-text text-[11px]">No Interactions</p>
+              <p className="text-[10px] mt-0.5">Click "+ Interaction" to connect frames, add triggers and animations.</p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {selectedNode.interactions.map((interaction, idx) => (
+                <div
+                  key={interaction.id}
+                  className="p-2.5 rounded bg-ui-bg border border-ui-border flex flex-col gap-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-ui-accent text-[11px]">
+                      Interaction {idx + 1}
+                    </span>
+                    <button
+                      onClick={() => removeInteraction(selectedNode.id, interaction.id)}
+                      title="Remove Interaction"
+                      className="p-0.5 rounded text-ui-muted hover:text-red-400"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Trigger selector */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-ui-muted text-[10px]">Trigger</span>
+                    <select
+                      value={interaction.trigger}
+                      onChange={(e) => {
+                        const updated = { ...interaction, trigger: e.target.value as TriggerType };
+                        const current = [...(selectedNode.interactions || [])];
+                        current[idx] = updated;
+                        updateNode(selectedNode.id, { interactions: current });
+                      }}
+                      className="bg-ui-panel border border-ui-border rounded px-1.5 py-0.5 text-[11px] text-ui-text outline-none"
+                    >
+                      <option value="click">On Click</option>
+                      <option value="hover">On Hover</option>
+                      <option value="drag">On Drag</option>
+                      <option value="mouse-enter">Mouse Enter</option>
+                      <option value="mouse-leave">Mouse Leave</option>
+                    </select>
+                  </div>
+
+                  {/* Action selector */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-ui-muted text-[10px]">Action</span>
+                    <select
+                      value={interaction.action}
+                      onChange={(e) => {
+                        const updated = { ...interaction, action: e.target.value as ActionType };
+                        const current = [...(selectedNode.interactions || [])];
+                        current[idx] = updated;
+                        updateNode(selectedNode.id, { interactions: current });
+                      }}
+                      className="bg-ui-panel border border-ui-border rounded px-1.5 py-0.5 text-[11px] text-ui-text outline-none"
+                    >
+                      <option value="navigate">Navigate To</option>
+                      <option value="open-overlay">Open Overlay</option>
+                      <option value="close-overlay">Close Overlay</option>
+                      <option value="back">Go Back</option>
+                    </select>
+                  </div>
+
+                  {/* Destination Target Frame */}
+                  {(interaction.action === 'navigate' || interaction.action === 'open-overlay') && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-ui-muted text-[10px]">Destination</span>
+                      <select
+                        value={interaction.targetFrameId || ''}
+                        onChange={(e) => {
+                          const updated = { ...interaction, targetFrameId: e.target.value };
+                          const current = [...(selectedNode.interactions || [])];
+                          current[idx] = updated;
+                          updateNode(selectedNode.id, { interactions: current });
+                        }}
+                        className="bg-ui-panel border border-ui-border rounded px-1.5 py-0.5 text-[11px] text-ui-text outline-none max-w-[130px] truncate"
+                      >
+                        <option value="" disabled>Choose Frame...</option>
+                        {allFrames.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {/* Animation / Transition */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-ui-muted text-[10px]">Animation</span>
+                    <select
+                      value={interaction.transition}
+                      onChange={(e) => {
+                        const updated = { ...interaction, transition: e.target.value as TransitionType };
+                        const current = [...(selectedNode.interactions || [])];
+                        current[idx] = updated;
+                        updateNode(selectedNode.id, { interactions: current });
+                      }}
+                      className="bg-ui-panel border border-ui-border rounded px-1.5 py-0.5 text-[11px] text-ui-text outline-none"
+                    >
+                      <option value="instant">Instant</option>
+                      <option value="dissolve">Dissolve</option>
+                      <option value="slide-in">Slide In</option>
+                      <option value="slide-out">Slide Out</option>
+                      <option value="smart-animate">Smart Animate</option>
+                    </select>
+                  </div>
+
+                  {/* Duration */}
+                  {interaction.transition !== 'instant' && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-ui-muted text-[10px]">Duration</span>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min="50"
+                          max="3000"
+                          step="50"
+                          value={interaction.duration || 300}
+                          onChange={(e) => {
+                            const updated = { ...interaction, duration: Number(e.target.value) };
+                            const current = [...(selectedNode.interactions || [])];
+                            current[idx] = updated;
+                            updateNode(selectedNode.id, { interactions: current });
+                          }}
+                          className="w-16 bg-ui-panel border border-ui-border rounded px-1 py-0.5 text-right font-mono text-[10px] text-ui-text outline-none"
+                        />
+                        <span className="text-[10px] text-ui-muted">ms</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Easing */}
+                  {interaction.transition !== 'instant' && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-ui-muted text-[10px]">Easing</span>
+                      <select
+                        value={interaction.easing || 'ease-out'}
+                        onChange={(e) => {
+                          const updated = { ...interaction, easing: e.target.value as TransitionEasing };
+                          const current = [...(selectedNode.interactions || [])];
+                          current[idx] = updated;
+                          updateNode(selectedNode.id, { interactions: current });
+                        }}
+                        className="bg-ui-panel border border-ui-border rounded px-1.5 py-0.5 text-[11px] text-ui-text outline-none"
+                      >
+                        <option value="linear">Linear</option>
+                        <option value="ease-in">Ease In</option>
+                        <option value="ease-out">Ease Out</option>
+                        <option value="ease-in-out">Ease In Out</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="p-3 flex flex-col gap-4">
         {/* Master Component Controls */}
         {isComp && (
           <div className="p-2.5 rounded bg-purple-950/30 border border-purple-500/40 flex flex-col gap-2">
@@ -1347,6 +1630,7 @@ export const RightInspector: React.FC = () => {
           </div>
         </div>
       </div>
+      )}
     </aside>
   );
 };
