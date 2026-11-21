@@ -297,7 +297,7 @@ export class CanvasEngine {
 
     // 1. Render Frame Title Header above top-left corner (Figma Standard)
     ctx.save();
-    const titleFontSize = Math.max(12, Math.round(11 / Math.max(0.01, this.currentZoom)));
+    const titleFontSize = Math.round(11 / Math.max(0.01, this.currentZoom));
     ctx.font = `500 ${titleFontSize}px Inter, -apple-system, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
@@ -606,7 +606,7 @@ export class CanvasEngine {
 
     // Figma Dimension Badge underneath selection (matching user screenshot 3)
     const dimText = `${Math.round(bounds.width)} × ${Math.round(bounds.height)}`;
-    const fontSize = Math.max(10, Math.min(13, 11 / zoom));
+    const fontSize = Math.round(11 / Math.max(0.01, zoom));
     ctx.font = `600 ${fontSize}px Inter, sans-serif`;
     const textMetrics = ctx.measureText(dimText);
     const badgePadX = 7 / zoom;

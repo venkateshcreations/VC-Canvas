@@ -103,20 +103,30 @@ export const AppLayout: React.FC = () => {
         if (e.altKey) frameSelected();
         else if (e.shiftKey) ungroupSelected();
         else groupSelected();
-      } else if (!isCmdOrCtrl && e.key === ']') {
+      } else if (
+        e.code === 'BracketRight' ||
+        e.key === ']' ||
+        e.key === '}'
+      ) {
+        // Figma layer reorder: ] alone or Ctrl+Shift+] brings to front, Ctrl+] brings forward
         e.preventDefault();
-        bringToFront();
-      } else if (!isCmdOrCtrl && e.key === '[') {
+        if (e.shiftKey || !isCmdOrCtrl) {
+          bringToFront();
+        } else {
+          bringForward();
+        }
+      } else if (
+        e.code === 'BracketLeft' ||
+        e.key === '[' ||
+        e.key === '{'
+      ) {
+        // Figma layer reorder: [ alone or Ctrl+Shift+[ sends to back, Ctrl+[ sends backward
         e.preventDefault();
-        sendToBack();
-      } else if (isCmdOrCtrl && e.key === ']') {
-        e.preventDefault();
-        if (e.shiftKey) bringToFront();
-        else bringForward();
-      } else if (isCmdOrCtrl && e.key === '[') {
-        e.preventDefault();
-        if (e.shiftKey) sendToBack();
-        else sendBackward();
+        if (e.shiftKey || !isCmdOrCtrl) {
+          sendToBack();
+        } else {
+          sendBackward();
+        }
       } else if (isCmdOrCtrl && e.shiftKey && e.key.toLowerCase() === 'h') {
         e.preventDefault();
         toggleVisibilitySelected();
@@ -149,6 +159,48 @@ export const AppLayout: React.FC = () => {
         e.preventDefault();
         const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
         setSelectedIds(activePage.nodes.map((n) => n.id));
+      } else if (e.key === 'Enter') {
+        // Figma: Enter drills down into children, Shift+Enter selects parent container
+        if (selectedIds.length === 1) {
+          e.preventDefault();
+          const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
+          const currNode = findNode(selectedIds[0]);
+          if (e.shiftKey) {
+            // Select parent
+            if (currNode && currNode.parentId) {
+              setSelectedIds([currNode.parentId]);
+            }
+          } else {
+            // Drill down into children
+            if (currNode && currNode.children && currNode.children.length > 0) {
+              // Select top-most child (last item in children array)
+              setSelectedIds([currNode.children[currNode.children.length - 1].id]);
+            }
+          }
+        }
+      } else if (e.key === 'Tab') {
+        // Figma: Tab selects next sibling, Shift+Tab selects previous sibling
+        if (selectedIds.length === 1) {
+          e.preventDefault();
+          const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
+          const currNode = findNode(selectedIds[0]);
+          if (currNode) {
+            let siblings = activePage.nodes;
+            if (currNode.parentId) {
+              const parent = findNode(currNode.parentId);
+              if (parent && parent.children) siblings = parent.children;
+            }
+            if (siblings.length > 1) {
+              const idx = siblings.findIndex((s) => s.id === currNode.id);
+              if (idx !== -1) {
+                const nextIdx = e.shiftKey
+                  ? (idx - 1 + siblings.length) % siblings.length
+                  : (idx + 1) % siblings.length;
+                setSelectedIds([siblings[nextIdx].id]);
+              }
+            }
+          }
+        }
       } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
         if (selectedIds.length > 0) {
           e.preventDefault();
@@ -167,7 +219,14 @@ export const AppLayout: React.FC = () => {
         e.preventDefault();
         deleteSelected();
       } else if (!isCmdOrCtrl && !e.altKey) {
-        if (e.key.toLowerCase() === 'v') setActiveTool('select');
+        // Opacity shortcuts: 1=10%, 2=20%, ... 9=90%, 0=100% (Figma Standard)
+        if (selectedIds.length > 0 && /^[0-9]$/.test(e.key)) {
+          e.preventDefault();
+          const opacityVal = e.key === '0' ? 1 : Number(e.key) / 10;
+          for (const id of selectedIds) {
+            updateNode(id, { opacity: opacityVal });
+          }
+        } else if (e.key.toLowerCase() === 'v') setActiveTool('select');
         else if (e.key.toLowerCase() === 'h') setActiveTool('hand');
         else if (e.key.toLowerCase() === 'r') setActiveTool('rectangle');
         else if (e.key.toLowerCase() === 'o') setActiveTool('ellipse');

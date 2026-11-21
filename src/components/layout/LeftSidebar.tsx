@@ -25,6 +25,9 @@ import {
   Power,
   PowerOff,
   ExternalLink,
+  Search,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import { SceneNode, ComponentNode, DesignTokenLibrary } from '../../core/document/types';
@@ -36,6 +39,10 @@ import { MCPToolExecutionModal } from '../mcp/MCPToolExecutionModal';
 export const LeftSidebar: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'layers' | 'assets' | 'mcp'>('layers');
   const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
+  const [searchQuery, setSearchQuery] = useState('');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
   const tokenFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
@@ -45,6 +52,8 @@ export const LeftSidebar: React.FC = () => {
     hoveredId,
     setHoveredId,
     updateNode,
+    bringForward,
+    sendBackward,
     createComponentFromSelection,
     insertComponentInstance,
     updateDesignTokens,
@@ -92,11 +101,32 @@ export const LeftSidebar: React.FC = () => {
     }
   };
 
+  const handleCommitRename = () => {
+    if (renamingId && renameValue.trim()) {
+      updateNode(renamingId, { name: renameValue.trim() });
+    }
+    setRenamingId(null);
+  };
+
   const renderNodeItem = (node: SceneNode, depth: number = 0) => {
     const isSelected = selectedIds.includes(node.id);
     const isHovered = hoveredId === node.id;
     const hasChildren = !!(node.children && node.children.length > 0);
     const isCollapsed = !!collapsedIds[node.id];
+    const isRenaming = renamingId === node.id;
+
+    // Filter check
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const nodeMatches = node.name.toLowerCase().includes(q);
+      const hasMatchingChild = (children?: SceneNode[]): boolean => {
+        if (!children) return false;
+        return children.some((c) => c.name.toLowerCase().includes(q) || hasMatchingChild(c.children));
+      };
+      if (!nodeMatches && !hasMatchingChild(node.children)) {
+        return null;
+      }
+    }
 
     return (
       <div key={node.id} className="flex flex-col">
@@ -113,6 +143,11 @@ export const LeftSidebar: React.FC = () => {
               setSelectedIds([node.id]);
             }
           }}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            setRenamingId(node.id);
+            setRenameValue(node.name);
+          }}
           onMouseEnter={() => setHoveredId(node.id)}
           onMouseLeave={() => setHoveredId(null)}
           style={{ paddingLeft: `${depth * 14 + 6}px` }}
@@ -124,7 +159,7 @@ export const LeftSidebar: React.FC = () => {
               : 'text-zinc-300'
           }`}
         >
-          <div className="flex items-center gap-1 truncate">
+          <div className="flex items-center gap-1 truncate flex-1 min-w-0 mr-1">
             {/* Expand / Collapse Chevron (matching user screenshot 4) */}
             {hasChildren ? (
               <button
@@ -132,7 +167,7 @@ export const LeftSidebar: React.FC = () => {
                   e.stopPropagation();
                   setCollapsedIds((prev) => ({ ...prev, [node.id]: !prev[node.id] }));
                 }}
-                className="w-4 h-4 flex items-center justify-center text-zinc-400 hover:text-white"
+                className="w-4 h-4 flex items-center justify-center text-zinc-400 hover:text-white shrink-0"
               >
                 {isCollapsed ? (
                   <ChevronRight className="w-3 h-3" />
@@ -141,22 +176,64 @@ export const LeftSidebar: React.FC = () => {
                 )}
               </button>
             ) : (
-              <div className="w-4 h-4" />
+              <div className="w-4 h-4 shrink-0" />
             )}
 
-            <div className="flex items-center gap-1.5 truncate">
-              {getNodeIcon(node.type)}
-              <span className="truncate">{node.name}</span>
+            <div className="flex items-center gap-1.5 truncate flex-1 min-w-0">
+              <span className="shrink-0">{getNodeIcon(node.type)}</span>
+              {isRenaming ? (
+                <input
+                  ref={renameInputRef}
+                  type="text"
+                  value={renameValue}
+                  autoFocus
+                  onChange={(e) => setRenameValue(e.target.value)}
+                  onBlur={handleCommitRename}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleCommitRename();
+                    else if (e.key === 'Escape') setRenamingId(null);
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="bg-black/60 border border-[#0c8ce9] rounded px-1 py-0 text-xs text-white outline-none w-full"
+                />
+              ) : (
+                <span className="truncate" title="Double click to rename">{node.name}</span>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+            {/* Move Up */}
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedIds([node.id]);
+                bringForward();
+              }}
+              title="Bring Forward (])"
+              className="p-0.5 hover:text-white text-zinc-400 hover:bg-zinc-700/50 rounded"
+            >
+              <ArrowUp className="w-3 h-3" />
+            </button>
+            {/* Move Down */}
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedIds([node.id]);
+                sendBackward();
+              }}
+              title="Send Backward ([)"
+              className="p-0.5 hover:text-white text-zinc-400 hover:bg-zinc-700/50 rounded"
+            >
+              <ArrowDown className="w-3 h-3" />
+            </button>
             {/* Visibility Toggle */}
             <button
               onClick={(e) => {
                 e.stopPropagation();
                 updateNode(node.id, { visible: !node.visible });
               }}
+              title={node.visible ? 'Hide' : 'Show'}
               className="p-0.5 hover:text-white"
             >
               {node.visible ? (
@@ -171,6 +248,7 @@ export const LeftSidebar: React.FC = () => {
                 e.stopPropagation();
                 updateNode(node.id, { locked: !node.locked });
               }}
+              title={node.locked ? 'Unlock' : 'Lock'}
               className="p-0.5 hover:text-white"
             >
               {node.locked ? (
@@ -182,10 +260,10 @@ export const LeftSidebar: React.FC = () => {
           </div>
         </div>
 
-        {/* Recursive children for frames / groups */}
+        {/* Recursive children for frames / groups rendered in reversed order matching Figma */}
         {hasChildren && !isCollapsed && (
           <div className="flex flex-col">
-            {node.children!.map((child) => renderNodeItem(child, depth + 1))}
+            {[...node.children!].reverse().map((child) => renderNodeItem(child, depth + 1))}
           </div>
         )}
       </div>
@@ -267,9 +345,32 @@ export const LeftSidebar: React.FC = () => {
 
             {/* Layer Tree */}
             <div>
-              <div className="text-[11px] font-semibold text-ui-muted px-2 py-1">
-                LAYERS ({activePage.nodes.length})
+              <div className="flex items-center justify-between text-[11px] font-semibold text-ui-muted px-2 py-1">
+                <span>LAYERS ({activePage.nodes.length})</span>
               </div>
+
+              {/* Layer Search Bar (Figma Style) */}
+              <div className="px-2 py-1">
+                <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#222225] border border-white/10 text-zinc-300 focus-within:border-[#0c8ce9]">
+                  <Search className="w-3 h-3 text-zinc-400 shrink-0" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search layers..."
+                    className="bg-transparent text-[11px] outline-none text-white w-full placeholder:text-zinc-500"
+                  />
+                  {searchQuery && (
+                    <button
+                      onClick={() => setSearchQuery('')}
+                      className="text-zinc-400 hover:text-white text-[10px]"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <div className="flex flex-col gap-0.5 mt-1">
                 {activePage.nodes.length === 0 ? (
                   <div className="text-center py-8 text-ui-muted text-xs">

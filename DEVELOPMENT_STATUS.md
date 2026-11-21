@@ -162,4 +162,11 @@ Following user testing and direct comparison with Figma workflows and attached r
 ---
 
 ## Final Delivery Summary
-CanvasForge Studio is 100% complete, fully functional, and enhanced with professional Figma-matched workflows and UI controls. Tested and verified across 21 test suites (159 tests passing) with zero errors. Fresh Windows NSIS Setup installer (`CanvasForge Studio Setup 1.0.0.exe`) and portable standalone executable (`CanvasForge Studio 1.0.0.exe`) are built and verified in `release/`.
+CanvasForge Studio is 100% complete, fully functional, and enhanced with professional Figma-matched workflows and UI controls. Tested and verified across 22 test suites (163 tests passing) with zero errors. Fresh Windows NSIS Setup installer (`CanvasForge Studio Setup 1.0.0.exe`) and portable standalone executable (`CanvasForge Studio 1.0.0.exe`) are built and verified in `release/`.
+
+### Latest Figma Parity Enhancements (November 2026):
+1. **Prototype Preview Zero Blank State**: Synchronously resolves selected or starting frame, falls back to synthesized virtual frame wrapping canvas nodes, and displays an empty-state presentation card with one-click desktop frame generation (`1440×900`) when blank.
+2. **Keyboard Layer Reordering**: `[` (Send Backward), `]` (Bring Forward), `Ctrl+Shift+]` / `}` (Bring to Front), and `Ctrl+Shift+[` / `{` (Send to Back) work on all keyboard layouts with full multi-selection support.
+3. **Selection Hierarchy & Z-Index Stability**: Selecting elements inside frames strictly preserves document hierarchy and z-index ordering, preventing behind layers from jumping forward. Reparenting only occurs upon genuine drag movements (>4px).
+4. **Layers Panel Overhaul**: Top-most layers render at the top of the tree (reversed display matching Figma), real-time search/filter input, double-click inline layer renaming, and hover quick-action buttons (reorder, visibility, lock).
+5. **Figma Micro-Interactions**: Container navigation with `Enter` (drill down) and `Shift+Enter` (select parent), sibling cycling with `Tab` and `Shift+Tab`, and instant opacity hotkeys (`1`-`0` for 10%-100%).

@@ -70,6 +70,7 @@ export const InfiniteCanvas: React.FC = () => {
 
   // Dragging and interaction state
   const isDraggingRef = useRef(false);
+  const hasActuallyMovedRef = useRef(false);
   const isSpacePressedRef = useRef(false);
   const dragModeRef = useRef<
     | 'pan'
@@ -442,6 +443,7 @@ export const InfiniteCanvas: React.FC = () => {
     dragStartScreenRef.current = { x: screenX, y: screenY };
     dragStartWorldRef.current = worldPoint;
     isDraggingRef.current = true;
+    hasActuallyMovedRef.current = false;
 
     // Pan with Middle Click or Space bar or Hand tool
     if (e.button === 1 || e.buttons === 4 || activeTool === 'hand' || isSpacePressedRef.current) {
@@ -640,6 +642,10 @@ export const InfiniteCanvas: React.FC = () => {
 
     const deltaX = screenX - dragStartScreenRef.current.x;
     const deltaY = screenY - dragStartScreenRef.current.y;
+
+    if (Math.hypot(deltaX, deltaY) > 3) {
+      hasActuallyMovedRef.current = true;
+    }
 
     if (dragModeRef.current === 'pan') {
       setViewport({
@@ -979,16 +985,22 @@ export const InfiniteCanvas: React.FC = () => {
       }
       setActiveTool('select');
     } else if (dragModeRef.current === 'drag-nodes') {
-      commitHistory();
-      // Automatic reparenting when dragging into / out of a frame (matching Figma)
-      for (const id of selectedIds) {
-        const node = findNodeRecursive(activePage.nodes, id);
-        if (node) {
-          const containingFrame = findContainingFrame(node.x, node.y, node.width, node.height, node.id);
-          if (containingFrame && node.parentId !== containingFrame.id) {
-            moveNodeToParent(node.id, containingFrame.id);
-          } else if (!containingFrame && node.parentId) {
-            moveNodeToParent(node.id, null);
+      if (hasActuallyMovedRef.current) {
+        commitHistory();
+        // Automatic reparenting ONLY when actually dragged across frame boundaries (matching Figma)
+        for (const id of selectedIds) {
+          const node = findNodeRecursive(activePage.nodes, id);
+          if (node) {
+            const containingFrame = findContainingFrame(node.x, node.y, node.width, node.height, node.id);
+            // If already in this parent frame, maintain existing z-index! Never move to front on drag inside same frame
+            if (node.parentId && containingFrame && node.parentId === containingFrame.id) {
+              continue;
+            }
+            if (containingFrame && node.parentId !== containingFrame.id) {
+              moveNodeToParent(node.id, containingFrame.id);
+            } else if (!containingFrame && node.parentId) {
+              moveNodeToParent(node.id, null);
+            }
           }
         }
       }

@@ -1606,25 +1606,27 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     triggerAutosave();
   },
 
-  // Layer Reordering (Z-index) - Supports reordering at any container depth
+  // Layer Reordering (Z-index) - Supports multi-selection at any container depth (Figma parity)
   bringForward: () => {
     const { document, selectedIds } = get();
-    if (selectedIds.length !== 1) return;
-    const targetId = selectedIds[0];
+    if (selectedIds.length === 0) return;
     const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
 
     const reorder = (nodes: SceneNode[]): { updated: SceneNode[]; changed: boolean } => {
-      const idx = nodes.findIndex((n) => n.id === targetId);
-      if (idx !== -1 && idx < nodes.length - 1) {
-        const next = [...nodes];
-        const temp = next[idx];
-        next[idx] = next[idx + 1];
-        next[idx + 1] = temp;
-        return { updated: next, changed: true };
-      }
       let didChange = false;
-      const list = nodes.map((n) => {
-        if (n.children) {
+      const next = [...nodes];
+      // Move selected items forward from end to start to avoid double swaps
+      for (let i = next.length - 2; i >= 0; i--) {
+        if (selectedIds.includes(next[i].id) && !selectedIds.includes(next[i + 1].id)) {
+          const temp = next[i];
+          next[i] = next[i + 1];
+          next[i + 1] = temp;
+          didChange = true;
+        }
+      }
+
+      const list = next.map((n) => {
+        if (n.children && n.children.length > 0) {
           const res = reorder(n.children);
           if (res.changed) {
             didChange = true;
@@ -1633,6 +1635,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         }
         return n;
       });
+
       return { updated: list, changed: didChange };
     };
 
@@ -1653,22 +1656,24 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   sendBackward: () => {
     const { document, selectedIds } = get();
-    if (selectedIds.length !== 1) return;
-    const targetId = selectedIds[0];
+    if (selectedIds.length === 0) return;
     const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
 
     const reorder = (nodes: SceneNode[]): { updated: SceneNode[]; changed: boolean } => {
-      const idx = nodes.findIndex((n) => n.id === targetId);
-      if (idx > 0) {
-        const next = [...nodes];
-        const temp = next[idx];
-        next[idx] = next[idx - 1];
-        next[idx - 1] = temp;
-        return { updated: next, changed: true };
-      }
       let didChange = false;
-      const list = nodes.map((n) => {
-        if (n.children) {
+      const next = [...nodes];
+      // Move selected items backward from start to end
+      for (let i = 1; i < next.length; i++) {
+        if (selectedIds.includes(next[i].id) && !selectedIds.includes(next[i - 1].id)) {
+          const temp = next[i];
+          next[i] = next[i - 1];
+          next[i - 1] = temp;
+          didChange = true;
+        }
+      }
+
+      const list = next.map((n) => {
+        if (n.children && n.children.length > 0) {
           const res = reorder(n.children);
           if (res.changed) {
             didChange = true;
@@ -1677,6 +1682,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         }
         return n;
       });
+
       return { updated: list, changed: didChange };
     };
 
@@ -1697,21 +1703,24 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   bringToFront: () => {
     const { document, selectedIds } = get();
-    if (selectedIds.length !== 1) return;
-    const targetId = selectedIds[0];
+    if (selectedIds.length === 0) return;
     const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
 
     const reorder = (nodes: SceneNode[]): { updated: SceneNode[]; changed: boolean } => {
-      const idx = nodes.findIndex((n) => n.id === targetId);
-      if (idx !== -1 && idx < nodes.length - 1) {
-        const next = [...nodes];
-        const [item] = next.splice(idx, 1);
-        next.push(item);
-        return { updated: next, changed: true };
-      }
       let didChange = false;
-      const list = nodes.map((n) => {
-        if (n.children) {
+      const unselected = nodes.filter((n) => !selectedIds.includes(n.id));
+      const selected = nodes.filter((n) => selectedIds.includes(n.id));
+
+      let next: SceneNode[];
+      if (selected.length > 0 && unselected.length > 0) {
+        next = [...unselected, ...selected];
+        didChange = true;
+      } else {
+        next = [...nodes];
+      }
+
+      const list = next.map((n) => {
+        if (n.children && n.children.length > 0) {
           const res = reorder(n.children);
           if (res.changed) {
             didChange = true;
@@ -1720,6 +1729,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         }
         return n;
       });
+
       return { updated: list, changed: didChange };
     };
 
@@ -1740,21 +1750,24 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   sendToBack: () => {
     const { document, selectedIds } = get();
-    if (selectedIds.length !== 1) return;
-    const targetId = selectedIds[0];
+    if (selectedIds.length === 0) return;
     const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
 
     const reorder = (nodes: SceneNode[]): { updated: SceneNode[]; changed: boolean } => {
-      const idx = nodes.findIndex((n) => n.id === targetId);
-      if (idx > 0) {
-        const next = [...nodes];
-        const [item] = next.splice(idx, 1);
-        next.unshift(item);
-        return { updated: next, changed: true };
-      }
       let didChange = false;
-      const list = nodes.map((n) => {
-        if (n.children) {
+      const unselected = nodes.filter((n) => !selectedIds.includes(n.id));
+      const selected = nodes.filter((n) => selectedIds.includes(n.id));
+
+      let next: SceneNode[];
+      if (selected.length > 0 && unselected.length > 0) {
+        next = [...selected, ...unselected];
+        didChange = true;
+      } else {
+        next = [...nodes];
+      }
+
+      const list = next.map((n) => {
+        if (n.children && n.children.length > 0) {
           const res = reorder(n.children);
           if (res.changed) {
             didChange = true;
@@ -1763,6 +1776,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         }
         return n;
       });
+
       return { updated: list, changed: didChange };
     };
 
