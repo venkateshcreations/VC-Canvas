@@ -40,6 +40,7 @@ export class CanvasEngine {
   private lastNodeCount: number = 0;
   private selectedIds: string[] = [];
   private hoveredId: string | null = null;
+  private currentZoom: number = 1;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -70,6 +71,7 @@ export class CanvasEngine {
   ) {
     this.selectedIds = selectedIds;
     this.hoveredId = hoveredId;
+    this.currentZoom = viewport.zoom;
 
     const ctx = this.ctx;
     const width = this.canvas.width / this.dpr;
@@ -286,11 +288,12 @@ export class CanvasEngine {
 
     // 1. Render Frame Title Header above top-left corner (Figma Standard)
     ctx.save();
-    ctx.font = '500 12px Inter, -apple-system, sans-serif';
+    const titleFontSize = Math.max(12, Math.round(11 / Math.max(0.01, this.currentZoom)));
+    ctx.font = `500 ${titleFontSize}px Inter, -apple-system, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = isSelected ? '#0c8ce9' : isHovered ? '#ffffff' : '#9ca3af';
-    ctx.fillText(node.name || 'Frame', node.x, node.y - 7);
+    ctx.fillText(node.name || 'Frame', node.x, node.y - Math.round(7 / Math.max(0.01, this.currentZoom)));
     ctx.restore();
 
     // 2. Render Frame Background / Fills

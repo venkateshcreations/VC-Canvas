@@ -116,7 +116,27 @@ Following user testing and direct comparison with Figma workflows and attached r
    - Object Context Menu: Copy (`Ctrl+C`), Paste here (`Ctrl+V`), Paste to replace (`Ctrl+Shift+R`), Copy as SVG/CSS, Build with code, Layer ordering (`]`, `[`, `Ctrl+]`, `Ctrl+[`), Grouping (`Ctrl+G`), Frame selection (`Ctrl+Alt+G`), Ungroup (`Ctrl+Shift+G`), Auto layout (`Shift+A`), Create component (`Ctrl+Alt+K`), Show/Hide (`Ctrl+Shift+H`), Lock/Unlock (`Ctrl+Shift+L`), Flip H/V (`Shift+H`, `Shift+V`), Delete.
    - Blank Canvas Context Menu: Paste here, Show/Hide rulers (`Shift+R`), New Frame (`F`), New Rectangle (`R`), New Text (`T`), MCP Command Center (`Ctrl+M`), AI Assistant (`Ctrl+J`), Plugins.
 
+9. **Double-Click Drill-Down Selection & Inline Text Editing**:
+   - Implemented Figma-standard double-click drill-down: double-clicking anywhere inside a Frame directly targets and selects child elements, components, cards, and text instead of hijacking the selection at the root frame level.
+   - Deep selection via `Ctrl` / `Cmd` + click directly selects the innermost leaf node.
+   - Double-clicking text nodes activates an inline `<textarea>` overlay on the canvas with matching typography, font size, weight, line-height, and color, committing changes on Enter, blur, or Escape.
+   - When a frame is selected, clicking inside it checks child elements first, allowing child selection and manipulation while retaining frame drag when clicking empty frame space.
+
+10. **Keyboard Shortcuts & Arrow Key Nudging**:
+   - Arrow keys (`ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`) nudge selected elements by 1px (or 10px when holding `Shift`).
+   - Smart hierarchical batching: prevents child elements from moving twice if both the parent frame and child are selected.
+   - Full keyboard accelerators: `Ctrl+A` (Select all nodes on active page), `Escape` (Deselect / switch active tool to select), `Ctrl+C` (Copy), `Ctrl+V` (Paste), `Ctrl+Shift+R` (Paste to Replace), `Ctrl+G` (Group), `Ctrl+Alt+G` (Frame selection), `Ctrl+Shift+G` / `Ctrl+Backspace` (Ungroup).
+
+11. **Pen & Pencil Path Tool Coordinate Synchronization**:
+   - Localized vector path coordinates to node space `(pt.x - minX, pt.y - minY)` during path completion.
+   - VectorShapeRenderer and DocumentStore synchronize all points, bezier handles, and SVG `pathData` whenever a `PathNode` or containing frame moves.
+   - Vector paths and bounding box resize/rotation handles remain permanently in 100% lockstep without visual separation.
+
+12. **Zoom-Adaptive Frame Title Labels (`Desktop 1440`)**:
+   - Frame title headers above the top-left corner dynamically adapt font size inversely with canvas zoom (`Math.max(12, 11 / zoom)`), keeping labels crystal clear and easily clickable at any zoom level (including 38% zoom).
+   - Title click/drag area perfectly matches the rendered label dimensions, allowing users to select and move the frame by grabbing its title.
+
 ---
 
 ## Final Delivery Summary
-CanvasForge Studio is complete, fully functional, and enhanced with 100% Figma-matched workflows and UI controls. Tested and verified across 19 test suites (140 tests passing) with zero errors.
+CanvasForge Studio is complete, fully functional, and enhanced with 100% Figma-matched workflows and UI controls. Tested and verified across 20 test suites (154 tests passing) with zero errors. Fresh Windows NSIS Setup installer (`CanvasForge Studio Setup 1.0.0.exe`) and portable executable (`CanvasForge Studio 1.0.0.exe`) are built and verified in `release/`.

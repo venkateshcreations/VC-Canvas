@@ -56,6 +56,17 @@ export const InfiniteCanvas: React.FC = () => {
     targetNode: SceneNode | null;
   } | null>(null);
 
+  const [editingTextNodeId, setEditingTextNodeId] = useState<string | null>(null);
+  const [editingTextValue, setEditingTextValue] = useState<string>('');
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Clear text editing when selection changes
+  useEffect(() => {
+    if (editingTextNodeId && !selectedIds.includes(editingTextNodeId)) {
+      setEditingTextNodeId(null);
+    }
+  }, [selectedIds, editingTextNodeId]);
+
   // Dragging and interaction state
   const isDraggingRef = useRef(false);
   const isSpacePressedRef = useRef(false);
@@ -136,7 +147,16 @@ export const InfiniteCanvas: React.FC = () => {
       maxY = Math.max(maxY, pt.y);
     }
 
-    const svgPath = VectorShapeRenderer.pointsToSvgPath(penPoints, isClosed);
+    // Normalize pen points to local coordinates so path moves 100% in sync with node.x and node.y
+    const localPts = penPoints.map((pt) => ({
+      ...pt,
+      x: pt.x - minX,
+      y: pt.y - minY,
+      handleIn: pt.handleIn ? { x: pt.handleIn.x - minX, y: pt.handleIn.y - minY } : undefined,
+      handleOut: pt.handleOut ? { x: pt.handleOut.x - minX, y: pt.handleOut.y - minY } : undefined,
+    }));
+
+    const svgPath = VectorShapeRenderer.pointsToSvgPath(localPts, isClosed);
     const newPathNode: PathNode = {
       id: `path_${Date.now()}`,
       name: `Vector ${activePage.nodes.length + 1}`,
@@ -150,7 +170,7 @@ export const InfiniteCanvas: React.FC = () => {
       visible: true,
       locked: false,
       pathData: svgPath,
-      points: penPoints,
+      points: localPts,
       isClosed,
       fills: isClosed
         ? [{ id: 'f1', type: 'solid', color: '#0d99ff', opacity: 0.3, visible: true }]
@@ -280,17 +300,18 @@ export const InfiniteCanvas: React.FC = () => {
   // 4. Child elements & frames (deep recursive hit test)
   const hitTest = useCallback(
     (worldX: number, worldY: number, isDeepClick: boolean = false): SceneNode | null => {
-      // 1. Frame Title check across all frames (recursive)
+      // 1. Frame Title check across all frames (recursive) - Figma Parity
       const checkFrameTitles = (nodes: SceneNode[]): SceneNode | null => {
         for (let i = nodes.length - 1; i >= 0; i--) {
           const node = nodes[i];
           if (!node.visible || node.locked) continue;
           if (node.type === 'frame' || node.type === 'component' || node.type === 'instance') {
-            const titleWidth = Math.max(90, (node.name || 'Frame').length * 8 + 24);
-            const titleHeight = Math.max(28, 26 / viewport.zoom);
+            const titleFontSize = Math.max(12, Math.round(11 / Math.max(0.01, viewport.zoom)));
+            const titleWidth = Math.max(90, (node.name || 'Frame').length * titleFontSize * 0.7 + 24);
+            const titleHeight = titleFontSize + Math.round(10 / Math.max(0.01, viewport.zoom));
             if (
               worldX >= node.x - 8 &&
-              worldX <= node.x + titleWidth + 24 &&
+              worldX <= node.x + titleWidth &&
               worldY >= node.y - titleHeight &&
               worldY <= node.y + 4
             ) {
@@ -347,22 +368,7 @@ export const InfiniteCanvas: React.FC = () => {
       const borderHit = checkFrameBorders(activePage.nodes);
       if (borderHit) return borderHit;
 
-      // 3. If a Frame is already selected and clicked inside without Ctrl/Cmd, drag that selected Frame!
-      if (!isDeepClick && selectedIds.length === 1) {
-        const selectedNode = findNodeRecursive(activePage.nodes, selectedIds[0]);
-        if (selectedNode && selectedNode.type === 'frame') {
-          if (
-            worldX >= selectedNode.x &&
-            worldX <= selectedNode.x + selectedNode.width &&
-            worldY >= selectedNode.y &&
-            worldY <= selectedNode.y + selectedNode.height
-          ) {
-            return selectedNode;
-          }
-        }
-      }
-
-      // 4. Deep recursive hit test for child elements & frames
+      // Deep recursive search helper
       const hitTestList = (nodes: SceneNode[]): SceneNode | null => {
         for (let i = nodes.length - 1; i >= 0; i--) {
           const node = nodes[i];
@@ -386,6 +392,48 @@ export const InfiniteCanvas: React.FC = () => {
         }
         return null;
       };
+
+      // 3. If a container Frame/Group is already selected:
+      // Clicking on child elements selects that child!
+      // Clicking on empty frame space selects/drags the parent frame!
+      if (selectedIds.length === 1) {
+        const selectedNode = findNodeRecursive(activePage.nodes, selectedIds[0]);
+        if (selectedNode && (selectedNode.type === 'frame' || selectedNode.type === 'group' || selectedNode.type === 'component')) {
+          if (selectedNode.children && selectedNode.children.length > 0) {
+            const hitChild = hitTestList(selectedNode.children);
+            if (hitChild) return hitChild;
+          }
+          if (
+            worldX >= selectedNode.x &&
+            worldX <= selectedNode.x + selectedNode.width &&
+            worldY >= selectedNode.y &&
+            worldY <= selectedNode.y + selectedNode.height
+          ) {
+            return selectedNode;
+          }
+        }
+      }
+
+      // 4. Default click on unselected objects:
+      // If isDeepClick (Ctrl or double-click): select innermost child
+      // Else: select top-level element or containing frame
+      if (isDeepClick) {
+        return hitTestList(activePage.nodes);
+      }
+
+      // First click on canvas: return top-level node or frame
+      for (let i = activePage.nodes.length - 1; i >= 0; i--) {
+        const node = activePage.nodes[i];
+        if (!node.visible || node.locked) continue;
+        if (
+          worldX >= node.x &&
+          worldX <= node.x + node.width &&
+          worldY >= node.y &&
+          worldY <= node.y + node.height
+        ) {
+          return node;
+        }
+      }
 
       return hitTestList(activePage.nodes);
     },
@@ -501,10 +549,25 @@ export const InfiniteCanvas: React.FC = () => {
       }
     }
 
+    // Commit any active inline text editing if clicking elsewhere
+    if (editingTextNodeId) {
+      const editingNode = findNodeRecursive(activePage.nodes, editingTextNodeId) as TextNode | null;
+      if (editingNode) {
+        updateNode(editingNode.id, { text: editingTextValue });
+        commitHistory();
+      }
+      setEditingTextNodeId(null);
+    }
+
     // Select Tool: Hit test nodes
-    const isDeepClick = e.ctrlKey || e.metaKey;
+    const isDoubleClick = e.detail >= 2;
+    const isDeepClick = e.ctrlKey || e.metaKey || isDoubleClick;
     const hit = hitTest(worldPoint.x, worldPoint.y, isDeepClick);
     if (hit) {
+      if (hit.type === 'text' && isDoubleClick) {
+        setEditingTextNodeId(hit.id);
+        setEditingTextValue((hit as TextNode).text || '');
+      }
       dragModeRef.current = 'drag-nodes';
       const isAlreadySelected = selectedIds.includes(hit.id);
 
@@ -722,7 +785,8 @@ export const InfiniteCanvas: React.FC = () => {
           maxY = Math.max(maxY, pt.y);
         }
 
-        const svgPath = VectorShapeRenderer.smoothPointsToSvgPath(pts);
+        const localPts = pts.map((pt) => ({ x: pt.x - minX, y: pt.y - minY }));
+        const svgPath = VectorShapeRenderer.smoothPointsToSvgPath(localPts);
         const newPathNode: PathNode = {
           id: `pencil_${Date.now()}`,
           name: `Drawing ${activePage.nodes.length + 1}`,
@@ -736,6 +800,7 @@ export const InfiniteCanvas: React.FC = () => {
           visible: true,
           locked: false,
           pathData: svgPath,
+          points: localPts,
           fills: [],
           strokes: [
             { id: 's1', color: '#0d99ff', width: 2, align: 'center', style: 'solid', opacity: 1, visible: true },
@@ -996,6 +1061,78 @@ export const InfiniteCanvas: React.FC = () => {
     });
   };
 
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const screenX = e.clientX - rect.left;
+    const screenY = e.clientY - rect.top;
+    const worldPoint = CoordinateTransform.screenToWorld(screenX, screenY, viewport);
+
+    if (editingTextNodeId) return;
+
+    // 1. If a container (frame/group) is already selected, drill down into its children!
+    if (selectedIds.length === 1) {
+      const selectedNode = findNodeRecursive(activePage.nodes, selectedIds[0]);
+      if (selectedNode) {
+        if (selectedNode.children && selectedNode.children.length > 0) {
+          const findDeepestChildHit = (children: SceneNode[]): SceneNode | null => {
+            for (let i = children.length - 1; i >= 0; i--) {
+              const child = children[i];
+              if (!child.visible || child.locked) continue;
+              if (
+                worldPoint.x >= child.x &&
+                worldPoint.x <= child.x + child.width &&
+                worldPoint.y >= child.y &&
+                worldPoint.y <= child.y + child.height
+              ) {
+                if (child.children && child.children.length > 0) {
+                  const deeper = findDeepestChildHit(child.children);
+                  if (deeper) return deeper;
+                }
+                return child;
+              }
+            }
+            return null;
+          };
+
+          const hitChild = findDeepestChildHit(selectedNode.children);
+          if (hitChild) {
+            setSelectedIds([hitChild.id]);
+            if (hitChild.type === 'text') {
+              setEditingTextNodeId(hitChild.id);
+              setEditingTextValue((hitChild as TextNode).text || '');
+            }
+            return;
+          }
+        }
+
+        // If selected node is a TextNode, double-click activates inline editing
+        if (selectedNode.type === 'text') {
+          if (
+            worldPoint.x >= selectedNode.x &&
+            worldPoint.x <= selectedNode.x + selectedNode.width &&
+            worldPoint.y >= selectedNode.y &&
+            worldPoint.y <= selectedNode.y + selectedNode.height
+          ) {
+            setEditingTextNodeId(selectedNode.id);
+            setEditingTextValue((selectedNode as TextNode).text || '');
+            return;
+          }
+        }
+      }
+    }
+
+    // 2. If nothing selected or double-clicked outside current selection, deep hit test
+    const deepHit = hitTest(worldPoint.x, worldPoint.y, true);
+    if (deepHit) {
+      setSelectedIds([deepHit.id]);
+      if (deepHit.type === 'text') {
+        setEditingTextNodeId(deepHit.id);
+        setEditingTextValue((deepHit as TextNode).text || '');
+      }
+    }
+  };
+
   return (
     <div
       ref={containerRef}
@@ -1003,10 +1140,60 @@ export const InfiniteCanvas: React.FC = () => {
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
       className="flex-1 relative overflow-hidden outline-none"
     >
       <canvas ref={canvasRef} className="block w-full h-full" />
+      {editingTextNodeId && (() => {
+        const editingNode = findNodeRecursive(activePage.nodes, editingTextNodeId) as TextNode | null;
+        if (!editingNode) return null;
+        const screenPos = CoordinateTransform.worldToScreen(editingNode.x, editingNode.y, viewport);
+        const screenWidth = Math.max(120, editingNode.width * viewport.zoom);
+        const screenHeight = Math.max(30, editingNode.height * viewport.zoom);
+        return (
+          <textarea
+            ref={textareaRef}
+            autoFocus
+            value={editingTextValue}
+            style={{
+              position: 'absolute',
+              left: `${screenPos.x}px`,
+              top: `${screenPos.y}px`,
+              width: `${screenWidth}px`,
+              height: `${screenHeight}px`,
+              fontSize: `${Math.max(12, (editingNode.fontSize || 16) * viewport.zoom)}px`,
+              fontFamily: editingNode.fontFamily || 'Inter, sans-serif',
+              fontWeight: editingNode.fontWeight || 400,
+              lineHeight: 1.2,
+              color: editingNode.fills?.[0]?.color || '#ffffff',
+              background: 'rgba(24, 24, 27, 0.95)',
+              border: '2px solid #0c8ce9',
+              borderRadius: '4px',
+              outline: 'none',
+              resize: 'none',
+              padding: '2px 4px',
+              zIndex: 40,
+            }}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => {
+              setEditingTextValue(e.target.value);
+              updateNode(editingNode.id, { text: e.target.value }, true);
+            }}
+            onBlur={(e) => {
+              updateNode(editingNode.id, { text: e.target.value });
+              commitHistory();
+              setEditingTextNodeId(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
+                e.preventDefault();
+                (e.target as HTMLTextAreaElement).blur();
+              }
+            }}
+          />
+        );
+      })()}
       {contextMenu && (
         <ContextMenu
           x={contextMenu.x}

@@ -37,6 +37,9 @@ export const ShortcutsDialog: React.FC<ShortcutsDialogProps> = ({ isOpen, onClos
     { key: 'Shift + Drag Handle', desc: 'Lock Aspect Ratio on Resize' },
     { key: 'Alt + Drag Handle', desc: 'Resize from Center' },
     { key: 'Shift + Rotate', desc: 'Snap Rotation to 15° Increments' },
+    { key: 'Arrow Keys', desc: 'Nudge Selection by 1px' },
+    { key: 'Shift + Arrow Keys', desc: 'Nudge Selection by 10px' },
+    { key: 'Double Click', desc: 'Drill Down Frame / Edit Text' },
     { key: 'Delete / Backspace', desc: 'Delete Selected' },
   ];
 

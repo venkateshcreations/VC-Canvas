@@ -20,6 +20,7 @@ export const AppLayout: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const {
+    document: doc,
     undo,
     redo,
     saveProjectLocally,
@@ -39,12 +40,17 @@ export const AppLayout: React.FC = () => {
     toggleLockSelected,
     flipHorizontalSelected,
     flipVerticalSelected,
+    nudgeSelected,
     toggleRulers,
     setActiveTool,
     resetViewport,
     setViewport,
     viewport,
     createComponentFromSelection,
+    selectedIds,
+    setSelectedIds,
+    updateNode,
+    findNode,
     isPrototypeOpen,
     closePrototype,
     isExportOpen,
@@ -139,6 +145,21 @@ export const AppLayout: React.FC = () => {
       } else if (isCmdOrCtrl && (e.key === '-' || e.key === '_')) {
         e.preventDefault();
         setViewport({ zoom: viewport.zoom * 0.8 });
+      } else if (isCmdOrCtrl && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
+        setSelectedIds(activePage.nodes.map((n) => n.id));
+      } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        if (selectedIds.length > 0) {
+          e.preventDefault();
+          const step = e.shiftKey ? 10 : 1;
+          const dx = e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0;
+          const dy = e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0;
+          nudgeSelected(dx, dy);
+        }
+      } else if (e.key === 'Escape') {
+        setSelectedIds([]);
+        setActiveTool('select');
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         deleteSelected();
@@ -176,6 +197,7 @@ export const AppLayout: React.FC = () => {
     toggleLockSelected,
     flipHorizontalSelected,
     flipVerticalSelected,
+    nudgeSelected,
     toggleRulers,
     setActiveTool,
     resetViewport,

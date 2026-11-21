@@ -628,6 +628,91 @@ export const RightInspector: React.FC = () => {
               </div>
             </div>
 
+            {/* SECTION: TYPOGRAPHY (When TextNode is selected) */}
+            {selectedNode.type === 'text' && (
+              <div className="p-3 flex flex-col gap-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-zinc-300">Typography</span>
+                  <Type className="w-3.5 h-3.5 text-zinc-400" />
+                </div>
+
+                {/* Text Content Editor */}
+                <div className="flex flex-col gap-1">
+                  <span className="text-[10px] text-zinc-400">Text</span>
+                  <textarea
+                    value={(selectedNode as TextNode).text || ''}
+                    onChange={(e) => updateNode(selectedNode.id, { text: e.target.value })}
+                    rows={2}
+                    className="w-full bg-zinc-800/70 border border-white/10 rounded-lg p-2 text-xs text-zinc-100 outline-none focus:border-[#0c8ce9] resize-none"
+                    placeholder="Type text..."
+                  />
+                </div>
+
+                {/* Font Size & Weight */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
+                    <span className="text-zinc-400 text-[10px] w-8">Size</span>
+                    <input
+                      type="number"
+                      min="6"
+                      max="200"
+                      value={(selectedNode as TextNode).fontSize || 16}
+                      onChange={(e) => updateNode(selectedNode.id, { fontSize: Math.max(6, Number(e.target.value)) })}
+                      className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
+                    />
+                    <span className="text-zinc-400 text-xs ml-0.5">px</span>
+                  </div>
+
+                  <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2 py-1.5 focus-within:border-[#0c8ce9]">
+                    <select
+                      value={(selectedNode as TextNode).fontWeight || 400}
+                      onChange={(e) => updateNode(selectedNode.id, { fontWeight: Number(e.target.value) })}
+                      className="w-full bg-transparent text-zinc-100 text-xs outline-none cursor-pointer"
+                    >
+                      <option value={400} className="bg-zinc-800">Regular (400)</option>
+                      <option value={500} className="bg-zinc-800">Medium (500)</option>
+                      <option value={600} className="bg-zinc-800">Semi-Bold (600)</option>
+                      <option value={700} className="bg-zinc-800">Bold (700)</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Font Family & Text Alignment */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2 py-1.5 focus-within:border-[#0c8ce9]">
+                    <select
+                      value={(selectedNode as TextNode).fontFamily || 'Inter, sans-serif'}
+                      onChange={(e) => updateNode(selectedNode.id, { fontFamily: e.target.value })}
+                      className="w-full bg-transparent text-zinc-100 text-xs outline-none cursor-pointer truncate"
+                    >
+                      <option value="Inter, sans-serif" className="bg-zinc-800">Inter</option>
+                      <option value="Roboto, sans-serif" className="bg-zinc-800">Roboto</option>
+                      <option value="'SF Pro Display', sans-serif" className="bg-zinc-800">SF Pro</option>
+                      <option value="monospace" className="bg-zinc-800">Monospace</option>
+                      <option value="serif" className="bg-zinc-800">Serif</option>
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-0.5 bg-zinc-800/40 p-0.5 rounded-lg border border-white/5 text-xs text-zinc-400">
+                    {(['left', 'center', 'right'] as const).map((align) => {
+                      const isActive = ((selectedNode as TextNode).textAlign || 'left') === align;
+                      return (
+                        <button
+                          key={align}
+                          onClick={() => updateNode(selectedNode.id, { textAlign: align })}
+                          className={`py-1 text-[10px] font-medium capitalize rounded transition-colors ${
+                            isActive ? 'bg-zinc-700 text-white shadow-xs' : 'hover:bg-white/5 hover:text-zinc-200'
+                          }`}
+                        >
+                          {align[0].toUpperCase()}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* SECTION 2: LAYOUT (Auto layout flow, Dimensions W/H, Clip content) */}
             <div className="p-3 flex flex-col gap-2.5">
               <div className="flex items-center justify-between">

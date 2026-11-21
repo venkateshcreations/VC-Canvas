@@ -8,6 +8,7 @@ import {
   FrameNode,
   ComponentNode,
   InstanceNode,
+  PathNode,
   ComponentProperty,
   DesignTokenLibrary,
   PrototypeInteraction,
@@ -23,6 +24,7 @@ import { FramePreset } from '../layout/framePresets';
 import { ComponentEngine } from '../components/ComponentEngine';
 import { DEFAULT_DESIGN_TOKENS } from '../tokens/TokenManager';
 import { DocumentRecovery } from '../recovery/DocumentRecovery';
+import { VectorShapeRenderer } from '../canvas/VectorShapeRenderer';
 
 interface DocumentState {
   // Document State
@@ -132,6 +134,7 @@ interface DocumentState {
   flipVerticalSelected: () => void;
   toggleLockSelected: () => void;
   toggleVisibilitySelected: () => void;
+  nudgeSelected: (dx: number, dy: number) => void;
   findNode: (id: string) => SceneNode | null;
 
   // Layer Reordering (Z-index)
@@ -421,19 +424,55 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
           // If a container (frame, group, component) is moved by dx/dy, recursively shift all child positions in lockstep
           if ((dx !== 0 || dy !== 0) && node.children && node.children.length > 0) {
             const shiftChildrenRecursive = (children: SceneNode[]): SceneNode[] => {
-              return children.map((c) => ({
-                ...c,
-                x: c.x + dx,
-                y: c.y + dy,
-                ...(c.children ? { children: shiftChildrenRecursive(c.children) } : {}),
-              }));
+              return children.map((c) => {
+                if (c.type === 'path') {
+                  const pn = c as PathNode;
+                  const pts = pn.points ? VectorShapeRenderer.translatePoints(pn.points, dx, dy) : undefined;
+                  const pData = pn.pathData
+                    ? pts && pts.length > 0
+                      ? VectorShapeRenderer.pointsToSvgPath(pts, pn.isClosed)
+                      : VectorShapeRenderer.translateSvgPath(pn.pathData, dx, dy)
+                    : pn.pathData;
+                  return {
+                    ...pn,
+                    x: pn.x + dx,
+                    y: pn.y + dy,
+                    points: pts,
+                    pathData: pData,
+                  } as PathNode;
+                }
+
+                return {
+                  ...c,
+                  x: c.x + dx,
+                  y: c.y + dy,
+                  ...(c.children ? { children: shiftChildrenRecursive(c.children) } : {}),
+                } as SceneNode;
+              });
             };
             shiftedChildren = shiftChildrenRecursive(node.children);
           }
 
+          // If node itself is a PathNode and moved by dx/dy, shift its points and pathData in lockstep!
+          let nodeUpdates = { ...updates };
+          if (node.type === 'path' && (dx !== 0 || dy !== 0)) {
+            const pn = node as PathNode;
+            const pts = pn.points ? VectorShapeRenderer.translatePoints(pn.points, dx, dy) : undefined;
+            const pData = pn.pathData
+              ? pts && pts.length > 0
+                ? VectorShapeRenderer.pointsToSvgPath(pts, pn.isClosed)
+                : VectorShapeRenderer.translateSvgPath(pn.pathData, dx, dy)
+              : pn.pathData;
+            nodeUpdates = {
+              ...nodeUpdates,
+              points: pts,
+              pathData: pData,
+            } as any;
+          }
+
           let updated = {
             ...node,
-            ...updates,
+            ...nodeUpdates,
             ...(shiftedChildren !== undefined ? { children: shiftedChildren } : {}),
           } as SceneNode;
 
@@ -1460,6 +1499,46 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       const n = get().findNode(id);
       if (n) get().updateNode(id, { visible: !n.visible });
     }
+  },
+
+  nudgeSelected: (dx: number, dy: number) => {
+    const { document, selectedIds, updateNode, triggerAutosave } = get();
+    if (selectedIds.length === 0 || (dx === 0 && dy === 0)) return;
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+
+    // Helper to find ancestor IDs of a node
+    const getAncestorIds = (nodes: SceneNode[], targetId: string, currentPath: string[] = []): string[] | null => {
+      for (const n of nodes) {
+        if (n.id === targetId) return currentPath;
+        if (n.children) {
+          const res = getAncestorIds(n.children, targetId, [...currentPath, n.id]);
+          if (res) return res;
+        }
+      }
+      return null;
+    };
+
+    // Filter selectedIds to only include top-level nodes in the selection (prevent child from moving twice if parent is also selected)
+    const effectiveIds = selectedIds.filter((id) => {
+      const ancestors = getAncestorIds(activePage.nodes, id) || [];
+      return !ancestors.some((ancId) => selectedIds.includes(ancId));
+    });
+
+    if (effectiveIds.length === 0) return;
+
+    // Push history once for the entire batch
+    history.push(document);
+
+    for (const id of effectiveIds) {
+      const node = get().findNode(id);
+      if (node && !node.locked) {
+        updateNode(id, { x: node.x + dx, y: node.y + dy }, true);
+      }
+    }
+
+    set({ isDirty: true });
+    triggerAutosave();
   },
 
   // Layer Reordering (Z-index) - Supports reordering at any container depth

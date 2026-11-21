@@ -155,6 +155,26 @@ export class VectorShapeRenderer {
   ) {
     ctx.save();
 
+    // Determine offset translation so path always moves in sync with node.x and node.y
+    let offsetX = node.x;
+    let offsetY = node.y;
+
+    if (node.points && node.points.length > 0) {
+      let minPtX = Infinity;
+      let minPtY = Infinity;
+      for (const p of node.points) {
+        if (p.x < minPtX) minPtX = p.x;
+        if (p.y < minPtY) minPtY = p.y;
+      }
+      if (minPtX > 5 || minPtY > 5) {
+        // Absolute coordinates path: offset by delta between current node position and original points
+        offsetX = node.x - minPtX;
+        offsetY = node.y - minPtY;
+      }
+    }
+
+    ctx.translate(offsetX, offsetY);
+
     let path2d: Path2D | null = null;
     if (typeof Path2D !== 'undefined' && node.pathData) {
       try {
@@ -170,8 +190,8 @@ export class VectorShapeRenderer {
         ctx.fillStyle = PaintEffectsEngine.getFillStyle(
           ctx,
           fill,
-          node.x,
-          node.y,
+          0,
+          0,
           node.width,
           node.height
         );
@@ -217,8 +237,8 @@ export class VectorShapeRenderer {
         ctx.fillStyle = PaintEffectsEngine.getFillStyle(
           ctx,
           fill,
-          node.x,
-          node.y,
+          0,
+          0,
           node.width,
           node.height
         );
@@ -328,5 +348,86 @@ export class VectorShapeRenderer {
     const last = rawPoints[rawPoints.length - 1];
     d += ` L ${last.x} ${last.y}`;
     return d;
+  }
+
+  /**
+   * Translate an array of VectorPoints (including bezier handles) by (dx, dy)
+   */
+  static translatePoints(points: VectorPoint[], dx: number, dy: number): VectorPoint[] {
+    if (!points || (dx === 0 && dy === 0)) return points;
+    return points.map((pt) => ({
+      ...pt,
+      x: pt.x + dx,
+      y: pt.y + dy,
+      ...(pt.handleIn ? { handleIn: { x: pt.handleIn.x + dx, y: pt.handleIn.y + dy } } : {}),
+      ...(pt.handleOut ? { handleOut: { x: pt.handleOut.x + dx, y: pt.handleOut.y + dy } } : {}),
+    }));
+  }
+
+  /**
+   * Translate all absolute coordinates in an SVG path d-string by (dx, dy)
+   */
+  static translateSvgPath(d: string, dx: number, dy: number): string {
+    if (!d || (dx === 0 && dy === 0)) return d;
+    return d
+      .replace(/([a-df-z])([^a-df-z]*)/gi, (match, cmd, argsStr) => {
+        const isUpper = cmd === cmd.toUpperCase();
+        if (!isUpper || cmd.toLowerCase() === 'z') {
+          return match;
+        }
+        const numbers = argsStr
+          .trim()
+          .split(/[\s,]+/)
+          .filter((s: string) => s.length > 0)
+          .map(Number);
+        if (numbers.length === 0 || numbers.some(isNaN)) return match;
+
+        if (cmd === 'M' || cmd === 'L' || cmd === 'T') {
+          for (let i = 0; i < numbers.length; i += 2) {
+            if (i + 1 < numbers.length) {
+              numbers[i] += dx;
+              numbers[i + 1] += dy;
+            }
+          }
+        } else if (cmd === 'H') {
+          for (let i = 0; i < numbers.length; i++) {
+            numbers[i] += dx;
+          }
+        } else if (cmd === 'V') {
+          for (let i = 0; i < numbers.length; i++) {
+            numbers[i] += dy;
+          }
+        } else if (cmd === 'C') {
+          for (let i = 0; i < numbers.length; i += 6) {
+            if (i + 5 < numbers.length) {
+              numbers[i] += dx;
+              numbers[i + 1] += dy;
+              numbers[i + 2] += dx;
+              numbers[i + 3] += dy;
+              numbers[i + 4] += dx;
+              numbers[i + 5] += dy;
+            }
+          }
+        } else if (cmd === 'S' || cmd === 'Q') {
+          for (let i = 0; i < numbers.length; i += 4) {
+            if (i + 3 < numbers.length) {
+              numbers[i] += dx;
+              numbers[i + 1] += dy;
+              numbers[i + 2] += dx;
+              numbers[i + 3] += dy;
+            }
+          }
+        } else if (cmd === 'A') {
+          for (let i = 0; i < numbers.length; i += 7) {
+            if (i + 6 < numbers.length) {
+              numbers[i + 5] += dx;
+              numbers[i + 6] += dy;
+            }
+          }
+        }
+
+        return `${cmd} ${numbers.join(' ')} `;
+      })
+      .trim();
   }
 }
