@@ -1,0 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --canvas-bg: #1e1e1e;
+  --canvas-dots: #2c2c2c;
+  --canvas-frame: #252525;
+  --ui-bg: #222222;
+  --ui-panel: #2a2a2a;
+  --ui-hover: #333333;
+  --ui-active: #3c3c3c;
+  --ui-border: #383838;
+  --ui-text: #e0e0e0;
+  --ui-muted: #888888;
+  --ui-accent: #0d99ff;
+  --ui-accent-hover: #0b82d9;
+  --ui-danger: #f24822;
+}
+
+.light {
+  --canvas-bg: #e5e5e5;
+  --canvas-dots: #d0d0d0;
+  --canvas-frame: #f8f9fa;
+  --ui-bg: #f3f4f6;
+  --ui-panel: #ffffff;
+  --ui-hover: #e5e7eb;
+  --ui-active: #d1d5db;
+  --ui-border: #e2e8f0;
+  --ui-text: #1f2937;
+  --ui-muted: #6b7280;
+  --ui-accent: #0284c7;
+  --ui-accent-hover: #0369a1;
+  --ui-danger: #dc2626;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.3);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.5);
+}
+
+/* Electron titlebar drag regions */
+.titlebar-drag {
+  -webkit-app-region: drag;
+}
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+}

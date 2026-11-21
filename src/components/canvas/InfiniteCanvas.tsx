@@ -1,0 +1,354 @@
+import React, { useRef, useEffect, useState, useCallback } from 'react';
+import { useDocumentStore } from '../../core/document/DocumentStore';
+import { CanvasEngine, MarqueeSelection } from '../../core/canvas/CanvasEngine';
+import { CoordinateTransform } from '../../core/canvas/CoordinateTransform';
+import { SceneNode } from '../../core/document/types';
+
+export const InfiniteCanvas: React.FC = () => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<CanvasEngine | null>(null);
+
+  const {
+    document: doc,
+    viewport,
+    setViewport,
+    activeTool,
+    setActiveTool,
+    selectedIds,
+    setSelectedIds,
+    hoveredId,
+    setHoveredId,
+    cursorWorldPos,
+    setCursorPos,
+    isDarkTheme,
+    addNode,
+    updateNode,
+  } = useDocumentStore();
+
+  const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
+
+  // Dragging and interaction state
+  const isDraggingRef = useRef(false);
+  const isSpacePressedRef = useRef(false);
+  const dragModeRef = useRef<'pan' | 'drag-nodes' | 'create-shape' | 'marquee' | null>(null);
+  const dragStartScreenRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragStartWorldRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const initialNodesStateRef = useRef<Record<string, { x: number; y: number }>>({});
+  const [marquee, setMarquee] = useState<MarqueeSelection | null>(null);
+
+  // Track spacebar for panning
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && !['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
+        isSpacePressedRef.current = true;
+      }
+    };
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        isSpacePressedRef.current = false;
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
+  }, []);
+
+  // Initialize CanvasEngine
+  useEffect(() => {
+    if (!canvasRef.current) return;
+    const engine = new CanvasEngine(canvasRef.current);
+    engineRef.current = engine;
+
+    const resize = () => {
+      if (!containerRef.current || !engineRef.current) return;
+      const { clientWidth, clientHeight } = containerRef.current;
+      engineRef.current.resize(clientWidth, clientHeight);
+      engineRef.current.render(viewport, activePage.nodes, selectedIds, hoveredId, marquee, isDarkTheme);
+    };
+
+    resize();
+    const observer = new ResizeObserver(resize);
+    if (containerRef.current) observer.observe(containerRef.current);
+
+    return () => observer.disconnect();
+  }, []);
+
+  // Re-render canvas whenever relevant store state changes
+  useEffect(() => {
+    if (!engineRef.current) return;
+    engineRef.current.render(viewport, activePage.nodes, selectedIds, hoveredId, marquee, isDarkTheme);
+  }, [viewport, activePage.nodes, selectedIds, hoveredId, marquee, isDarkTheme]);
+
+  // Hit test nodes in world space (topmost first)
+  const hitTest = useCallback(
+    (worldX: number, worldY: number): SceneNode | null => {
+      const reversed = [...activePage.nodes].reverse();
+      for (const node of reversed) {
+        if (!node.visible || node.locked) continue;
+        if (
+          worldX >= node.x &&
+          worldX <= node.x + node.width &&
+          worldY >= node.y &&
+          worldY <= node.y + node.height
+        ) {
+          return node;
+        }
+      }
+      return null;
+    },
+    [activePage.nodes]
+  );
+
+  // Wheel event for smooth panning & zoom
+  const handleWheel = (e: React.WheelEvent) => {
+    e.preventDefault();
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const screenX = e.clientX - rect.left;
+    const screenY = e.clientY - rect.top;
+
+    if (e.ctrlKey || e.metaKey) {
+      // Zoom centered on cursor
+      const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
+      const nextVp = CoordinateTransform.zoomAtPoint(screenX, screenY, viewport, zoomFactor);
+      setViewport(nextVp);
+    } else {
+      // Pan
+      setViewport({
+        panX: viewport.panX - e.deltaX,
+        panY: viewport.panY - e.deltaY,
+      });
+    }
+  };
+
+  // Pointer Down
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const screenX = e.clientX - rect.left;
+    const screenY = e.clientY - rect.top;
+    const worldPoint = CoordinateTransform.screenToWorld(screenX, screenY, viewport);
+
+    dragStartScreenRef.current = { x: screenX, y: screenY };
+    dragStartWorldRef.current = worldPoint;
+    isDraggingRef.current = true;
+
+    // Pan with Middle Click or Space bar or Hand tool
+    if (e.button === 1 || e.buttons === 4 || activeTool === 'hand' || isSpacePressedRef.current) {
+      dragModeRef.current = 'pan';
+      return;
+    }
+
+    if (e.button !== 0) return; // Only primary button for selection and shape tools
+
+    // Shape creation tools
+    if (['rectangle', 'ellipse', 'frame', 'line', 'text'].includes(activeTool)) {
+      dragModeRef.current = 'create-shape';
+      return;
+    }
+
+    // Select Tool
+    const hit = hitTest(worldPoint.x, worldPoint.y);
+    if (hit) {
+      dragModeRef.current = 'drag-nodes';
+      const isAlreadySelected = selectedIds.includes(hit.id);
+
+      if (e.shiftKey) {
+        setSelectedIds(
+          isAlreadySelected
+            ? selectedIds.filter((id) => id !== hit.id)
+            : [...selectedIds, hit.id]
+        );
+      } else if (!isAlreadySelected) {
+        setSelectedIds([hit.id]);
+      }
+
+      // Snapshot positions of selected nodes for delta drag
+      const nodeMap: Record<string, { x: number; y: number }> = {};
+      const idsToDrag = isAlreadySelected ? selectedIds : [hit.id];
+      for (const id of idsToDrag) {
+        const n = activePage.nodes.find((item) => item.id === id);
+        if (n) nodeMap[id] = { x: n.x, y: n.y };
+      }
+      initialNodesStateRef.current = nodeMap;
+    } else {
+      // Clicked empty canvas: start marquee selection
+      if (!e.shiftKey) setSelectedIds([]);
+      dragModeRef.current = 'marquee';
+      setMarquee({
+        startX: screenX,
+        startY: screenY,
+        currentX: screenX,
+        currentY: screenY,
+      });
+    }
+  };
+
+  // Pointer Move
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const screenX = e.clientX - rect.left;
+    const screenY = e.clientY - rect.top;
+    const worldPoint = CoordinateTransform.screenToWorld(screenX, screenY, viewport);
+
+    setCursorPos(worldPoint);
+
+    if (!isDraggingRef.current) {
+      // Hover detection
+      const hit = hitTest(worldPoint.x, worldPoint.y);
+      setHoveredId(hit ? hit.id : null);
+      return;
+    }
+
+    const deltaX = screenX - dragStartScreenRef.current.x;
+    const deltaY = screenY - dragStartScreenRef.current.y;
+
+    if (dragModeRef.current === 'pan') {
+      setViewport({
+        panX: viewport.panX + deltaX,
+        panY: viewport.panY + deltaY,
+      });
+      dragStartScreenRef.current = { x: screenX, y: screenY };
+    } else if (dragModeRef.current === 'drag-nodes') {
+      const worldDeltaX = deltaX / viewport.zoom;
+      const worldDeltaY = deltaY / viewport.zoom;
+
+      for (const [id, initialPos] of Object.entries(initialNodesStateRef.current)) {
+        updateNode(id, {
+          x: Math.round(initialPos.x + worldDeltaX),
+          y: Math.round(initialPos.y + worldDeltaY),
+        });
+      }
+    } else if (dragModeRef.current === 'marquee') {
+      setMarquee({
+        startX: dragStartScreenRef.current.x,
+        startY: dragStartScreenRef.current.y,
+        currentX: screenX,
+        currentY: screenY,
+      });
+    }
+  };
+
+  // Pointer Up
+  const handlePointerUp = (e: React.PointerEvent) => {
+    if (!isDraggingRef.current) return;
+    isDraggingRef.current = false;
+
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const screenX = e.clientX - rect.left;
+    const screenY = e.clientY - rect.top;
+    const worldPoint = CoordinateTransform.screenToWorld(screenX, screenY, viewport);
+
+    if (dragModeRef.current === 'create-shape') {
+      const startW = dragStartWorldRef.current;
+      const x = Math.min(startW.x, worldPoint.x);
+      const y = Math.min(startW.y, worldPoint.y);
+      const width = Math.max(20, Math.abs(worldPoint.x - startW.x));
+      const height = Math.max(20, Math.abs(worldPoint.y - startW.y));
+
+      const newId = `node_${Date.now()}`;
+      if (activeTool === 'rectangle') {
+        addNode({
+          id: newId,
+          name: `Rectangle ${activePage.nodes.length + 1}`,
+          type: 'rectangle',
+          x,
+          y,
+          width,
+          height,
+          rotation: 0,
+          opacity: 1,
+          visible: true,
+          locked: false,
+          cornerRadius: 0,
+          fills: [{ id: 'f1', type: 'solid', color: '#0d99ff', opacity: 1, visible: true }],
+          strokes: [],
+          effects: [],
+        });
+      } else if (activeTool === 'ellipse') {
+        addNode({
+          id: newId,
+          name: `Ellipse ${activePage.nodes.length + 1}`,
+          type: 'ellipse',
+          x,
+          y,
+          width,
+          height,
+          rotation: 0,
+          opacity: 1,
+          visible: true,
+          locked: false,
+          fills: [{ id: 'f1', type: 'solid', color: '#10b981', opacity: 1, visible: true }],
+          strokes: [],
+          effects: [],
+        });
+      } else if (activeTool === 'text') {
+        addNode({
+          id: newId,
+          name: `Text ${activePage.nodes.length + 1}`,
+          type: 'text',
+          x,
+          y,
+          width: Math.max(100, width),
+          height: Math.max(30, height),
+          rotation: 0,
+          opacity: 1,
+          visible: true,
+          locked: false,
+          text: 'CanvasForge Text',
+          fontSize: 20,
+          fontFamily: 'Inter, sans-serif',
+          fontWeight: 500,
+          textAlign: 'left',
+          letterSpacing: 0,
+          lineHeight: 28,
+          fills: [{ id: 'f1', type: 'solid', color: '#ffffff', opacity: 1, visible: true }],
+          strokes: [],
+          effects: [],
+        });
+      }
+      setActiveTool('select');
+    } else if (dragModeRef.current === 'marquee' && marquee) {
+      // Find all nodes intersecting marquee in world space
+      const marqueeWorldStart = CoordinateTransform.screenToWorld(marquee.startX, marquee.startY, viewport);
+      const marqueeWorldEnd = CoordinateTransform.screenToWorld(marquee.currentX, marquee.currentY, viewport);
+      const marqueeBox = {
+        x: Math.min(marqueeWorldStart.x, marqueeWorldEnd.x),
+        y: Math.min(marqueeWorldStart.y, marqueeWorldEnd.y),
+        width: Math.abs(marqueeWorldEnd.x - marqueeWorldStart.x),
+        height: Math.abs(marqueeWorldEnd.y - marqueeWorldStart.y),
+      };
+
+      if (marqueeBox.width > 2 || marqueeBox.height > 2) {
+        const selected = activePage.nodes.filter(
+          (n) => n.visible && CoordinateTransform.intersects(marqueeBox, n)
+        );
+        setSelectedIds(selected.map((n) => n.id));
+      }
+      setMarquee(null);
+    }
+
+    dragModeRef.current = null;
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      onWheel={handleWheel}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      className={`flex-1 relative overflow-hidden outline-none ${
+        activeTool === 'hand' ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+      }`}
+    >
+      <canvas ref={canvasRef} className="block w-full h-full" />
+    </div>
+  );
+};

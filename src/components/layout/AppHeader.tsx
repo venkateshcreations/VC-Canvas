@@ -1,0 +1,341 @@
+import React, { useState, useEffect } from 'react';
+import {
+  FolderOpen,
+  Save,
+  FilePlus,
+  Moon,
+  Sun,
+  Minus,
+  Square,
+  X,
+  Copy,
+  Undo2,
+  Redo2,
+  Layers,
+  HelpCircle,
+  Cpu,
+  Monitor,
+} from 'lucide-react';
+import { useDocumentStore } from '../../core/document/DocumentStore';
+
+interface AppHeaderProps {
+  onOpenShortcuts: () => void;
+  onOpenSettings: () => void;
+}
+
+export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSettings }) => {
+  const {
+    document: doc,
+    filePath,
+    isDirty,
+    autosaveStatus,
+    isDarkTheme,
+    toggleTheme,
+    newProject,
+    saveProjectLocally,
+    openProjectLocally,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+    resetViewport,
+    setViewport,
+    viewport,
+  } = useDocumentStore();
+
+  const [activeMenu, setActiveMenu] = useState<string | null>(null);
+  const [isMaximized, setIsMaximized] = useState(false);
+
+  useEffect(() => {
+    if (window.electronAPI) {
+      window.electronAPI.isMaximized().then(setIsMaximized);
+      const unsubscribe = window.electronAPI.onMaximizedChange(setIsMaximized);
+      return unsubscribe;
+    }
+  }, []);
+
+  const handleMinimize = () => window.electronAPI?.minimize();
+  const handleMaximize = () => window.electronAPI?.maximize().then(setIsMaximized);
+  const handleClose = () => window.electronAPI?.close();
+
+  // Close menus when clicking outside
+  useEffect(() => {
+    const handleClickOutside = () => setActiveMenu(null);
+    window.addEventListener('click', handleClickOutside);
+    return () => window.removeEventListener('click', handleClickOutside);
+  }, []);
+
+  return (
+    <header className="h-10 bg-ui-bg border-b border-ui-border flex items-center justify-between select-none px-2 text-xs text-ui-text titlebar-drag relative z-50">
+      {/* Left: Brand & Menus */}
+      <div className="flex items-center gap-1 titlebar-no-drag">
+        {/* App Logo */}
+        <div className="flex items-center gap-1.5 px-2 py-1 font-semibold text-ui-accent tracking-wide">
+          <div className="w-4 h-4 rounded bg-ui-accent flex items-center justify-center text-white text-[10px] font-bold">
+            CF
+          </div>
+          <span className="font-bold text-ui-text">CanvasForge</span>
+        </div>
+
+        {/* Menu Bar */}
+        <nav className="flex items-center gap-0.5">
+          {/* File Menu */}
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveMenu(activeMenu === 'file' ? null : 'file');
+              }}
+              className={`px-2 py-1 rounded hover:bg-ui-hover transition-colors ${
+                activeMenu === 'file' ? 'bg-ui-active text-white' : ''
+              }`}
+            >
+              File
+            </button>
+            {activeMenu === 'file' && (
+              <div className="absolute left-0 top-full mt-1 w-52 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+                <button
+                  onClick={() => { newProject(); setActiveMenu(null); }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2"><FilePlus className="w-3.5 h-3.5" /> New Project</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+N</span>
+                </button>
+                <button
+                  onClick={() => { openProjectLocally(); setActiveMenu(null); }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2"><FolderOpen className="w-3.5 h-3.5" /> Open Project...</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+O</span>
+                </button>
+                <div className="h-px bg-ui-border my-1" />
+                <button
+                  onClick={() => { saveProjectLocally(false); setActiveMenu(null); }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2"><Save className="w-3.5 h-3.5" /> Save</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+S</span>
+                </button>
+                <button
+                  onClick={() => { saveProjectLocally(true); setActiveMenu(null); }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2"><Copy className="w-3.5 h-3.5" /> Save As...</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+Shift+S</span>
+                </button>
+                {window.electronAPI && (
+                  <>
+                    <div className="h-px bg-ui-border my-1" />
+                    <button
+                      onClick={handleClose}
+                      className="w-full px-3 py-1.5 text-left hover:bg-ui-hover text-ui-danger flex items-center gap-2"
+                    >
+                      <X className="w-3.5 h-3.5" /> Exit
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Edit Menu */}
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveMenu(activeMenu === 'edit' ? null : 'edit');
+              }}
+              className={`px-2 py-1 rounded hover:bg-ui-hover transition-colors ${
+                activeMenu === 'edit' ? 'bg-ui-active text-white' : ''
+              }`}
+            >
+              Edit
+            </button>
+            {activeMenu === 'edit' && (
+              <div className="absolute left-0 top-full mt-1 w-48 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+                <button
+                  onClick={() => { undo(); setActiveMenu(null); }}
+                  disabled={!canUndo()}
+                  className={`w-full px-3 py-1.5 text-left flex items-center justify-between ${
+                    canUndo() ? 'hover:bg-ui-hover' : 'opacity-40 cursor-not-allowed'
+                  }`}
+                >
+                  <span className="flex items-center gap-2"><Undo2 className="w-3.5 h-3.5" /> Undo</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+Z</span>
+                </button>
+                <button
+                  onClick={() => { redo(); setActiveMenu(null); }}
+                  disabled={!canRedo()}
+                  className={`w-full px-3 py-1.5 text-left flex items-center justify-between ${
+                    canRedo() ? 'hover:bg-ui-hover' : 'opacity-40 cursor-not-allowed'
+                  }`}
+                >
+                  <span className="flex items-center gap-2"><Redo2 className="w-3.5 h-3.5" /> Redo</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+Y</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* View Menu */}
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveMenu(activeMenu === 'view' ? null : 'view');
+              }}
+              className={`px-2 py-1 rounded hover:bg-ui-hover transition-colors ${
+                activeMenu === 'view' ? 'bg-ui-active text-white' : ''
+              }`}
+            >
+              View
+            </button>
+            {activeMenu === 'view' && (
+              <div className="absolute left-0 top-full mt-1 w-48 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+                <button
+                  onClick={() => { setViewport({ zoom: viewport.zoom * 1.25 }); setActiveMenu(null); }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
+                >
+                  <span>Zoom In</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl++</span>
+                </button>
+                <button
+                  onClick={() => { setViewport({ zoom: viewport.zoom * 0.8 }); setActiveMenu(null); }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
+                >
+                  <span>Zoom Out</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+-</span>
+                </button>
+                <button
+                  onClick={() => { setViewport({ zoom: 1.0 }); setActiveMenu(null); }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
+                >
+                  <span>Zoom to 100%</span>
+                  <span className="text-[10px] text-ui-muted">Shift+0</span>
+                </button>
+                <button
+                  onClick={() => { resetViewport(); setActiveMenu(null); }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
+                >
+                  <span>Reset Canvas View</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+0</span>
+                </button>
+                <div className="h-px bg-ui-border my-1" />
+                <button
+                  onClick={() => { toggleTheme(); setActiveMenu(null); }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center gap-2"
+                >
+                  {isDarkTheme ? <Sun className="w-3.5 h-3.5 text-yellow-400" /> : <Moon className="w-3.5 h-3.5" />}
+                  <span>{isDarkTheme ? 'Switch to Light Theme' : 'Switch to Dark Theme'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* MCP Menu */}
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveMenu(activeMenu === 'mcp' ? null : 'mcp');
+              }}
+              className={`px-2 py-1 rounded hover:bg-ui-hover transition-colors ${
+                activeMenu === 'mcp' ? 'bg-ui-active text-white' : ''
+              }`}
+            >
+              MCP
+            </button>
+            {activeMenu === 'mcp' && (
+              <div className="absolute left-0 top-full mt-1 w-52 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+                <div className="px-3 py-1.5 text-[11px] text-ui-muted flex items-center gap-1.5 border-b border-ui-border">
+                  <Cpu className="w-3.5 h-3.5 text-ui-accent" />
+                  <span>Model Context Protocol</span>
+                </div>
+                <div className="px-3 py-2 text-[11px] text-ui-muted">
+                  Support for local STDIO & remote HTTP MCP servers.
+                </div>
+                <button
+                  onClick={() => { onOpenSettings(); setActiveMenu(null); }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover text-ui-accent"
+                >
+                  Configure MCP Servers...
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Help Menu */}
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveMenu(activeMenu === 'help' ? null : 'help');
+              }}
+              className={`px-2 py-1 rounded hover:bg-ui-hover transition-colors ${
+                activeMenu === 'help' ? 'bg-ui-active text-white' : ''
+              }`}
+            >
+              Help
+            </button>
+            {activeMenu === 'help' && (
+              <div className="absolute left-0 top-full mt-1 w-44 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+                <button
+                  onClick={() => { onOpenShortcuts(); setActiveMenu(null); }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center gap-2"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" /> Keyboard Shortcuts
+                </button>
+              </div>
+            )}
+          </div>
+        </nav>
+      </div>
+
+      {/* Center: Document Title & Save Indicator */}
+      <div className="flex items-center gap-2 text-ui-text font-medium absolute left-1/2 -translate-x-1/2">
+        <span>{doc.name}</span>
+        {isDirty && <span className="w-1.5 h-1.5 rounded-full bg-ui-accent" title="Unsaved changes" />}
+        {autosaveStatus === 'saving' && (
+          <span className="text-[10px] text-ui-muted animate-pulse">Saving...</span>
+        )}
+        {autosaveStatus === 'saved' && (
+          <span className="text-[10px] text-emerald-400">Autosaved</span>
+        )}
+      </div>
+
+      {/* Right: Window Controls & Theme */}
+      <div className="flex items-center gap-1 titlebar-no-drag">
+        <button
+          onClick={toggleTheme}
+          title={isDarkTheme ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+          className="p-1 rounded hover:bg-ui-hover text-ui-muted hover:text-ui-text transition-colors"
+        >
+          {isDarkTheme ? <Sun className="w-3.5 h-3.5 text-yellow-400" /> : <Moon className="w-3.5 h-3.5" />}
+        </button>
+
+        {window.electronAPI && (
+          <div className="flex items-center ml-2 border-l border-ui-border pl-1">
+            <button
+              onClick={handleMinimize}
+              className="w-7 h-6 flex items-center justify-center hover:bg-ui-hover rounded text-ui-muted hover:text-ui-text"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={handleMaximize}
+              className="w-7 h-6 flex items-center justify-center hover:bg-ui-hover rounded text-ui-muted hover:text-ui-text"
+            >
+              <Square className="w-3 h-3" />
+            </button>
+            <button
+              onClick={handleClose}
+              className="w-7 h-6 flex items-center justify-center hover:bg-ui-danger hover:text-white rounded text-ui-muted"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+};
