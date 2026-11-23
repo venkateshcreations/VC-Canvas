@@ -54,6 +54,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     deleteSelected,
     groupSelected,
     ungroupSelected,
+    flattenSelected,
     frameSelected,
     bringForward,
     sendBackward,
@@ -70,6 +71,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     openPlugins,
     setActiveTool,
     updateAutoLayout,
+    copyProperties,
+    pasteProperties,
+    maskSelected,
   } = useDocumentStore();
 
   const hasSelection = selectedIds.length > 0 || !!targetNode;
@@ -291,30 +295,52 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             <span className="text-[11px] text-zinc-400">Ctrl+R</span>
           </button>
 
+          <button
+            onClick={() => {
+              maskSelected();
+              onClose();
+            }}
+            className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#0c8ce9] hover:text-white transition-colors text-left"
+          >
+            <span>Use as mask</span>
+            <span className="text-[11px] text-zinc-400">Ctrl+Alt+M</span>
+          </button>
+
+          <button
+            onClick={() => {
+              flattenSelected();
+              onClose();
+            }}
+            className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#0c8ce9] hover:text-white transition-colors text-left"
+          >
+            <span>Flatten selection</span>
+            <span className="text-[11px] text-zinc-400">Ctrl+E</span>
+          </button>
+
           <div className="h-px bg-zinc-700/60 my-1" />
 
           {/* Auto layout & Components */}
-          {isFrame && (
-            <button
-              onClick={() => {
-                if (targetNode) {
-                  const currentMode = (targetNode as any).layoutMode;
-                  updateAutoLayout(targetNode.id, {
-                    layoutMode: currentMode && currentMode !== 'none' ? 'none' : 'vertical',
-                  });
-                }
-                onClose();
-              }}
-              className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#0c8ce9] hover:text-white transition-colors text-left"
-            >
-              <span>
-                {(targetNode as any).layoutMode && (targetNode as any).layoutMode !== 'none'
-                  ? 'Remove auto layout'
-                  : 'Add auto layout'}
-              </span>
-              <span className="text-[11px] text-zinc-400">Shift+A</span>
-            </button>
-          )}
+          <button
+            onClick={() => {
+              if (targetNode && (targetNode as any).layoutMode) {
+                const currentMode = (targetNode as any).layoutMode;
+                updateAutoLayout(targetNode.id, {
+                  layoutMode: currentMode && currentMode !== 'none' ? 'none' : 'vertical',
+                });
+              } else {
+                frameSelected();
+              }
+              onClose();
+            }}
+            className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#0c8ce9] hover:text-white transition-colors text-left"
+          >
+            <span>
+              {(targetNode as any)?.layoutMode && (targetNode as any)?.layoutMode !== 'none'
+                ? 'Remove auto layout'
+                : 'Add auto layout'}
+            </span>
+            <span className="text-[11px] text-zinc-400">Shift+A</span>
+          </button>
 
           <button
             onClick={() => {
@@ -325,6 +351,28 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           >
             <span>Create component</span>
             <span className="text-[11px] text-zinc-400">Ctrl+Alt+K</span>
+          </button>
+
+          <button
+            onClick={() => {
+              copyProperties();
+              onClose();
+            }}
+            className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#0c8ce9] hover:text-white transition-colors text-left"
+          >
+            <span>Copy properties</span>
+            <span className="text-[11px] text-zinc-400">Ctrl+Alt+C</span>
+          </button>
+
+          <button
+            onClick={() => {
+              pasteProperties();
+              onClose();
+            }}
+            className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#0c8ce9] hover:text-white transition-colors text-left"
+          >
+            <span>Paste properties</span>
+            <span className="text-[11px] text-zinc-400">Ctrl+Alt+V</span>
           </button>
 
           <button

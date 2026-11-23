@@ -62,10 +62,26 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
     toggleRulers,
     snapToObjects,
     toggleSnapToObjects,
+    setProjectName,
   } = useDocumentStore();
 
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [isMaximized, setIsMaximized] = useState(false);
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [titleValue, setTitleValue] = useState(doc.name);
+
+  useEffect(() => {
+    setTitleValue(doc.name);
+  }, [doc.name]);
+
+  const handleCommitTitle = () => {
+    if (titleValue.trim() && titleValue.trim() !== doc.name) {
+      setProjectName(titleValue.trim());
+    } else {
+      setTitleValue(doc.name);
+    }
+    setIsEditingTitle(false);
+  };
 
   useEffect(() => {
     if (window.electronAPI) {
@@ -461,8 +477,33 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
       </div>
 
       {/* Center: Document Title & Save Indicator */}
-      <div className="flex items-center gap-2 text-ui-text font-medium absolute left-1/2 -translate-x-1/2">
-        <span>{doc.name}</span>
+      <div className="flex items-center gap-2 text-ui-text font-medium absolute left-1/2 -translate-x-1/2 titlebar-no-drag">
+        {isEditingTitle ? (
+          <input
+            type="text"
+            value={titleValue}
+            autoFocus
+            onChange={(e) => setTitleValue(e.target.value)}
+            onBlur={handleCommitTitle}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleCommitTitle();
+              else if (e.key === 'Escape') {
+                setTitleValue(doc.name);
+                setIsEditingTitle(false);
+              }
+            }}
+            className="bg-black/60 border border-ui-accent rounded px-2 py-0.5 text-xs text-white outline-none font-medium text-center min-w-[120px]"
+          />
+        ) : (
+          <button
+            onClick={() => setIsEditingTitle(true)}
+            className="px-2 py-0.5 rounded hover:bg-ui-hover hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer group"
+            title="Click to rename project"
+          >
+            <span>{doc.name}</span>
+            <span className="text-[10px] text-ui-muted opacity-0 group-hover:opacity-100 transition-opacity">✎</span>
+          </button>
+        )}
         {isDirty && <span className="w-1.5 h-1.5 rounded-full bg-ui-accent" title="Unsaved changes" />}
         {autosaveStatus === 'saving' && (
           <span className="text-[10px] text-ui-muted animate-pulse">Saving...</span>

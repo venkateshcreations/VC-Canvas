@@ -477,21 +477,49 @@ export class CanvasEngine {
     node: ComponentNode,
     visibleWorld: { x: number; y: number; width: number; height: number }
   ) {
-    // Component Header Label in purple
+    // 1. Component Header Label in Figma purple ❖
     ctx.font = 'bold 11px Inter, sans-serif';
     ctx.fillStyle = '#a855f7';
-    ctx.fillText(node.name, node.x, node.y - 6);
+    ctx.fillText(`❖ ${node.name}`, node.x, node.y - 6);
 
-    // Subtle component boundary
-    ctx.strokeStyle = 'rgba(168, 85, 247, 0.4)';
+    // 2. Render Component Background / Fills
+    if (node.fills && node.fills.length > 0) {
+      for (const fill of node.fills) {
+        if (!fill.visible) continue;
+        ctx.fillStyle = PaintEffectsEngine.getFillStyle(
+          ctx,
+          fill,
+          node.x,
+          node.y,
+          node.width,
+          node.height
+        );
+        ctx.fillRect(node.x, node.y, node.width, node.height);
+      }
+    } else if ((node as any).backgroundColor) {
+      ctx.fillStyle = (node as any).backgroundColor;
+      ctx.fillRect(node.x, node.y, node.width, node.height);
+    }
+
+    // 3. Subtle component purple boundary
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.5)';
     ctx.lineWidth = 1;
     ctx.strokeRect(node.x, node.y, node.width, node.height);
 
     if (node.children && node.children.length > 0) {
+      if ((node as any).clipContent) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(node.x, node.y, node.width, node.height);
+        ctx.clip();
+      }
       for (const child of node.children) {
         if (child.visible) {
           this.renderNode(ctx, child, visibleWorld);
         }
+      }
+      if ((node as any).clipContent) {
+        ctx.restore();
       }
     }
   }
@@ -501,20 +529,48 @@ export class CanvasEngine {
     node: InstanceNode,
     visibleWorld: { x: number; y: number; width: number; height: number }
   ) {
-    // Instance Header Label in cyan/purple
+    // 1. Instance Header Label in cyan/purple ◇
     ctx.font = '11px Inter, sans-serif';
     ctx.fillStyle = '#8b5cf6';
-    ctx.fillText(node.name, node.x, node.y - 6);
+    ctx.fillText(`◇ ${node.name}`, node.x, node.y - 6);
 
-    ctx.strokeStyle = 'rgba(139, 92, 246, 0.3)';
+    // 2. Render Instance Background / Fills
+    if (node.fills && node.fills.length > 0) {
+      for (const fill of node.fills) {
+        if (!fill.visible) continue;
+        ctx.fillStyle = PaintEffectsEngine.getFillStyle(
+          ctx,
+          fill,
+          node.x,
+          node.y,
+          node.width,
+          node.height
+        );
+        ctx.fillRect(node.x, node.y, node.width, node.height);
+      }
+    } else if ((node as any).backgroundColor) {
+      ctx.fillStyle = (node as any).backgroundColor;
+      ctx.fillRect(node.x, node.y, node.width, node.height);
+    }
+
+    ctx.strokeStyle = 'rgba(139, 92, 246, 0.4)';
     ctx.lineWidth = 1;
     ctx.strokeRect(node.x, node.y, node.width, node.height);
 
     if (node.children && node.children.length > 0) {
+      if ((node as any).clipContent) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(node.x, node.y, node.width, node.height);
+        ctx.clip();
+      }
       for (const child of node.children) {
         if (child.visible) {
           this.renderNode(ctx, child, visibleWorld);
         }
+      }
+      if ((node as any).clipContent) {
+        ctx.restore();
       }
     }
   }

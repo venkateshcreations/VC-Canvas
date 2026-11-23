@@ -264,19 +264,23 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
       cursor: isInteractive ? 'pointer' : 'default',
     };
 
-    // Node background fill
-    if (node.fills && node.fills.length > 0) {
-      const primaryFill = node.fills.find((f) => f.visible);
-      if (primaryFill && primaryFill.color) {
-        style.backgroundColor = primaryFill.color;
+    // Node background fill (only for shapes, frames, and components - never for text, group, or vector paths!)
+    if (node.type !== 'text' && node.type !== 'group' && node.type !== 'path') {
+      if (node.fills && node.fills.length > 0) {
+        const primaryFill = node.fills.find((f) => f.visible !== false);
+        if (primaryFill && primaryFill.color) {
+          style.backgroundColor = primaryFill.color;
+        }
+      } else if (node.type === 'frame' && (node as FrameNode).backgroundColor) {
+        style.backgroundColor = (node as FrameNode).backgroundColor;
+      } else if (node.type === 'rectangle') {
+        style.backgroundColor = '#0d99ff';
       }
-    } else if (node.type === 'rectangle') {
-      style.backgroundColor = '#0d99ff';
     }
 
     // Node stroke
     if (node.strokes && node.strokes.length > 0) {
-      const primaryStroke = node.strokes.find((s) => s.visible);
+      const primaryStroke = node.strokes.find((s) => s.visible !== false);
       if (primaryStroke) {
         style.border = `${primaryStroke.width}px ${primaryStroke.style || 'solid'} ${primaryStroke.color}`;
       }
@@ -311,16 +315,26 @@ export const PrototypePlayer: React.FC<PrototypePlayerProps> = ({ isOpen, onClos
               fontSize: `${(node as TextNode).fontSize || 14}px`,
               fontFamily: (node as TextNode).fontFamily || 'Inter, sans-serif',
               fontWeight: (node as TextNode).fontWeight || 400,
-              color: node.fills?.[0]?.color || '#111827',
+              color: node.fills?.find((f) => f.visible !== false)?.color || '#ffffff',
               textAlign: ((node as TextNode).textAlign as any) || 'left',
               lineHeight: (node as TextNode).lineHeight ? `${(node as TextNode).lineHeight}px` : 'normal',
+              letterSpacing: (node as TextNode).letterSpacing ? `${(node as TextNode).letterSpacing}px` : undefined,
               width: '100%',
-              height: '100%',
+              minHeight: '100%',
               display: 'flex',
-              alignItems: 'center',
+              alignItems: 'flex-start',
+              justifyContent:
+                (node as TextNode).textAlign === 'center'
+                  ? 'center'
+                  : (node as TextNode).textAlign === 'right'
+                  ? 'flex-end'
+                  : 'flex-start',
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+              overflow: 'visible',
             }}
           >
-            {(node as TextNode).text}
+            {(node as TextNode).text ?? ''}
           </div>
         )}
 

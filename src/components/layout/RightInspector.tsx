@@ -124,6 +124,135 @@ const FlipVerticalIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5
   </svg>
 );
 
+// Scrubbable Number Input with <---> Drag Scrubbing & Hidden Native Spinners
+interface ScrubbableNumberInputProps {
+  label: React.ReactNode;
+  value: number;
+  onChange: (val: number) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+  slider?: boolean;
+  className?: string;
+}
+
+const ScrubbableNumberInput: React.FC<ScrubbableNumberInputProps> = ({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  step = 1,
+  unit,
+  slider = false,
+  className = '',
+}) => {
+  const [localVal, setLocalVal] = useState(String(Math.round(value)));
+  const isDragging = React.useRef(false);
+  const startX = React.useRef(0);
+  const startVal = React.useRef(value);
+
+  React.useEffect(() => {
+    setLocalVal(String(Math.round(value)));
+  }, [value]);
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    isDragging.current = true;
+    startX.current = e.clientX;
+    startVal.current = value;
+    try {
+      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {}
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!isDragging.current) return;
+    const dx = e.clientX - startX.current;
+    const factor = e.shiftKey ? 10 : 1;
+    let next = startVal.current + Math.round(dx / 2) * step * factor;
+    if (min !== undefined) next = Math.max(min, next);
+    if (max !== undefined) next = Math.min(max, next);
+    onChange(next);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent) => {
+    if (isDragging.current) {
+      isDragging.current = false;
+      try {
+        (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+      } catch {}
+    }
+  };
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setLocalVal(e.target.value);
+    const n = Number(e.target.value);
+    if (!isNaN(n)) {
+      let clamped = n;
+      if (min !== undefined) clamped = Math.max(min, clamped);
+      if (max !== undefined) clamped = Math.min(max, clamped);
+      onChange(clamped);
+    }
+  };
+
+  const handleBlur = () => {
+    const n = Number(localVal);
+    if (isNaN(n)) {
+      setLocalVal(String(Math.round(value)));
+    } else {
+      let clamped = n;
+      if (min !== undefined) clamped = Math.max(min, clamped);
+      if (max !== undefined) clamped = Math.min(max, clamped);
+      onChange(clamped);
+      setLocalVal(String(Math.round(clamped)));
+    }
+  };
+
+  return (
+    <div className={`flex flex-col gap-1 ${className}`}>
+      <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2 py-1.5 focus-within:border-[#0c8ce9] transition-colors">
+        {/* Scrubbable label with horizontal resize cursor */}
+        <div
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          className="text-zinc-400 font-mono text-xs select-none cursor-ew-resize hover:text-white flex items-center gap-0.5 pr-1.5 shrink-0"
+          title="Drag horizontally <---> to adjust value"
+        >
+          {label}
+        </div>
+        <input
+          type="number"
+          min={min}
+          max={max}
+          step={step}
+          value={localVal}
+          onChange={handleInputChange}
+          onBlur={handleBlur}
+          className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+        />
+        {unit && <span className="text-zinc-400 text-xs ml-0.5 select-none">{unit}</span>}
+      </div>
+
+      {/* Visual Slider Bar if slider is enabled */}
+      {slider && (
+        <div className="flex items-center gap-2 px-1 py-0.5">
+          <input
+            type="range"
+            min={min ?? 0}
+            max={max ?? 100}
+            step={step}
+            value={value}
+            onChange={(e) => onChange(Number(e.target.value))}
+            className="w-full h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-[#0c8ce9]"
+          />
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const RightInspector: React.FC = () => {
   const {
     document: doc,
@@ -143,6 +272,9 @@ export const RightInspector: React.FC = () => {
     isDarkTheme,
     toggleTheme,
     createComponentFromSelection,
+    activeTool,
+    createFrameFromPreset,
+    setCanvasBackgroundColor,
   } = useDocumentStore();
 
   const [inspectorTab, setInspectorTab] = useState<'design' | 'prototype' | 'code' | 'a11y'>('design');
@@ -421,23 +553,113 @@ export const RightInspector: React.FC = () => {
       {/* 3. INSPECTOR BODY */}
       <div className="flex-1 overflow-y-auto divide-y divide-white/10">
         {!selectedNode ? (
-          /* Blank state: Canvas / Page Properties */
+          /* When creating a frame or no selection: Show Device Presets and Page Settings */
           <div className="p-3.5 flex flex-col gap-4">
-            <div className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">
-              Page Properties
-            </div>
-            <div className="p-2.5 rounded-lg bg-zinc-800/40 border border-white/5 flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-400">Background</span>
-                <div className="flex items-center gap-1.5">
-                  <div className="w-4 h-4 rounded border border-white/20 bg-[#1e1e1e]" />
-                  <span className="font-mono text-[11px] text-zinc-300">#1E1E1E</span>
+            {activeTool === 'frame' ? (
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-zinc-300 uppercase tracking-wider">
+                    Frame Presets
+                  </span>
+                  <span className="text-[10px] text-zinc-500">Click to place</span>
+                </div>
+                <div className="flex flex-col gap-3">
+                  {(['Desktop', 'Tablet', 'Mobile', 'Social'] as const).map((cat) => (
+                    <div key={cat} className="flex flex-col gap-1">
+                      <span className="text-[10px] font-semibold text-zinc-400">{cat}</span>
+                      <div className="flex flex-col gap-1">
+                        {FRAME_PRESETS.filter((p) => p.category === cat).map((preset) => (
+                          <button
+                            key={preset.id}
+                            onClick={() => createFrameFromPreset(preset)}
+                            className="flex items-center justify-between p-2 rounded-lg bg-zinc-800/40 hover:bg-zinc-700/60 border border-white/5 transition-colors text-left"
+                          >
+                            <span className="text-xs text-zinc-200 font-medium">{preset.name}</span>
+                            <span className="text-[10px] font-mono text-zinc-400">
+                              {preset.width} × {preset.height}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
-            </div>
-            <div className="mt-6 text-center text-zinc-500 text-xs">
-              Select any frame or element on the canvas to inspect its operational properties.
-            </div>
+            ) : (
+              <div className="flex flex-col gap-4">
+                <div className="text-[11px] font-semibold text-zinc-300 uppercase tracking-wider">
+                  Page Properties
+                </div>
+
+                {/* Canvas Background Color Picker */}
+                <div className="p-3 rounded-lg bg-zinc-800/50 border border-white/5 flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-zinc-400 text-xs">Canvas Color</span>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={activePage.backgroundColor || '#1e1e1e'}
+                        onChange={(e) => setCanvasBackgroundColor(e.target.value)}
+                        className="w-5 h-5 rounded cursor-pointer border border-white/20 bg-transparent p-0"
+                      />
+                      <span className="font-mono text-xs text-zinc-200 uppercase">
+                        {activePage.backgroundColor || '#1E1E1E'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Swatches */}
+                  <div className="flex items-center gap-2 pt-1 border-t border-white/5">
+                    <span className="text-[10px] text-zinc-500">Presets:</span>
+                    {[
+                      { color: '#1e1e1e', label: 'Dark' },
+                      { color: '#2c2c2e', label: 'Slate' },
+                      { color: '#f5f5f7', label: 'Light' },
+                      { color: '#ffffff', label: 'White' },
+                    ].map((swatch) => (
+                      <button
+                        key={swatch.color}
+                        onClick={() => setCanvasBackgroundColor(swatch.color)}
+                        className="w-4 h-4 rounded-full border border-white/20 transition-transform hover:scale-110"
+                        style={{ backgroundColor: swatch.color }}
+                        title={swatch.label}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Quick Add Common Frame */}
+                <div className="flex flex-col gap-2">
+                  <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+                    Quick Frame Presets
+                  </span>
+                  <div className="grid grid-cols-1 gap-1.5">
+                    {[
+                      { name: 'Desktop 1440', width: 1440, height: 1024 },
+                      { name: 'MacBook Air', width: 1280, height: 832 },
+                      { name: 'iPhone 16 Pro', width: 402, height: 874 },
+                    ].map((p) => (
+                      <button
+                        key={p.name}
+                        onClick={() => createFrameFromPreset(p as any)}
+                        className="flex items-center justify-between p-2 rounded-lg bg-zinc-800/40 hover:bg-[#0c8ce9]/20 hover:border-[#0c8ce9]/50 border border-white/5 transition-all text-left"
+                      >
+                        <span className="text-xs text-zinc-200">{p.name}</span>
+                        <span className="text-[10px] font-mono text-zinc-400">
+                          {p.width} × {p.height}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-lg bg-zinc-800/30 border border-white/5 text-center text-zinc-500 text-xs">
+                  Tip: Press <kbd className="px-1 py-0.5 bg-zinc-800 rounded text-zinc-300">F</kbd> for Frame,{' '}
+                  <kbd className="px-1 py-0.5 bg-zinc-800 rounded text-zinc-300">R</kbd> for Rectangle,{' '}
+                  <kbd className="px-1 py-0.5 bg-zinc-800 rounded text-zinc-300">T</kbd> for Text.
+                </div>
+              </div>
+            )}
           </div>
         ) : inspectorTab === 'prototype' ? (
           /* Prototype tab */
@@ -556,6 +778,97 @@ export const RightInspector: React.FC = () => {
               </div>
             </div>
 
+            {/* SECTION: COMPONENT (Master) */}
+            {isComp && (
+              <div className="p-3 bg-purple-950/20 border-b border-purple-500/20 flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-purple-400 font-semibold text-xs">
+                    <Component className="w-4 h-4" />
+                    <span>Component</span>
+                  </div>
+                  <span className="text-[10px] bg-purple-500/20 text-purple-300 px-1.5 py-0.5 rounded">Master</span>
+                </div>
+                <span className="text-zinc-200 font-medium text-xs truncate">{selectedNode.name}</span>
+
+                <div className="grid grid-cols-2 gap-2 mt-1">
+                  <button
+                    onClick={() => insertComponentInstance((selectedNode as ComponentNode).componentId)}
+                    className="flex items-center justify-center gap-1.5 py-1.5 px-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-xs font-medium transition-all shadow-sm"
+                    title="Create another instance of this component on the canvas"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Instance</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      const master = selectedNode as ComponentNode;
+                      insertComponentInstance(master.componentId);
+                    }}
+                    className="flex items-center justify-center gap-1.5 py-1.5 px-2 bg-zinc-800 hover:bg-zinc-700 text-purple-300 rounded-lg text-xs font-medium border border-purple-500/30 transition-all"
+                    title="Add new component variant"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Variant</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* SECTION: INSTANCE */}
+            {isInst && (
+              <div className="p-3 bg-cyan-950/20 border-b border-cyan-500/20 flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-cyan-400 font-semibold text-xs">
+                    <Component className="w-4 h-4" />
+                    <span>Instance</span>
+                  </div>
+                  <button
+                    onClick={detachSelectedInstance}
+                    className="text-[10px] bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white px-2 py-0.5 rounded border border-white/10"
+                    title="Detach instance into normal frame"
+                  >
+                    Detach Instance
+                  </button>
+                </div>
+                <span className="text-zinc-200 font-medium text-xs truncate">{selectedNode.name}</span>
+
+                <div className="grid grid-cols-2 gap-2 mt-1">
+                  <button
+                    onClick={() => insertComponentInstance((selectedNode as InstanceNode).componentId)}
+                    className="flex items-center justify-center gap-1.5 py-1.5 px-2 bg-[#0c8ce9] hover:bg-[#007be5] text-white rounded-lg text-xs font-medium transition-all shadow-sm"
+                    title="Duplicate this component instance"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Duplicate +</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      for (const page of doc.pages) {
+                        const findComp = (list: SceneNode[]): SceneNode | null => {
+                          for (const item of list) {
+                            if (item.type === 'component' && (item as ComponentNode).componentId === (selectedNode as InstanceNode).componentId) return item;
+                            if (item.children) {
+                              const found = findComp(item.children);
+                              if (found) return found;
+                            }
+                          }
+                          return null;
+                        };
+                        const master = findComp(page.nodes);
+                        if (master) {
+                          setSelectedIds([master.id]);
+                          break;
+                        }
+                      }
+                    }}
+                    className="flex items-center justify-center gap-1 py-1.5 px-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg text-xs font-medium border border-white/10 transition-all truncate"
+                  >
+                    <span>Main Component</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* SECTION 1: POSITION (Alignment, X/Y, Rotation/Flip) */}
             <div className="p-3 flex flex-col gap-2.5">
               <span className="text-[11px] font-semibold text-zinc-300">Position</span>
@@ -582,39 +895,29 @@ export const RightInspector: React.FC = () => {
                 </button>
               </div>
 
-              {/* Position Inputs: X & Y */}
+              {/* Position Inputs: X & Y with Scrubbable Dragging */}
               <div className="grid grid-cols-2 gap-2">
-                <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
-                  <span className="text-zinc-400 font-mono text-xs w-4">X</span>
-                  <input
-                    type="number"
-                    value={Math.round(selectedNode.x)}
-                    onChange={(e) => updateNode(selectedNode.id, { x: Number(e.target.value) })}
-                    className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
-                  />
-                </div>
-                <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
-                  <span className="text-zinc-400 font-mono text-xs w-4">Y</span>
-                  <input
-                    type="number"
-                    value={Math.round(selectedNode.y)}
-                    onChange={(e) => updateNode(selectedNode.id, { y: Number(e.target.value) })}
-                    className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
-                  />
-                </div>
+                <ScrubbableNumberInput
+                  label="X"
+                  value={Math.round(selectedNode.x)}
+                  onChange={(val) => updateNode(selectedNode.id, { x: val })}
+                />
+                <ScrubbableNumberInput
+                  label="Y"
+                  value={Math.round(selectedNode.y)}
+                  onChange={(val) => updateNode(selectedNode.id, { y: val })}
+                />
               </div>
 
               {/* Rotation & Flip Controls */}
               <div className="flex items-center gap-2">
-                <div className="flex-1 flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
-                  <span className="text-zinc-400 text-xs mr-1 font-mono">∠</span>
-                  <input
-                    type="number"
+                <div className="flex-1">
+                  <ScrubbableNumberInput
+                    label="∠"
                     value={Math.round(selectedNode.rotation || 0)}
-                    onChange={(e) => updateNode(selectedNode.id, { rotation: Number(e.target.value) })}
-                    className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
+                    onChange={(val) => updateNode(selectedNode.id, { rotation: val })}
+                    unit="°"
                   />
-                  <span className="text-zinc-400 text-xs ml-0.5">°</span>
                 </div>
 
                 <div className="flex items-center gap-1 bg-zinc-800/40 p-1 rounded-lg border border-white/5 text-zinc-400">
@@ -749,26 +1052,20 @@ export const RightInspector: React.FC = () => {
                 </div>
               )}
 
-              {/* Dimensions W & H */}
+              {/* Dimensions W & H with Scrubbable Dragging */}
               <div className="grid grid-cols-2 gap-2">
-                <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
-                  <span className="text-zinc-400 font-mono text-xs w-4">W</span>
-                  <input
-                    type="number"
-                    value={Math.round(selectedNode.width)}
-                    onChange={(e) => updateNode(selectedNode.id, { width: Math.max(1, Number(e.target.value)) })}
-                    className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
-                  />
-                </div>
-                <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
-                  <span className="text-zinc-400 font-mono text-xs w-4">H</span>
-                  <input
-                    type="number"
-                    value={Math.round(selectedNode.height)}
-                    onChange={(e) => updateNode(selectedNode.id, { height: Math.max(1, Number(e.target.value)) })}
-                    className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
-                  />
-                </div>
+                <ScrubbableNumberInput
+                  label="W"
+                  value={Math.round(selectedNode.width)}
+                  onChange={(val) => updateNode(selectedNode.id, { width: Math.max(1, val) })}
+                  min={1}
+                />
+                <ScrubbableNumberInput
+                  label="H"
+                  value={Math.round(selectedNode.height)}
+                  onChange={(val) => updateNode(selectedNode.id, { height: Math.max(1, val) })}
+                  min={1}
+                />
               </div>
 
               {/* Checkbox: Clip Content */}
@@ -785,7 +1082,7 @@ export const RightInspector: React.FC = () => {
               )}
             </div>
 
-            {/* SECTION 3: APPEARANCE (Opacity, Corner radius) */}
+            {/* SECTION 3: APPEARANCE (Opacity & Corner Radius with Horizontal Sliders <--->) */}
             <div className="p-3 flex flex-col gap-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-zinc-300">Appearance</span>
@@ -795,32 +1092,27 @@ export const RightInspector: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                {/* Opacity */}
-                <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
-                  <span className="text-zinc-400 text-[10px] w-12">Opacity</span>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={Math.round((selectedNode.opacity ?? 1) * 100)}
-                    onChange={(e) => updateNode(selectedNode.id, { opacity: Math.max(0, Math.min(100, Number(e.target.value))) / 100 })}
-                    className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
-                  />
-                  <span className="text-zinc-400 text-xs ml-0.5">%</span>
-                </div>
+                {/* Opacity with Slider */}
+                <ScrubbableNumberInput
+                  label="Opacity"
+                  value={Math.round((selectedNode.opacity ?? 1) * 100)}
+                  onChange={(val) => updateNode(selectedNode.id, { opacity: Math.max(0, Math.min(100, val)) / 100 })}
+                  min={0}
+                  max={100}
+                  unit="%"
+                  slider={true}
+                />
 
-                {/* Corner radius */}
-                <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
-                  <span className="text-zinc-400 text-[10px] w-12">Radius</span>
-                  <input
-                    type="number"
-                    min="0"
-                    value={getCornerRadii()[0]}
-                    onChange={(e) => setUnifiedRadius(Number(e.target.value))}
-                    className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs"
-                  />
-                  <span className="text-zinc-400 text-xs ml-0.5">px</span>
-                </div>
+                {/* Corner radius with Slider */}
+                <ScrubbableNumberInput
+                  label="Radius"
+                  value={getCornerRadii()[0]}
+                  onChange={(val) => setUnifiedRadius(val)}
+                  min={0}
+                  max={200}
+                  unit="px"
+                  slider={true}
+                />
               </div>
             </div>
 

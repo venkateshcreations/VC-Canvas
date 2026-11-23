@@ -56,6 +56,8 @@ interface DocumentState {
 
   // Project Lifecycle Actions
   newProject: (name?: string) => void;
+  setProjectName: (name: string) => void;
+  setCanvasBackgroundColor: (color: string) => void;
   loadProject: (doc: CanvasForgeDocument, filePath?: string) => void;
   saveProjectLocally: (forceDialog?: boolean) => Promise<boolean>;
   openProjectLocally: () => Promise<boolean>;
@@ -123,6 +125,7 @@ interface DocumentState {
   // Grouping & Organization
   groupSelected: () => void;
   ungroupSelected: () => void;
+  flattenSelected: () => void;
   frameSelected: () => void;
 
   // Duplication & Clipboard
@@ -132,6 +135,16 @@ interface DocumentState {
   paste: () => void;
   pasteAt: (worldX?: number, worldY?: number, parentId?: string) => void;
   pasteToReplace: () => void;
+  copiedProperties: {
+    fills?: Paint[];
+    strokes?: Stroke[];
+    effects?: Effect[];
+    opacity?: number;
+    cornerRadius?: number | number[];
+  } | null;
+  copyProperties: () => void;
+  pasteProperties: () => void;
+  maskSelected: () => void;
 
   // Transform & Quick Edit
   flipHorizontalSelected: () => void;
@@ -176,6 +189,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   selectedIds: [],
   hoveredId: null,
   clipboard: [],
+  copiedProperties: null,
 
   activeGuides: [],
   showRulers: true,
@@ -204,6 +218,38 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       viewport: { panX: 80, panY: 80, zoom: 0.65 },
       autosaveStatus: 'idle',
     });
+  },
+
+  setProjectName: (name: string) => {
+    const { document } = get();
+    const trimmed = name.trim();
+    if (!trimmed || trimmed === document.name) return;
+    history.push(document);
+    set({
+      document: {
+        ...document,
+        name: trimmed,
+        updatedAt: Date.now(),
+      },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  setCanvasBackgroundColor: (color: string) => {
+    const { document } = get();
+    history.push(document);
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const updatedPages = document.pages.map((p) => (p.id === activePage.id ? { ...p, backgroundColor: color } : p));
+    set({
+      document: {
+        ...document,
+        pages: updatedPages,
+        updatedAt: Date.now(),
+      },
+      isDirty: true,
+    });
+    get().triggerAutosave();
   },
 
   loadProject: (doc: CanvasForgeDocument, filePath?: string) => {
@@ -504,9 +550,28 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       });
     };
 
+    const syncGroupBounds = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((node) => {
+        const withChildren = node.children ? { ...node, children: syncGroupBounds(node.children) } : node;
+        if (withChildren.type === 'group' && withChildren.children && withChildren.children.length > 0) {
+          const b = TransformManager.getCollectiveBounds(withChildren.children);
+          if (b) {
+            return {
+              ...withChildren,
+              x: b.x,
+              y: b.y,
+              width: Math.max(1, b.width),
+              height: Math.max(1, b.height),
+            };
+          }
+        }
+        return withChildren;
+      });
+    };
+
     let updatedPages = document.pages.map((page) => ({
       ...page,
-      nodes: AutoLayoutEngine.runPageLayoutPass(updateInList(page.nodes)),
+      nodes: AutoLayoutEngine.runPageLayoutPass(syncGroupBounds(updateInList(page.nodes))),
     }));
 
     // If an edited node was a ComponentNode or belongs to one, sync all instances across the document!
@@ -1202,6 +1267,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       id: groupId,
       name: `Group ${Math.floor(Math.random() * 1000)}`,
       type: 'group',
+      parentId: nodesToGroup[0]?.parentId,
       x: bounds.x,
       y: bounds.y,
       width: bounds.width,
@@ -1246,6 +1312,120 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         pages: updatedPages,
       },
       selectedIds: [groupId],
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  // Flatten Selection (Ctrl+E in Figma: Combines selected layers into a single vector path node)
+  flattenSelected: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+
+    const findNodesRecursive = (nodes: SceneNode[], ids: string[]): SceneNode[] => {
+      const res: SceneNode[] = [];
+      for (const n of nodes) {
+        if (ids.includes(n.id)) res.push(n);
+        if (n.children) res.push(...findNodesRecursive(n.children, ids));
+      }
+      return res;
+    };
+
+    const selectedNodes = findNodesRecursive(activePage.nodes, selectedIds);
+    if (selectedNodes.length === 0) return;
+
+    history.push(document);
+
+    const bounds = TransformManager.getCollectiveBounds(selectedNodes);
+    if (!bounds) return;
+
+    // Convert all selected nodes and nested children to SVG path segments relative to bounds
+    const extractSvgPaths = (nodes: SceneNode[]): string[] => {
+      const paths: string[] = [];
+      for (const n of nodes) {
+        const rx = n.x - bounds.x;
+        const ry = n.y - bounds.y;
+        if (n.type === 'path') {
+          const pn = n as PathNode;
+          if (pn.pathData) {
+            paths.push(VectorShapeRenderer.translateSvgPath(pn.pathData, rx, ry));
+          }
+        } else if (n.type === 'rectangle') {
+          paths.push(`M ${rx} ${ry} h ${n.width} v ${n.height} h ${-n.width} Z`);
+        } else if (n.type === 'ellipse') {
+          const cx = rx + n.width / 2;
+          const cy = ry + n.height / 2;
+          const r1 = n.width / 2;
+          const r2 = n.height / 2;
+          paths.push(`M ${cx - r1} ${cy} a ${r1} ${r2} 0 1 0 ${r1 * 2} 0 a ${r1} ${r2} 0 1 0 ${-r1 * 2} 0 Z`);
+        } else if (n.type === 'line' || n.type === 'arrow') {
+          paths.push(`M ${rx} ${ry} L ${rx + n.width} ${ry + n.height}`);
+        } else if (n.children && n.children.length > 0) {
+          paths.push(...extractSvgPaths(n.children));
+        } else {
+          paths.push(`M ${rx} ${ry} h ${n.width} v ${n.height} h ${-n.width} Z`);
+        }
+      }
+      return paths;
+    };
+
+    const combinedPathData = extractSvgPaths(selectedNodes).join(' ');
+    const primaryFill = selectedNodes.find((n) => n.fills && n.fills.length > 0)?.fills || [
+      { id: 'f_flat', type: 'solid', color: '#0d99ff', opacity: 1, visible: true },
+    ];
+    const primaryStroke = selectedNodes.find((n) => n.strokes && n.strokes.length > 0)?.strokes || [];
+
+    const flattenedId = `flattened_${Date.now()}`;
+    const flattenedNode: PathNode = {
+      id: flattenedId,
+      name: selectedNodes.length === 1 ? `${selectedNodes[0].name} (Flattened)` : 'Vector',
+      type: 'path',
+      parentId: selectedNodes[0]?.parentId,
+      x: bounds.x,
+      y: bounds.y,
+      width: Math.max(1, bounds.width),
+      height: Math.max(1, bounds.height),
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      pathData: combinedPathData || `M 0 0 h ${bounds.width} v ${bounds.height} h ${-bounds.width} Z`,
+      fills: primaryFill,
+      strokes: primaryStroke,
+      effects: [],
+    };
+
+    let inserted = false;
+    const processList = (nodes: SceneNode[]): SceneNode[] => {
+      const directMatches = nodes.filter((n) => selectedIds.includes(n.id));
+      if (directMatches.length > 0 && !inserted) {
+        inserted = true;
+        const firstIdx = nodes.findIndex((n) => selectedIds.includes(n.id));
+        const filtered = nodes.filter((n) => !selectedIds.includes(n.id));
+        filtered.splice(firstIdx, 0, flattenedNode);
+        return filtered.map((n) => (n.children ? { ...n, children: processList(n.children) } : n));
+      }
+      return nodes.map((n) => (n.children ? { ...n, children: processList(n.children) } : n));
+    };
+
+    const newNodes = processList(activePage.nodes);
+
+    const updatedPages = document.pages.map((page) => {
+      if (page.id === activePage.id) {
+        return { ...page, nodes: newNodes };
+      }
+      return page;
+    });
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      selectedIds: [flattenedId],
       isDirty: true,
     });
     get().triggerAutosave();
@@ -1450,16 +1630,27 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   // Clipboard
   copySelected: () => {
     const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
     const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
-    const findNodesRecursive = (nodes: SceneNode[]): SceneNode[] => {
+
+    // Figma Standard: Only copy top-level selected nodes.
+    // If a container (group or frame) is selected, its children are preserved inside it and never duplicated at root!
+    const findTopLevelSelected = (nodes: SceneNode[], ancestorSelected: boolean = false): SceneNode[] => {
       const res: SceneNode[] = [];
       for (const n of nodes) {
-        if (selectedIds.includes(n.id)) res.push(n);
-        if (n.children) res.push(...findNodesRecursive(n.children));
+        const isSelected = selectedIds.includes(n.id);
+        if (isSelected && !ancestorSelected) {
+          res.push(n);
+          // Children are already inside n, do not collect them separately!
+          continue;
+        }
+        if (n.children && n.children.length > 0) {
+          res.push(...findTopLevelSelected(n.children, ancestorSelected || isSelected));
+        }
       }
       return res;
     };
-    const toCopy = findNodesRecursive(activePage.nodes);
+    const toCopy = findTopLevelSelected(activePage.nodes);
     if (toCopy.length > 0) {
       set({ clipboard: JSON.parse(JSON.stringify(toCopy)) });
     }
@@ -1584,6 +1775,48 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       isDirty: true,
     });
     get().triggerAutosave();
+  },
+
+  copyProperties: () => {
+    const { selectedIds, findNode } = get();
+    if (selectedIds.length === 0) return;
+    const node = findNode(selectedIds[0]);
+    if (!node) return;
+    set({
+      copiedProperties: {
+        fills: node.fills ? JSON.parse(JSON.stringify(node.fills)) : undefined,
+        strokes: node.strokes ? JSON.parse(JSON.stringify(node.strokes)) : undefined,
+        effects: node.effects ? JSON.parse(JSON.stringify(node.effects)) : undefined,
+        opacity: node.opacity,
+        cornerRadius: (node as any).cornerRadius,
+      },
+    });
+  },
+
+  pasteProperties: () => {
+    const { selectedIds, copiedProperties, updateNode, document } = get();
+    if (selectedIds.length === 0 || !copiedProperties) return;
+    history.push(document);
+    for (const id of selectedIds) {
+      const updates: Partial<SceneNode> = {};
+      if (copiedProperties.fills !== undefined) updates.fills = JSON.parse(JSON.stringify(copiedProperties.fills));
+      if (copiedProperties.strokes !== undefined) updates.strokes = JSON.parse(JSON.stringify(copiedProperties.strokes));
+      if (copiedProperties.effects !== undefined) updates.effects = JSON.parse(JSON.stringify(copiedProperties.effects));
+      if (copiedProperties.opacity !== undefined) updates.opacity = copiedProperties.opacity;
+      if (copiedProperties.cornerRadius !== undefined) (updates as any).cornerRadius = copiedProperties.cornerRadius;
+      updateNode(id, updates, true);
+    }
+    get().triggerAutosave();
+  },
+
+  maskSelected: () => {
+    const { selectedIds, findNode, updateNode } = get();
+    for (const id of selectedIds) {
+      const n = findNode(id);
+      if (n) {
+        updateNode(id, { isMask: !(n as any).isMask } as any);
+      }
+    }
   },
 
   findNode: (id: string): SceneNode | null => {

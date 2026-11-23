@@ -100,6 +100,55 @@ export const AppLayout: React.FC = () => {
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'd') {
         e.preventDefault();
         store.duplicateSelected();
+      } else if (isCmdOrCtrl && e.altKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        store.copyProperties();
+      } else if (isCmdOrCtrl && e.altKey && e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        store.pasteProperties();
+      } else if (isCmdOrCtrl && e.altKey && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        store.maskSelected();
+      } else if (isCmdOrCtrl && e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/png,image/jpeg,image/webp,image/svg+xml';
+        input.onchange = (ev: Event) => {
+          const file = (ev.target as HTMLInputElement).files?.[0];
+          if (file) {
+            const reader = new FileReader();
+            reader.onload = () => {
+              if (reader.result) {
+                const img = new Image();
+                img.onload = () => {
+                  const newId = `img_${Date.now()}`;
+                  store.addNode({
+                    id: newId,
+                    name: file.name.replace(/\.[^/.]+$/, ''),
+                    type: 'image',
+                    x: Math.round(-store.viewport.panX / store.viewport.zoom + 100),
+                    y: Math.round(-store.viewport.panY / store.viewport.zoom + 100),
+                    width: Math.min(600, img.width || 400),
+                    height: Math.min(600, (img.width ? (600 / img.width) * img.height : 400)),
+                    rotation: 0,
+                    opacity: 1,
+                    visible: true,
+                    locked: false,
+                    src: reader.result as string,
+                    fills: [],
+                    strokes: [],
+                    effects: [],
+                  });
+                  store.setSelectedIds([newId]);
+                };
+                img.src = reader.result as string;
+              }
+            };
+            reader.readAsDataURL(file);
+          }
+        };
+        input.click();
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'c') {
         e.preventDefault();
         store.copySelected();
@@ -115,6 +164,9 @@ export const AppLayout: React.FC = () => {
       } else if (isCmdOrCtrl && e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         store.createComponentFromSelection();
+      } else if ((isCmdOrCtrl && e.key.toLowerCase() === 'e') || (e.altKey && e.shiftKey && e.key.toUpperCase() === 'F')) {
+        e.preventDefault();
+        store.flattenSelected();
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'g') {
         e.preventDefault();
         if (e.altKey) store.frameSelected();

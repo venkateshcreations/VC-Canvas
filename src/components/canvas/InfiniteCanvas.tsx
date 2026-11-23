@@ -395,13 +395,13 @@ export const InfiniteCanvas: React.FC = () => {
             testY <= node.y + node.height;
 
           // In Figma: A Group is a cohesive unit on canvas.
-          // Single-click on a group selects the GROUP itself so the whole group moves together.
-          // Only if _isDeepClick (double tap / Ctrl+click) or if the group is ALREADY selected do we drill down into children!
+          // Single-click or drag on any element inside the group selects and moves the GROUP itself in lockstep.
+          // Only if _isDeepClick (double tap / Ctrl+click) do we drill down into individual child layers!
           if (node.type === 'group') {
-            if (_isDeepClick || selectedIds.includes(node.id)) {
-              if (node.children && node.children.length > 0) {
-                const childHit = hitTestList(node.children);
-                if (childHit) return childHit;
+            if (node.children && node.children.length > 0) {
+              const childHit = hitTestList(node.children);
+              if (childHit) {
+                return _isDeepClick ? childHit : node;
               }
             }
             if (insideBounds) return node;
@@ -1154,6 +1154,21 @@ export const InfiniteCanvas: React.FC = () => {
         for (const id of selectedIds) {
           const node = findNodeRecursive(activePage.nodes, id);
           if (node) {
+            // Never reparent top-level artboards / device frames!
+            if (node.type === 'frame' && (node as FrameNode).isArtboard) {
+              continue;
+            }
+            // If the node's parent container is also selected, parent already manages hierarchy
+            if (node.parentId && selectedIds.includes(node.parentId)) {
+              continue;
+            }
+            // Children inside groups must NEVER be reparented by dragging!
+            if (node.parentId) {
+              const currentParent = findNodeRecursive(activePage.nodes, node.parentId);
+              if (currentParent && currentParent.type === 'group') {
+                continue;
+              }
+            }
             const containingFrame = findContainingFrame(node.x, node.y, node.width, node.height, node.id);
             // If already in this parent frame, maintain existing z-index! Never move to front on drag inside same frame
             if (node.parentId && containingFrame && node.parentId === containingFrame.id) {
