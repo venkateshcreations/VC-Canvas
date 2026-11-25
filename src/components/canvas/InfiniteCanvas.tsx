@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
+import { Plus } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import { CanvasEngine, MarqueeSelection } from '../../core/canvas/CanvasEngine';
 import { CoordinateTransform } from '../../core/canvas/CoordinateTransform';
@@ -6,6 +7,9 @@ import { TransformManager, HandleType, BoundingBox } from '../../core/canvas/Tra
 import { SnappingEngine } from '../../core/canvas/SnappingEngine';
 import { VectorShapeRenderer } from '../../core/canvas/VectorShapeRenderer';
 import { ContextMenu } from './ContextMenu';
+import { InteractionDetailsModal } from '../prototype/InteractionDetailsModal';
+import { PrototypeEngine } from '../../core/prototype/PrototypeEngine';
+import { UIKitsLibrary } from '../../core/uikits/UIKitsLibrary';
 import {
   SceneNode,
   VectorPoint,
@@ -18,6 +22,10 @@ import {
   FrameNode,
   SectionNode,
   SliceNode,
+  PrototypeInteraction,
+  ComponentNode,
+  ComponentSetNode,
+  ImageNode,
 } from '../../core/document/types';
 
 export const InfiniteCanvas: React.FC = () => {
@@ -49,9 +57,28 @@ export const InfiniteCanvas: React.FC = () => {
     duplicateSelected,
     moveNodeToParent,
     commitHistory,
+    addVariantToSelected,
+    activeInspectorTab,
+    addInteraction,
+    updateInteraction,
+    removeInteraction,
+    selectedInteraction,
+    setSelectedInteraction,
+    activeInteractionModal,
+    setActiveInteractionModal,
   } = useDocumentStore();
 
   const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
+
+  // Prototyping Interactive Wire Dragging
+  const [isDraggingWire, setIsDraggingWire] = useState(false);
+  const [wireSource, setWireSource] = useState<{ node: SceneNode; x: number; y: number } | null>(null);
+  const [wireCurrent, setWireCurrent] = useState<{ x: number; y: number } | null>(null);
+  const [wireHoveredTarget, setWireHoveredTarget] = useState<SceneNode | null>(null);
+
+  const inProgressWire = isDraggingWire && wireSource && wireCurrent
+    ? { from: { x: wireSource.x, y: wireSource.y }, to: wireCurrent }
+    : null;
 
   // Right-click Context Menu State (Figma Style)
   const [contextMenu, setContextMenu] = useState<{
@@ -80,6 +107,38 @@ export const InfiniteCanvas: React.FC = () => {
       setEditingTitleNodeId(null);
     }
   }, [selectedIds, editingTextNodeId, editingTitleNodeId]);
+
+  // Escape key handler: cancels active wire dragging or closes interaction modal
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isDraggingWire) {
+          e.stopPropagation();
+          e.preventDefault();
+          setIsDraggingWire(false);
+          setWireSource(null);
+          setWireCurrent(null);
+          setWireHoveredTarget(null);
+          return;
+        }
+        if (activeInteractionModal) {
+          e.stopPropagation();
+          e.preventDefault();
+          setActiveInteractionModal(null);
+          return;
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [isDraggingWire, activeInteractionModal, setActiveInteractionModal]);
+
+  // Automatically close interaction modal if selected element changes
+  useEffect(() => {
+    if (activeInteractionModal && !selectedIds.includes(activeInteractionModal.sourceNodeId)) {
+      setActiveInteractionModal(null);
+    }
+  }, [selectedIds, activeInteractionModal, setActiveInteractionModal]);
 
   // Dragging and interaction state
   const isDraggingRef = useRef(false);
@@ -152,6 +211,112 @@ export const InfiniteCanvas: React.FC = () => {
       window.removeEventListener('keyup', handleKeyUp);
     };
   }, [activeTool, penPoints]);
+
+  // Global Clipboard Paste Handler: Paste Images (from web/screenshots/files) and SVGs
+  useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      const activeEl = document.activeElement;
+      if (
+        activeEl &&
+        (activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          (activeEl as HTMLElement).isContentEditable)
+      ) {
+        return;
+      }
+
+      const items = e.clipboardData?.items;
+      if (items && items.length > 0) {
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          if (item.type.startsWith('image/')) {
+            e.preventDefault();
+            const file = item.getAsFile();
+            if (file) {
+              const reader = new FileReader();
+              reader.onload = (event) => {
+                const base64 = event.target?.result as string;
+                const img = new Image();
+                img.onload = () => {
+                  const maxDim = 800;
+                  let w = img.width || 400;
+                  let h = img.height || 300;
+                  if (w > maxDim || h > maxDim) {
+                    if (w > h) {
+                      h = Math.round((h * maxDim) / w);
+                      w = maxDim;
+                    } else {
+                      w = Math.round((w * maxDim) / h);
+                      h = maxDim;
+                    }
+                  }
+                  const store = useDocumentStore.getState();
+                  const targetX = Math.round(-store.viewport.panX / store.viewport.zoom + 200);
+                  const targetY = Math.round(-store.viewport.panY / store.viewport.zoom + 150);
+                  const newId = `img_${Date.now()}`;
+                  const imageNode: ImageNode = {
+                    id: newId,
+                    name: 'Pasted Image',
+                    type: 'image',
+                    x: targetX,
+                    y: targetY,
+                    width: w,
+                    height: h,
+                    rotation: 0,
+                    opacity: 1,
+                    visible: true,
+                    locked: false,
+                    src: base64,
+                    fills: [],
+                    strokes: [],
+                    effects: [],
+                  };
+                  store.addNode(imageNode);
+                  store.setSelectedIds([newId]);
+                };
+                img.src = base64;
+              };
+              reader.readAsDataURL(file);
+            }
+            return;
+          }
+        }
+      }
+
+      // Check for SVG markup in clipboard
+      const text = e.clipboardData?.getData('text/plain');
+      if (text && text.trim().startsWith('<svg') && text.trim().includes('</svg>')) {
+        e.preventDefault();
+        const store = useDocumentStore.getState();
+        const targetX = Math.round(-store.viewport.panX / store.viewport.zoom + 200);
+        const targetY = Math.round(-store.viewport.panY / store.viewport.zoom + 150);
+        const newId = `svg_${Date.now()}`;
+        const svgNode: ImageNode = {
+          id: newId,
+          name: 'Pasted SVG',
+          type: 'image',
+          x: targetX,
+          y: targetY,
+          width: 120,
+          height: 120,
+          rotation: 0,
+          opacity: 1,
+          visible: true,
+          locked: false,
+          src: `data:image/svg+xml;utf8,${encodeURIComponent(text.trim())}`,
+          fills: [],
+          strokes: [],
+          effects: [],
+        };
+        store.addNode(svgNode);
+        store.setSelectedIds([newId]);
+        return;
+      }
+    };
+
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, []);
 
   // Finish Pen Path
   const finishPenPath = (isClosed: boolean) => {
@@ -234,7 +399,10 @@ export const InfiniteCanvas: React.FC = () => {
         cursorWorldPos,
         activeDrawing,
         isDarkTheme,
-        isAltPressed
+        isAltPressed,
+        inProgressWire,
+        activeInspectorTab === 'prototype',
+        selectedInteraction
       );
     };
 
@@ -243,7 +411,7 @@ export const InfiniteCanvas: React.FC = () => {
     if (containerRef.current) observer.observe(containerRef.current);
 
     return () => observer.disconnect();
-  }, []);
+  }, [activeInspectorTab, selectedInteraction]);
 
   // Re-render canvas whenever relevant store state changes
   useEffect(() => {
@@ -259,7 +427,10 @@ export const InfiniteCanvas: React.FC = () => {
       cursorWorldPos,
       activeDrawing,
       isDarkTheme,
-      isAltPressed
+      isAltPressed,
+      inProgressWire,
+      activeInspectorTab === 'prototype',
+      selectedInteraction
     );
   }, [
     viewport,
@@ -273,6 +444,50 @@ export const InfiniteCanvas: React.FC = () => {
     activeDrawing,
     isDarkTheme,
     isAltPressed,
+    inProgressWire,
+    activeInspectorTab,
+    selectedInteraction,
+  ]);
+
+  // Immediately repaint canvas whenever any asynchronous image/SVG finishes loading
+  useEffect(() => {
+    VectorShapeRenderer.onImageLoaded = () => {
+      if (!engineRef.current) return;
+      engineRef.current.render(
+        viewport,
+        activePage.nodes,
+        selectedIds,
+        hoveredId,
+        marquee,
+        activeGuides,
+        showRulers,
+        cursorWorldPos,
+        activeDrawing,
+        isDarkTheme,
+        isAltPressed,
+        inProgressWire,
+        activeInspectorTab === 'prototype',
+        selectedInteraction
+      );
+    };
+    return () => {
+      VectorShapeRenderer.onImageLoaded = undefined;
+    };
+  }, [
+    viewport,
+    activePage.nodes,
+    selectedIds,
+    hoveredId,
+    marquee,
+    activeGuides,
+    showRulers,
+    cursorWorldPos,
+    activeDrawing,
+    isDarkTheme,
+    isAltPressed,
+    inProgressWire,
+    activeInspectorTab,
+    selectedInteraction,
   ]);
 
   const findNodeRecursive = useCallback((nodes: SceneNode[], id: string): SceneNode | null => {
@@ -280,6 +495,22 @@ export const InfiniteCanvas: React.FC = () => {
       if (node.id === id) return node;
       if (node.children) {
         const found = findNodeRecursive(node.children, id);
+        if (found) return found;
+      }
+    }
+    return null;
+  }, []);
+
+  const findContainingFrameOfNode = useCallback((nodes: SceneNode[], targetId: string): FrameNode | null => {
+    for (const node of nodes) {
+      if (node.type === 'frame') {
+        const contains = (n: SceneNode): boolean => {
+          if (n.id === targetId) return true;
+          return (n.children || []).some(contains);
+        };
+        if (contains(node)) return node as FrameNode;
+      } else if (node.children) {
+        const found = findContainingFrameOfNode(node.children, targetId);
         if (found) return found;
       }
     }
@@ -338,6 +569,7 @@ export const InfiniteCanvas: React.FC = () => {
             node.type === 'frame' ||
             node.type === 'section' ||
             node.type === 'component' ||
+            node.type === 'component-set' ||
             node.type === 'instance'
           ) {
             const fontWorldSize = 11 / Math.max(0.01, viewport.zoom);
@@ -431,7 +663,7 @@ export const InfiniteCanvas: React.FC = () => {
         for (let i = nodes.length - 1; i >= 0; i--) {
           const node = nodes[i];
           if (!node.visible || node.locked) continue;
-          if (node.type === 'frame' || node.type === 'section' || node.type === 'component') {
+          if (node.type === 'frame' || node.type === 'section' || node.type === 'component' || node.type === 'component-set') {
             const onLeft =
               Math.abs(worldX - node.x) <= borderTolerance &&
               worldY >= node.y - borderTolerance &&
@@ -539,8 +771,113 @@ export const InfiniteCanvas: React.FC = () => {
       return;
     }
 
-    // Select Tool: Transform Handles
+    // Check if clicking in-canvas [+] Add Variant button on any Component Set (matches user reference)
     if (selectedIds.length > 0) {
+      for (const selId of selectedIds) {
+        const selNode = findNodeRecursive(activePage.nodes, selId);
+        if (!selNode) continue;
+        let compSet: ComponentSetNode | null = null;
+        let activeVariant: SceneNode | null = null;
+
+        if (selNode.type === 'component-set') {
+          compSet = selNode as ComponentSetNode;
+          activeVariant = (compSet.children || [])[0] || null;
+        } else if (selNode.type === 'component') {
+          const comp = selNode as ComponentNode;
+          if (comp.componentSetId || comp.parentId) {
+            const parent = findNodeRecursive(activePage.nodes, comp.componentSetId || comp.parentId || '');
+            if (parent && parent.type === 'component-set') {
+              compSet = parent as ComponentSetNode;
+              activeVariant = comp;
+            }
+          }
+        }
+
+        if (compSet && activeVariant) {
+          const btnSize = Math.max(18, Math.round(22 / viewport.zoom));
+          const btnX = Math.round(activeVariant.x + activeVariant.width / 2 - btnSize / 2);
+          const btnY = Math.round(activeVariant.y + activeVariant.height + Math.max(12, 18 / viewport.zoom));
+
+          if (
+            worldPoint.x >= btnX - 6 / viewport.zoom &&
+            worldPoint.x <= btnX + btnSize + 6 / viewport.zoom &&
+            worldPoint.y >= btnY - 6 / viewport.zoom &&
+            worldPoint.y <= btnY + btnSize + 6 / viewport.zoom
+          ) {
+            useDocumentStore.getState().addVariantToSelected();
+            return;
+          }
+        }
+      }
+    }
+
+    // In Prototype Mode: NEVER resize or rotate nodes! Handle prototype wire hit-testing and wire dragging instead.
+    if (activeInspectorTab === 'prototype') {
+      // 1. Check if clicking directly on an existing prototype wire noodle
+      const allInteractions = PrototypeEngine.getAllInteractions(activePage.nodes);
+      const activeConnections: { source: SceneNode; target: SceneNode; interaction: PrototypeInteraction }[] = [];
+      for (const { sourceNode, interaction } of allInteractions) {
+        const targetId = interaction.targetNodeId || interaction.targetFrameId;
+        if (targetId) {
+          const targetNode = findNodeRecursive(activePage.nodes, targetId);
+          if (targetNode) {
+            activeConnections.push({ source: sourceNode, target: targetNode, interaction });
+          }
+        }
+      }
+
+      const wireHit = PrototypeEngine.hitTestWire(worldPoint.x, worldPoint.y, activeConnections, viewport.zoom);
+      if (wireHit) {
+        setSelectedIds([wireHit.source.id]);
+        setSelectedInteraction({ sourceNodeId: wireHit.source.id, interactionId: wireHit.interaction.id });
+        setActiveInteractionModal({
+          sourceNodeId: wireHit.source.id,
+          interactionId: wireHit.interaction.id,
+          screenX: e.clientX,
+          screenY: e.clientY,
+        });
+        return;
+      }
+
+      // 2. Dragging wire from any of the 4 edge connector anchors on selected node
+      if (selectedIds.length === 1) {
+        const selectedNode = findNodeRecursive(activePage.nodes, selectedIds[0]);
+        if (selectedNode) {
+          const anchors = [
+            { x: selectedNode.x + selectedNode.width, y: selectedNode.y + selectedNode.height / 2 },
+            { x: selectedNode.x + selectedNode.width / 2, y: selectedNode.y + selectedNode.height },
+            { x: selectedNode.x, y: selectedNode.y + selectedNode.height / 2 },
+            { x: selectedNode.x + selectedNode.width / 2, y: selectedNode.y },
+          ];
+
+          for (const anchor of anchors) {
+            const dist = Math.hypot(worldPoint.x - anchor.x, worldPoint.y - anchor.y);
+            if (dist <= 24 / viewport.zoom) {
+              setIsDraggingWire(true);
+              setWireSource({ node: selectedNode, x: anchor.x, y: anchor.y });
+              setWireCurrent({ x: anchor.x, y: anchor.y });
+              setWireHoveredTarget(null);
+              return;
+            }
+          }
+        }
+      }
+
+      if (activeInteractionModal || selectedInteraction) {
+        setActiveInteractionModal(null);
+        setSelectedInteraction(null);
+      }
+    } else {
+      // Close active interaction modal and deselect wire in Design mode
+      if (activeInteractionModal) {
+        setActiveInteractionModal(null);
+      }
+      if (selectedInteraction) {
+        setSelectedInteraction(null);
+      }
+    }
+    if (activeInspectorTab !== 'prototype' && selectedIds.length > 0) {
+      // Select Tool: Transform Handles (Design Mode Only)
       const selectedNodes = selectedIds
         .map((id) => findNodeRecursive(activePage.nodes, id))
         .filter((n): n is SceneNode => n !== null);
@@ -614,7 +951,7 @@ export const InfiniteCanvas: React.FC = () => {
       if (hit.type === 'text' && isDoubleClick) {
         setEditingTextNodeId(hit.id);
         setEditingTextValue((hit as TextNode).text || '');
-      } else if ((hit.type === 'frame' || hit.type === 'section') && isDoubleClick) {
+      } else if ((hit.type === 'frame' || hit.type === 'section' || hit.type === 'component-set') && isDoubleClick) {
         // Double-clicking frame/section title triggers inline title rename
         setEditingTitleNodeId(hit.id);
         setEditingTitleValue(hit.name || '');
@@ -623,7 +960,20 @@ export const InfiniteCanvas: React.FC = () => {
       const isAlreadySelected = selectedIds.includes(hit.id);
 
       let effectiveSelectedIds: string[];
-      if (e.shiftKey) {
+      // Figma Alt+Drag / Shift+Alt+Drag Duplication:
+      // When Alt is held, the user wants to duplicate the node(s) and drag the copies.
+      if (e.altKey) {
+        if (isAlreadySelected) {
+          effectiveSelectedIds = selectedIds;
+        } else {
+          effectiveSelectedIds = [hit.id];
+          setSelectedIds([hit.id]);
+        }
+        const clonedIds = duplicateSelected(0);
+        if (clonedIds && clonedIds.length > 0) {
+          effectiveSelectedIds = clonedIds;
+        }
+      } else if (e.shiftKey) {
         effectiveSelectedIds = isAlreadySelected
           ? selectedIds.filter((id) => id !== hit.id)
           : [...selectedIds, hit.id];
@@ -633,14 +983,6 @@ export const InfiniteCanvas: React.FC = () => {
         setSelectedIds(effectiveSelectedIds);
       } else {
         effectiveSelectedIds = selectedIds;
-      }
-
-      // Figma Alt+Drag Duplication: holding Alt duplicates selected node(s) instantly and drags the copies
-      if (e.altKey && effectiveSelectedIds.length > 0) {
-        const clonedIds = duplicateSelected(0);
-        if (clonedIds && clonedIds.length > 0) {
-          effectiveSelectedIds = clonedIds;
-        }
       }
 
       // Record initial positions of ONLY directly selected nodes
@@ -684,6 +1026,21 @@ export const InfiniteCanvas: React.FC = () => {
     setCursorPos(worldPoint);
     setIsAltPressed(e.altKey);
 
+    // Interactive Prototyping Wire Dragging
+    if (isDraggingWire && wireSource) {
+      setWireCurrent(worldPoint);
+      const hit = hitTest(worldPoint.x, worldPoint.y);
+      if (hit && hit.id !== wireSource.node.id) {
+        setWireHoveredTarget(hit);
+      } else {
+        setWireHoveredTarget(null);
+      }
+      if (canvasRef.current) {
+        canvasRef.current.style.cursor = 'crosshair';
+      }
+      return;
+    }
+
     if (!isDraggingRef.current) {
       if (canvasRef.current) {
         if (activeTool === 'hand' || isSpacePressedRef.current) {
@@ -698,19 +1055,59 @@ export const InfiniteCanvas: React.FC = () => {
             .filter((n): n is SceneNode => n !== null);
           const bounds = TransformManager.getCollectiveBounds(selectedNodes);
           const rotation = selectedNodes.length === 1 ? selectedNodes[0].rotation || 0 : 0;
-          const handle = bounds
+          const handle = bounds && activeInspectorTab !== 'prototype'
             ? TransformManager.hitTestHandle(worldPoint.x, worldPoint.y, bounds, viewport.zoom, 8, rotation)
             : null;
 
           if (handle) {
             canvasRef.current.style.cursor = TransformManager.getCursorForHandle(handle);
+          } else if (activeInspectorTab === 'prototype') {
+            const allInteractions = PrototypeEngine.getAllInteractions(activePage.nodes);
+            const activeConnections: { source: SceneNode; target: SceneNode; interaction: PrototypeInteraction }[] = [];
+            for (const { sourceNode, interaction } of allInteractions) {
+              const targetId = interaction.targetNodeId || interaction.targetFrameId;
+              if (targetId) {
+                const targetNode = findNodeRecursive(activePage.nodes, targetId);
+                if (targetNode) {
+                  activeConnections.push({ source: sourceNode, target: targetNode, interaction });
+                }
+              }
+            }
+            const wireHit = PrototypeEngine.hitTestWire(worldPoint.x, worldPoint.y, activeConnections, viewport.zoom);
+            if (wireHit) {
+              canvasRef.current.style.cursor = 'pointer';
+            } else {
+              const hit = hitTest(worldPoint.x, worldPoint.y);
+              canvasRef.current.style.cursor = hit ? 'move' : 'default';
+            }
           } else {
             const hit = hitTest(worldPoint.x, worldPoint.y);
             canvasRef.current.style.cursor = hit ? 'move' : 'default';
           }
         } else {
-          const hit = hitTest(worldPoint.x, worldPoint.y);
-          canvasRef.current.style.cursor = hit ? 'move' : 'default';
+          if (activeInspectorTab === 'prototype') {
+            const allInteractions = PrototypeEngine.getAllInteractions(activePage.nodes);
+            const activeConnections: { source: SceneNode; target: SceneNode; interaction: PrototypeInteraction }[] = [];
+            for (const { sourceNode, interaction } of allInteractions) {
+              const targetId = interaction.targetNodeId || interaction.targetFrameId;
+              if (targetId) {
+                const targetNode = findNodeRecursive(activePage.nodes, targetId);
+                if (targetNode) {
+                  activeConnections.push({ source: sourceNode, target: targetNode, interaction });
+                }
+              }
+            }
+            const wireHit = PrototypeEngine.hitTestWire(worldPoint.x, worldPoint.y, activeConnections, viewport.zoom);
+            if (wireHit) {
+              canvasRef.current.style.cursor = 'pointer';
+            } else {
+              const hit = hitTest(worldPoint.x, worldPoint.y);
+              canvasRef.current.style.cursor = hit ? 'move' : 'default';
+            }
+          } else {
+            const hit = hitTest(worldPoint.x, worldPoint.y);
+            canvasRef.current.style.cursor = hit ? 'move' : 'default';
+          }
         }
       }
 
@@ -738,6 +1135,16 @@ export const InfiniteCanvas: React.FC = () => {
     } else if (dragModeRef.current === 'drag-nodes') {
       let worldDeltaX = deltaX / viewport.zoom;
       let worldDeltaY = deltaY / viewport.zoom;
+
+      // Figma Shift-Drag / Shift-Alt-Drag Axis Constraint:
+      // Holding Shift locks movement strictly to horizontal or vertical axis
+      if (e.shiftKey) {
+        if (Math.abs(worldDeltaX) >= Math.abs(worldDeltaY)) {
+          worldDeltaY = 0;
+        } else {
+          worldDeltaX = 0;
+        }
+      }
 
       if (snapToObjects && initialBoundsRef.current) {
         const candidateBox = {
@@ -904,6 +1311,58 @@ export const InfiniteCanvas: React.FC = () => {
 
   // Pointer Up
   const handlePointerUp = (e: React.PointerEvent) => {
+    // Finalize Interactive Prototyping Wire Dragging
+    if (isDraggingWire && wireSource) {
+      setIsDraggingWire(false);
+      if (containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        const screenX = e.clientX - rect.left;
+        const screenY = e.clientY - rect.top;
+        const worldPoint = CoordinateTransform.screenToWorld(screenX, screenY, viewport);
+        const target =
+          wireHoveredTarget ||
+          (hitTest(worldPoint.x, worldPoint.y)?.id !== wireSource.node.id
+            ? hitTest(worldPoint.x, worldPoint.y)
+            : null);
+
+        if (target && target.id !== wireSource.node.id) {
+          const containingFrame = target.type === 'frame' ? target : findContainingFrameOfNode(activePage.nodes, target.id);
+          const resolvedTargetFrameId = target.type === 'frame' ? target.id : (containingFrame ? containingFrame.id : undefined);
+          const isVariantSwap =
+            (wireSource.node.type === 'component' || wireSource.node.type === 'instance') &&
+            (target.type === 'component' || target.type === 'instance');
+          const newInteraction: PrototypeInteraction = {
+            id: `interaction_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+            trigger: isVariantSwap ? 'hover' : 'click',
+            action: isVariantSwap ? 'change-to' : 'navigate',
+            targetFrameId: resolvedTargetFrameId,
+            targetNodeId: target.id,
+            targetVariantId: isVariantSwap ? target.id : undefined,
+            transition: isVariantSwap ? 'instant' : 'smart-animate',
+            duration: 300,
+            easing: 'ease-out',
+          };
+          addInteraction(wireSource.node.id, newInteraction);
+          commitHistory();
+
+          setSelectedInteraction({
+            sourceNodeId: wireSource.node.id,
+            interactionId: newInteraction.id,
+          });
+          setActiveInteractionModal({
+            sourceNodeId: wireSource.node.id,
+            interactionId: newInteraction.id,
+            screenX: e.clientX,
+            screenY: e.clientY,
+          });
+        }
+      }
+      setWireSource(null);
+      setWireCurrent(null);
+      setWireHoveredTarget(null);
+      return;
+    }
+
     if (!isDraggingRef.current) return;
     isDraggingRef.current = false;
     setActiveGuides([]);
@@ -1319,6 +1778,104 @@ export const InfiniteCanvas: React.FC = () => {
       onPointerUp={handlePointerUp}
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
+      onDragOver={(e) => {
+        if (
+          e.dataTransfer.types.includes('application/canvasforge-ui-kit') ||
+          e.dataTransfer.types.includes('application/canvasforge-component') ||
+          e.dataTransfer.types.includes('Files') ||
+          e.dataTransfer.types.includes('text/plain')
+        ) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        const rect = containerRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        const screenX = e.clientX - rect.left;
+        const screenY = e.clientY - rect.top;
+        const worldPoint = CoordinateTransform.screenToWorld(screenX, screenY, viewport);
+
+        // Check if dropping files from Explorer / Desktop / Downloads
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          const files = Array.from(e.dataTransfer.files);
+          files.forEach((file, index) => {
+            if (file.type.startsWith('image/') || /\.(png|jpe?g|svg|webp|gif|bmp|avif)$/i.test(file.name)) {
+              const reader = new FileReader();
+              reader.onload = () => {
+                const result = reader.result as string;
+                const img = new Image();
+                img.onload = () => {
+                  const maxDim = 800;
+                  let w = img.width || 400;
+                  let h = img.height || 300;
+                  if (w > maxDim || h > maxDim) {
+                    if (w > h) {
+                      h = Math.round((h * maxDim) / w);
+                      w = maxDim;
+                    } else {
+                      w = Math.round((w * maxDim) / h);
+                      h = maxDim;
+                    }
+                  }
+                  const newId = `img_${Date.now()}_${index}`;
+                  const imageNode: ImageNode = {
+                    id: newId,
+                    name: file.name.replace(/\.[^/.]+$/, ''),
+                    type: 'image',
+                    x: Math.round(worldPoint.x + index * 24),
+                    y: Math.round(worldPoint.y + index * 24),
+                    width: w,
+                    height: h,
+                    rotation: 0,
+                    opacity: 1,
+                    visible: true,
+                    locked: false,
+                    src: result,
+                    fills: [],
+                    strokes: [],
+                    effects: [],
+                  };
+                  useDocumentStore.getState().addNode(imageNode);
+                  useDocumentStore.getState().setSelectedIds([newId]);
+                };
+                img.src = result;
+              };
+              reader.readAsDataURL(file);
+            }
+          });
+          return;
+        }
+
+        // Check if dropping a UI kit component
+        const uiKitData = e.dataTransfer.getData('application/canvasforge-ui-kit');
+        if (uiKitData) {
+          try {
+            const parsed = JSON.parse(uiKitData);
+            const kit = UIKitsLibrary.getKitById(parsed.kitId);
+            const comp = kit?.components.find((c) => c.id === parsed.componentId);
+            if (comp) {
+              const node = comp.createNode(Math.round(worldPoint.x), Math.round(worldPoint.y));
+              useDocumentStore.getState().addNode(node);
+              useDocumentStore.getState().setSelectedIds([node.id]);
+              return;
+            }
+          } catch (err) {
+            console.error('Failed to parse dropped UI kit component:', err);
+          }
+        }
+
+        // Check if dropping a component from the local library
+        const componentId = e.dataTransfer.getData('application/canvasforge-component');
+        if (componentId) {
+          useDocumentStore.getState().insertComponentInstance(componentId, {
+            x: Math.round(worldPoint.x),
+            y: Math.round(worldPoint.y),
+          });
+          return;
+        }
+      }}
       className="flex-1 relative overflow-hidden outline-none"
     >
       <canvas ref={canvasRef} className="block w-full h-full" />
@@ -1424,6 +1981,130 @@ export const InfiniteCanvas: React.FC = () => {
           />
         );
       })()}
+
+      {/* Figma Add Variant (+) Floating Button directly below selected component or component-set */}
+      {selectedIds.length === 1 && (() => {
+        const selected = findNodeRecursive(activePage.nodes, selectedIds[0]);
+        if (!selected || (selected.type !== 'component' && selected.type !== 'component-set')) return null;
+
+        const centerX = selected.x + selected.width / 2;
+        const bottomY = selected.y + selected.height;
+        const screenPos = CoordinateTransform.worldToScreen(centerX, bottomY, viewport);
+        const btnTop = screenPos.y + 34;
+        const btnLeft = screenPos.x - 12;
+
+        return (
+          <button
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              addVariantToSelected();
+            }}
+            title="Add Variant (+)"
+            style={{
+              position: 'absolute',
+              left: `${btnLeft}px`,
+              top: `${btnTop}px`,
+              zIndex: 35,
+            }}
+            className="w-6 h-6 rounded-md bg-[#8b5cf6] hover:bg-[#7c3aed] text-white flex items-center justify-center shadow-lg transition-transform hover:scale-110 active:scale-95 cursor-pointer border border-white/20 select-none"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+          </button>
+        );
+      })()}
+
+      {/* Figma Prototype Connector Handles (+) on all 4 edges of selected node */}
+      {activeInspectorTab === 'prototype' && selectedIds.length === 1 && (() => {
+        const selected = findNodeRecursive(activePage.nodes, selectedIds[0]);
+        if (!selected) return null;
+
+        const anchors = [
+          { side: 'right', x: selected.x + selected.width, y: selected.y + selected.height / 2 },
+          { side: 'bottom', x: selected.x + selected.width / 2, y: selected.y + selected.height },
+          { side: 'left', x: selected.x, y: selected.y + selected.height / 2 },
+          { side: 'top', x: selected.x + selected.width / 2, y: selected.y },
+        ];
+
+        return (
+          <>
+            {anchors.map((anchor) => {
+              const screenPos = CoordinateTransform.worldToScreen(anchor.x, anchor.y, viewport);
+              return (
+                <div
+                  key={anchor.side}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setIsDraggingWire(true);
+                    setWireSource({ node: selected, x: anchor.x, y: anchor.y });
+                    setWireCurrent({ x: anchor.x, y: anchor.y });
+                    setWireHoveredTarget(null);
+                  }}
+                  onTouchStart={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setIsDraggingWire(true);
+                    setWireSource({ node: selected, x: anchor.x, y: anchor.y });
+                    setWireCurrent({ x: anchor.x, y: anchor.y });
+                    setWireHoveredTarget(null);
+                  }}
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                  }}
+                  title={`Drag to connect interaction from ${anchor.side} (+)`}
+                  style={{
+                    position: 'absolute',
+                    left: `${screenPos.x}px`,
+                    top: `${screenPos.y}px`,
+                    transform: 'translate(-50%, -50%)',
+                    zIndex: 40,
+                  }}
+                  className="w-4 h-4 rounded-full bg-[#0c8ce9] hover:bg-[#007be5] text-white flex items-center justify-center shadow-lg cursor-crosshair border-2 border-white transition-transform hover:scale-125 select-none active:scale-95 group"
+                >
+                  <Plus className="w-2.5 h-2.5 stroke-[3]" />
+                </div>
+              );
+            })}
+          </>
+        );
+      })()}
+
+      {/* Target Highlight Box while dragging prototype wire */}
+      {isDraggingWire && wireHoveredTarget && (() => {
+        const screenTopLeft = CoordinateTransform.worldToScreen(wireHoveredTarget.x, wireHoveredTarget.y, viewport);
+        const screenW = wireHoveredTarget.width * viewport.zoom;
+        const screenH = wireHoveredTarget.height * viewport.zoom;
+
+        return (
+          <div
+            style={{
+              position: 'absolute',
+              left: `${screenTopLeft.x}px`,
+              top: `${screenTopLeft.y}px`,
+              width: `${screenW}px`,
+              height: `${screenH}px`,
+              pointerEvents: 'none',
+              zIndex: 35,
+            }}
+            className="border-2 border-[#0c8ce9] rounded ring-2 ring-[#0c8ce9]/30 transition-all"
+          />
+        );
+      })()}
+
+      {/* Floating Interaction Details Dialog */}
+      {activeInteractionModal && (
+        <InteractionDetailsModal
+          sourceNodeId={activeInteractionModal.sourceNodeId}
+          interactionId={activeInteractionModal.interactionId}
+          screenX={activeInteractionModal.screenX}
+          screenY={activeInteractionModal.screenY}
+          onClose={() => setActiveInteractionModal(null)}
+        />
+      )}
+
       {contextMenu && (
         <ContextMenu
           x={contextMenu.x}

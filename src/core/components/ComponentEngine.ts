@@ -1,5 +1,6 @@
 import {
   ComponentNode,
+  ComponentSetNode,
   InstanceNode,
   SceneNode,
   FrameNode,
@@ -17,17 +18,23 @@ export class ComponentEngine {
 
     // If node already has children (Frame or Group), preserve them with parentId set to the new component
     let children: SceneNode[] = [];
+    let containerFills = node.fills || [];
+    let containerBgColor = (node as any).backgroundColor || 'transparent';
+
     if (node.children && node.children.length > 0) {
       children = node.children.map((child) => ({
         ...child,
         parentId: node.id,
       }));
     } else {
-      // For a standalone shape/text, wrap it as the primary child
+      // For a standalone shape/text, wrap it as the primary child inside a transparent component container
       const childClone: SceneNode = JSON.parse(JSON.stringify(node));
       childClone.id = `${node.id}_inner`;
       childClone.parentId = node.id;
       children = [childClone];
+      // The component container should be transparent so it doesn't draw an opaque background behind text/shapes
+      containerFills = [];
+      containerBgColor = 'transparent';
     }
 
     const masterComponent: ComponentNode = {
@@ -36,6 +43,8 @@ export class ComponentEngine {
       componentId,
       name: componentName,
       type: 'component',
+      fills: containerFills,
+      backgroundColor: containerBgColor,
       children,
       properties: [],
       variants: [],
@@ -289,21 +298,246 @@ export class ComponentEngine {
   }
 
   /**
-   * Switch an instance to a different variant
+   * Switch the active variant on an instance given target variant properties
    */
   static switchVariant(
     instance: InstanceNode,
     master: ComponentNode,
-    variantProperties: Record<string, string>
+    targetProperties: Record<string, string>
   ): InstanceNode {
     const updatedInstance: InstanceNode = {
       ...instance,
       variantProperties: {
         ...(instance.variantProperties || {}),
-        ...variantProperties,
+        ...targetProperties,
       },
     };
 
     return this.resolveInstance(updatedInstance, master);
+  }
+
+  /**
+   * Create a ComponentSet enclosing one or more ComponentNodes
+   */
+  static createComponentSet(
+    components: ComponentNode[],
+    name?: string
+  ): ComponentSetNode {
+    const setId = `compset_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const cleanName = (name || components[0]?.name || 'Component Set')
+      .replace(/^[❖◇\s]+/, '')
+      .replace(/\s*Instance$/, '');
+
+    // Calculate bounding box enclosing all components
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    for (const c of components) {
+      minX = Math.min(minX, c.x);
+      minY = Math.min(minY, c.y);
+      maxX = Math.max(maxX, c.x + c.width);
+      maxY = Math.max(maxY, c.y + c.height);
+    }
+
+    if (minX === Infinity) {
+      minX = 100;
+      minY = 100;
+      maxX = 400;
+      maxY = 400;
+    }
+
+    const padding = 24;
+    const setX = Math.round(minX - padding);
+    const setY = Math.round(minY - padding);
+    const setWidth = Math.round(maxX - minX + padding * 2);
+    const setHeight = Math.round(maxY - minY + padding * 2);
+
+    // Update components with componentSetId and variant properties
+    const updatedVariants: SceneNode[] = components.map((c, idx) => ({
+      ...c,
+      parentId: setId,
+      componentSetId: setId,
+      variantProperties: c.variantProperties || { 'Property 1': `Variant ${idx + 1}` },
+      name: c.name.startsWith('Property 1=') ? c.name : `Property 1=Variant ${idx + 1}`,
+    }));
+
+    const componentSet: ComponentSetNode = {
+      id: setId,
+      componentSetId: setId,
+      name: cleanName,
+      type: 'component-set',
+      x: setX,
+      y: setY,
+      width: setWidth,
+      height: setHeight,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      fills: [],
+      strokes: [
+        {
+          id: `s_${Date.now()}`,
+          color: '#a855f7',
+          width: 1,
+          align: 'inside',
+          style: 'dashed',
+          opacity: 0.8,
+          visible: true,
+        },
+      ],
+      effects: [],
+      properties: [
+        {
+          id: 'prop_1',
+          name: 'Property 1',
+          type: 'variant',
+          defaultValue: 'Variant 1',
+          options: updatedVariants.map((_, i) => `Variant ${i + 1}`),
+        },
+      ],
+      children: updatedVariants,
+    };
+
+    return componentSet;
+  }
+
+  /**
+   * Convert a single master component into a ComponentSet with an initial variant
+   */
+  static convertComponentToComponentSet(
+    component: ComponentNode
+  ): { componentSet: ComponentSetNode; newVariant: ComponentNode } {
+    const cleanName = component.name.replace(/^[❖◇\s]+/, '');
+    const firstVariant: ComponentNode = {
+      ...component,
+      name: 'Property 1=Default',
+      variantProperties: { 'Property 1': 'Default' },
+    };
+
+    // Create the second variant neatly positioned below
+    const spacing = 20;
+    const newVariantId = `comp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const clonedChildren: SceneNode[] = component.children.map((child) => ({
+      ...JSON.parse(JSON.stringify(child)),
+      id: `${child.id}_v2_${Date.now()}`,
+      parentId: newVariantId,
+      y: child.y + component.height + spacing,
+    }));
+
+    const newVariant: ComponentNode = {
+      ...JSON.parse(JSON.stringify(component)),
+      id: newVariantId,
+      componentId: newVariantId,
+      name: 'Property 1=Variant 2',
+      variantProperties: { 'Property 1': 'Variant 2' },
+      x: component.x,
+      y: component.y + component.height + spacing,
+      children: clonedChildren,
+    };
+
+    const componentSet = this.createComponentSet([firstVariant, newVariant], cleanName);
+    return { componentSet, newVariant };
+  }
+
+  /**
+   * Add a new variant to an existing ComponentSet
+   */
+  static addVariantToSet(
+    componentSet: ComponentSetNode,
+    sourceVariantId?: string
+  ): { updatedSet: ComponentSetNode; newVariant: ComponentNode } {
+    const variants = (componentSet.children || []).filter(
+      (c) => c.type === 'component'
+    ) as ComponentNode[];
+
+    const source =
+      variants.find((v) => v.id === sourceVariantId) ||
+      variants[variants.length - 1] ||
+      ({
+        id: `comp_base_${Date.now()}`,
+        componentId: `comp_base_${Date.now()}`,
+        name: 'Variant Base',
+        type: 'component',
+        x: componentSet.x + 24,
+        y: componentSet.y + 24,
+        width: 120,
+        height: 48,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+        locked: false,
+        fills: [{ id: 'f_def', type: 'solid', color: '#a855f7', opacity: 1, visible: true }],
+        strokes: [],
+        effects: [],
+        children: [],
+      } as ComponentNode);
+
+    const variantIndex = variants.length + 1;
+    const variantName = `Property 1=Variant ${variantIndex}`;
+    const newVariantId = `comp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+    // Position neatly below the lowest existing variant with 20px spacing
+    let lowestBottom = componentSet.y + 24;
+    for (const v of variants) {
+      lowestBottom = Math.max(lowestBottom, v.y + v.height);
+    }
+    const newY = lowestBottom + 20;
+    const newX = source.x;
+
+    const deltaY = newY - source.y;
+    const deltaX = newX - source.x;
+
+    const clonedChildren: SceneNode[] = (source.children || []).map((child) => {
+      const clone: SceneNode = JSON.parse(JSON.stringify(child));
+      clone.id = `${child.id}_v${variantIndex}_${Date.now()}`;
+      clone.parentId = newVariantId;
+      clone.x += deltaX;
+      clone.y += deltaY;
+      return clone;
+    });
+
+    const newVariant: ComponentNode = {
+      ...JSON.parse(JSON.stringify(source)),
+      id: newVariantId,
+      componentId: newVariantId,
+      componentSetId: componentSet.id,
+      parentId: componentSet.id,
+      name: variantName,
+      variantProperties: { 'Property 1': `Variant ${variantIndex}` },
+      x: newX,
+      y: newY,
+      width: source.width,
+      height: source.height,
+      children: clonedChildren,
+    };
+
+    // Calculate new container dimensions with 24px padding around all variants
+    const allVariants = [...variants, newVariant];
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    for (const v of allVariants) {
+      minX = Math.min(minX, v.x);
+      minY = Math.min(minY, v.y);
+      maxX = Math.max(maxX, v.x + v.width);
+      maxY = Math.max(maxY, v.y + v.height);
+    }
+
+    const padding = 24;
+    const updatedSet: ComponentSetNode = {
+      ...componentSet,
+      x: Math.round(minX - padding),
+      y: Math.round(minY - padding),
+      width: Math.round(maxX - minX + padding * 2),
+      height: Math.round(maxY - minY + padding * 2),
+      children: allVariants,
+    };
+
+    return { updatedSet, newVariant };
   }
 }

@@ -42,6 +42,7 @@ export const FloatingToolbar: React.FC = () => {
     openMcp,
     openAi,
     openPlugins,
+    openIconsLibrary,
     document: doc,
     addNode,
   } = useDocumentStore();
@@ -653,6 +654,15 @@ export const FloatingToolbar: React.FC = () => {
           title="Plugins Manager"
         >
           <Puzzle className="w-4 h-4 text-amber-400" />
+        </button>
+
+        {/* 11. Free Icons Library */}
+        <button
+          onClick={openIconsLibrary}
+          className="p-2 rounded-xl flex items-center justify-center transition-all text-zinc-300 hover:bg-emerald-600/20 hover:text-emerald-300"
+          title="Free Icons Library (300+ Vector Icons)"
+        >
+          <LayoutGrid className="w-4 h-4 text-emerald-400" />
         </button>
       </div>
     </>

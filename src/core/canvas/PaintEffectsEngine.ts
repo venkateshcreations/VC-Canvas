@@ -151,7 +151,13 @@ export class PaintEffectsEngine {
     const fontSize = node.fontSize || 16;
     const fontFamily = node.fontFamily || 'Inter, sans-serif';
     const fontWeight = node.fontWeight || 400;
-    const lineHeight = node.lineHeight || fontSize * 1.3;
+    // Standardize line height: if <= 3, it's a multiplier; if > 3, it's in px
+    const lineHeight =
+      !node.lineHeight || node.lineHeight <= 0
+        ? fontSize * 1.35
+        : node.lineHeight <= 3
+        ? fontSize * node.lineHeight
+        : node.lineHeight;
 
     ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
     const align = node.textAlign === 'justify' ? 'left' : (node.textAlign || 'left');

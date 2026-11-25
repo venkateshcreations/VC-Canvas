@@ -4,6 +4,29 @@ import { PaintEffectsEngine } from './PaintEffectsEngine';
 const imageCache: Map<string, HTMLImageElement> = new Map();
 
 export class VectorShapeRenderer {
+  public static onImageLoaded?: () => void;
+
+  /**
+   * Preload an image URL or data URL and store in cache
+   */
+  public static preloadImage(src: string, callback?: (img: HTMLImageElement) => void): HTMLImageElement {
+    let img = imageCache.get(src);
+    if (!img) {
+      img = new Image();
+      img.onload = () => {
+        VectorShapeRenderer.onImageLoaded?.();
+        callback?.(img!);
+      };
+      img.onerror = (e) => {
+        console.warn('VectorShapeRenderer: Failed to load image', src, e);
+      };
+      img.src = src;
+      imageCache.set(src, img);
+    } else if (img.complete && img.naturalWidth > 0) {
+      callback?.(img);
+    }
+    return img;
+  }
   /**
    * Draw regular polygon (e.g. 3 sides = triangle, 5 sides = pentagon, 6 sides = hexagon)
    */
@@ -269,7 +292,7 @@ export class VectorShapeRenderer {
       img = new Image();
       img.src = node.src;
       img.onload = () => {
-        // Cached for next render
+        VectorShapeRenderer.onImageLoaded?.();
       };
       imageCache.set(node.src, img);
     }

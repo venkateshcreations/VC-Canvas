@@ -220,7 +220,61 @@ export class AIAssistantEngine {
       return frame;
     }
 
-    // 3. Analytics / Stat Card
+    // 3. Creator / User Profile Card
+    if (p.includes('profile') || p.includes('avatar') || p.includes('user card') || p.includes('creator')) {
+      const frame: FrameNode = {
+        id: `${idPrefix}_profile`,
+        name: isWireframe ? 'Profile Card [Wireframe]' : 'Creator Profile Card',
+        type: 'frame',
+        x: originX,
+        y: originY,
+        width: 300,
+        height: 310,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+        locked: false,
+        backgroundColor: bgCard,
+        clipContent: true,
+        cornerRadius: 16,
+        padding: [24, 24, 24, 24],
+        strokes: [{ id: 's1', color: borderCol, width: 1, align: 'inside', style: 'solid', opacity: 1, visible: true }],
+        fills: [],
+        effects: [{ id: 'e1', type: 'drop-shadow', color: 'rgba(0,0,0,0.18)', x: 0, y: 8, blur: 20, visible: true }],
+        children: [
+          {
+            id: `${idPrefix}_avatar`,
+            name: 'Avatar',
+            type: 'ellipse',
+            x: originX + 24,
+            y: originY + 24,
+            width: 56,
+            height: 56,
+            rotation: 0,
+            opacity: 1,
+            visible: true,
+            locked: false,
+            fills: [{ id: 'f_av', type: 'solid', color: isWireframe ? '#cbd5e1' : '#3b82f6', opacity: 1, visible: true }],
+            strokes: [{ id: 's_av', color: '#ffffff', width: 2, align: 'inside', style: 'solid', opacity: 1, visible: true }],
+            effects: [],
+          },
+          this.createText(`${idPrefix}_name`, 'Sarah Jenkins', originX + 96, originY + 30, 16, 700, textPrimary),
+          this.createText(`${idPrefix}_handle`, '@sarahdesigns · Lead Designer', originX + 96, originY + 54, 11, 400, textSecondary),
+          this.createText(`${idPrefix}_bio`, 'Crafting scalable design systems and accessible digital experiences.', originX + 24, originY + 98, 12, 400, textSecondary),
+          this.createDivider(`${idPrefix}_div`, originX + 24, originY + 155, 252, borderCol),
+          this.createText(`${idPrefix}_st1`, '12.4K', originX + 36, originY + 175, 15, 700, textPrimary),
+          this.createText(`${idPrefix}_st1_l`, 'Followers', originX + 36, originY + 198, 10, 400, textSecondary),
+          this.createText(`${idPrefix}_st2`, '148', originX + 130, originY + 175, 15, 700, textPrimary),
+          this.createText(`${idPrefix}_st2_l`, 'Projects', originX + 130, originY + 198, 10, 400, textSecondary),
+          this.createText(`${idPrefix}_st3`, '4.9 ★', originX + 215, originY + 175, 15, 700, '#fbbf24'),
+          this.createText(`${idPrefix}_st3_l`, 'Rating', originX + 215, originY + 198, 10, 400, textSecondary),
+          this.createButton(`${idPrefix}_fbtn`, 'Follow Creator', originX + 24, originY + 240, 252, 40, accent, '#ffffff'),
+        ],
+      };
+      return frame;
+    }
+
+    // 4. Analytics / Stat Card
     if (p.includes('stat') || p.includes('analytics') || p.includes('metric') || p.includes('dashboard')) {
       const frame: FrameNode = {
         id: `${idPrefix}_stat`,
@@ -276,6 +330,96 @@ export class AIAssistantEngine {
           this.createText(`${idPrefix}_m2`, 'Design Systems', originX + 290, originY + 24, 13, 500, textSecondary),
           this.createText(`${idPrefix}_m3`, 'Pricing', originX + 420, originY + 24, 13, 500, textSecondary),
           this.createButton(`${idPrefix}_nbtn`, 'Launch App', originX + 660, originY + 14, 116, 36, accent, '#ffffff'),
+        ],
+      };
+      return frame;
+    }
+
+    // 5. E-Commerce Product Card
+    if (p.includes('product') || p.includes('ecommerce') || p.includes('store') || p.includes('shop') || p.includes('item')) {
+      const frame: FrameNode = {
+        id: `${idPrefix}_product`,
+        name: isWireframe ? 'Product Card [Wireframe]' : 'E-Commerce Product Card',
+        type: 'frame',
+        x: originX,
+        y: originY,
+        width: 280,
+        height: 380,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+        locked: false,
+        backgroundColor: bgCard,
+        clipContent: true,
+        cornerRadius: 16,
+        padding: [16, 16, 16, 16],
+        strokes: [{ id: 's1', color: borderCol, width: 1, align: 'inside', style: 'solid', opacity: 1, visible: true }],
+        fills: [],
+        effects: [{ id: 'e1', type: 'drop-shadow', color: 'rgba(0,0,0,0.2)', x: 0, y: 10, blur: 20, visible: true }],
+        children: [
+          {
+            id: `${idPrefix}_pimg`,
+            name: 'Image Placeholder',
+            type: 'rectangle',
+            x: originX + 16,
+            y: originY + 16,
+            width: 248,
+            height: 170,
+            rotation: 0,
+            opacity: 1,
+            visible: true,
+            locked: false,
+            cornerRadius: 12,
+            fills: [{ id: 'f1', type: 'solid', color: isWireframe ? '#e2e8f0' : '#0f172a', opacity: 1, visible: true }],
+            strokes: [],
+            effects: [],
+          },
+          this.createPill(`${idPrefix}_tag`, 'Featured', originX + 28, originY + 28, '#3b82f6', '#1e3a8a'),
+          this.createText(`${idPrefix}_title`, 'Studio Wireless Headphones', originX + 16, originY + 200, 16, 600, textPrimary),
+          this.createText(`${idPrefix}_rate`, '★ 4.9 · (128 reviews)', originX + 16, originY + 226, 11, 400, '#fbbf24'),
+          this.createText(`${idPrefix}_price`, '$249.00', originX + 16, originY + 255, 20, 700, textPrimary),
+          this.createButton(`${idPrefix}_cart_btn`, 'Add to Cart', originX + 16, originY + 305, 248, 44, accent, '#ffffff'),
+        ],
+      };
+      return frame;
+    }
+
+    // 6. Landing Page Hero Section
+    if (p.includes('hero') || p.includes('landing') || p.includes('banner')) {
+      const frame: FrameNode = {
+        id: `${idPrefix}_hero`,
+        name: isWireframe ? 'Hero Section [Wireframe]' : 'Landing Page Hero Section',
+        type: 'frame',
+        x: originX,
+        y: originY,
+        width: 800,
+        height: 360,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+        locked: false,
+        backgroundColor: bgCard,
+        clipContent: true,
+        cornerRadius: 20,
+        padding: [36, 36, 36, 36],
+        strokes: [{ id: 's1', color: borderCol, width: 1, align: 'inside', style: 'solid', opacity: 1, visible: true }],
+        fills: [],
+        effects: [{ id: 'e1', type: 'drop-shadow', color: 'rgba(0,0,0,0.25)', x: 0, y: 16, blur: 32, visible: true }],
+        children: [
+          this.createPill(`${idPrefix}_pill`, '✨ Introducing CanvasForge 2.0', originX + 36, originY + 36, '#8b5cf6', '#4c1d95'),
+          this.createText(`${idPrefix}_headline`, 'Design Systems Without Limits.', originX + 36, originY + 80, 36, 800, textPrimary),
+          this.createText(
+            `${idPrefix}_sub`,
+            'The professional offline-first vector design suite with native MCP integration, infinite canvas, and AI-accelerated workflows.',
+            originX + 36,
+            originY + 140,
+            14,
+            400,
+            textSecondary
+          ),
+          this.createButton(`${idPrefix}_cta1`, 'Get Started Free', originX + 36, originY + 215, 160, 48, accent, '#ffffff'),
+          this.createButton(`${idPrefix}_cta2`, 'Watch Demo (2m)', originX + 210, originY + 215, 160, 48, isWireframe ? '#cbd5e1' : '#334155', textPrimary),
+          this.createText(`${idPrefix}_proof`, '✓ No credit card required   ✓ 100% offline-ready   ✓ Unlimited local projects', originX + 36, originY + 290, 11, 400, textSecondary),
         ],
       };
       return frame;
@@ -512,14 +656,20 @@ export class AIAssistantEngine {
 
   // --- Helpers for generating nodes ---
   private createText(id: string, text: string, x: number, y: number, size: number, weight: number, color: string): TextNode {
+    const isMultiLine = text.includes('\n');
+    const width = isMultiLine
+      ? 260
+      : Math.max(120, Math.ceil(text.length * size * 0.75) + 30);
+    const lineHeight = Math.round(size * 1.35);
+
     return {
       id,
-      name: text.length > 20 ? `${text.substring(0, 18)}...` : text,
+      name: text.length > 24 ? `${text.substring(0, 22)}...` : text,
       type: 'text',
       x,
       y,
-      width: Math.max(100, text.length * (size * 0.55)),
-      height: Math.round(size * 1.3),
+      width,
+      height: isMultiLine ? Math.round(lineHeight * text.split('\n').length) : lineHeight,
       rotation: 0,
       opacity: 1,
       visible: true,
@@ -530,7 +680,7 @@ export class AIAssistantEngine {
       fontWeight: weight,
       textAlign: 'left',
       letterSpacing: 0,
-      lineHeight: 1.3,
+      lineHeight,
       fills: [{ id: `f_${id}`, type: 'solid', color, opacity: 1, visible: true }],
       strokes: [],
       effects: [],
@@ -603,7 +753,7 @@ export class AIAssistantEngine {
           fontWeight: 600,
           textAlign: 'center',
           letterSpacing: 0,
-          lineHeight: 1.2,
+          lineHeight: 18,
           fills: [{ id: `f_${id}_lbl`, type: 'solid', color: textColor, opacity: 1, visible: true }],
           strokes: [],
           effects: [],

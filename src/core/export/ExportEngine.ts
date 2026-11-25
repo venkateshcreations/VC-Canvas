@@ -12,6 +12,7 @@ import {
   DesignTokenLibrary,
 } from '../document/types';
 import { VectorShapeRenderer } from '../canvas/VectorShapeRenderer';
+import { PaintEffectsEngine } from '../canvas/PaintEffectsEngine';
 
 export type ExportFormat = 'png' | 'jpg' | 'webp' | 'svg' | 'pdf';
 
@@ -60,6 +61,70 @@ export class ExportEngine {
 
     ctx.restore();
     return canvas;
+  }
+
+  /**
+   * Render multiple SceneNodes to an offscreen HTML Canvas at the specified scale
+   */
+  static renderNodesToCanvas(
+    nodes: SceneNode[],
+    scale = 1,
+    transparent = false,
+    defaultBg = '#ffffff'
+  ): HTMLCanvasElement {
+    if (nodes.length === 1) {
+      return this.renderNodeToCanvas(nodes[0], scale, transparent, defaultBg);
+    }
+    const minX = Math.min(...nodes.map((n) => n.x));
+    const minY = Math.min(...nodes.map((n) => n.y));
+    const maxX = Math.max(...nodes.map((n) => n.x + n.width));
+    const maxY = Math.max(...nodes.map((n) => n.y + n.height));
+    const width = Math.max(1, Math.round((maxX - minX) * scale));
+    const height = Math.max(1, Math.round((maxY - minY) * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Failed to create 2D canvas context for export');
+    }
+
+    if (!transparent) {
+      ctx.fillStyle = defaultBg;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.translate(-minX, -minY);
+
+    for (const node of nodes) {
+      this.renderNodeRecursive(ctx, node);
+    }
+
+    ctx.restore();
+    return canvas;
+  }
+
+  static async exportNodesToPNG(nodes: SceneNode[], scale = 1, transparent = false): Promise<Blob> {
+    const canvas = this.renderNodesToCanvas(nodes, scale, transparent);
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('Failed to generate PNG blob'));
+      }, 'image/png');
+    });
+  }
+
+  static async exportNodesToJPG(nodes: SceneNode[], scale = 1, quality = 0.92): Promise<Blob> {
+    const canvas = this.renderNodesToCanvas(nodes, scale, false, '#ffffff');
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('Failed to generate JPG blob'));
+      }, 'image/jpeg', quality);
+    });
   }
 
   /**
@@ -173,21 +238,49 @@ export class ExportEngine {
 
       case 'text': {
         const tn = node as TextNode;
-        ctx.font = `${tn.fontWeight || 400} ${tn.fontSize}px ${tn.fontFamily || 'Inter, sans-serif'}`;
-        ctx.fillStyle = tn.fills?.[0]?.color || '#000000';
-        ctx.textBaseline = 'top';
-        ctx.textAlign = tn.textAlign === 'justify' ? 'left' : tn.textAlign || 'left';
-        ctx.fillText(tn.text, tn.x, tn.y);
+        PaintEffectsEngine.renderTextNode(ctx, tn);
         break;
       }
 
       case 'frame':
       case 'group':
       case 'component':
+      case 'component-set':
+      case 'section':
       case 'instance': {
-        if ((node as any).backgroundColor) {
-          ctx.fillStyle = (node as any).backgroundColor;
-          ctx.fillRect(node.x, node.y, node.width, node.height);
+        const fn = node as any;
+        const cr = fn.cornerRadius;
+        ctx.beginPath();
+        if (typeof cr === 'number' && cr > 0 && typeof ctx.roundRect === 'function') {
+          ctx.roundRect(node.x, node.y, node.width, node.height, cr);
+        } else if (Array.isArray(cr) && typeof ctx.roundRect === 'function') {
+          ctx.roundRect(node.x, node.y, node.width, node.height, cr);
+        } else {
+          ctx.rect(node.x, node.y, node.width, node.height);
+        }
+
+        // Fills
+        if (node.fills && node.fills.length > 0) {
+          for (const fill of node.fills) {
+            if (!fill.visible) continue;
+            if (fill.color) {
+              ctx.fillStyle = fill.color;
+              ctx.fill();
+            }
+          }
+        } else if (fn.backgroundColor) {
+          ctx.fillStyle = fn.backgroundColor;
+          ctx.fill();
+        }
+
+        // Strokes
+        if (node.strokes && node.strokes.length > 0) {
+          for (const stroke of node.strokes) {
+            if (!stroke.visible || stroke.width <= 0) continue;
+            ctx.strokeStyle = stroke.color || '#000000';
+            ctx.lineWidth = stroke.width || 1;
+            ctx.stroke();
+          }
         }
         break;
       }
@@ -303,9 +396,69 @@ export class ExportEngine {
           return `<text x="${relX}" y="${relY + tn.fontSize}" font-family="${tn.fontFamily || 'Inter, sans-serif'}" font-size="${tn.fontSize}" font-weight="${tn.fontWeight || 400}" fill="${fillCol === 'none' ? '#000000' : fillCol}"${opacity}${transform}>${escapeXml(tn.text)}</text>`;
         }
 
+        case 'polygon': {
+          const poly = n as PolygonNode;
+          const sides = Math.max(3, poly.sides || 3);
+          const rx = poly.width / 2;
+          const ry = poly.height / 2;
+          const cx = relX + rx;
+          const cy = relY + ry;
+          const pts: string[] = [];
+          for (let i = 0; i < sides; i++) {
+            const angle = (i * 2 * Math.PI) / sides - Math.PI / 2;
+            const px = cx + rx * Math.cos(angle);
+            const py = cy + ry * Math.sin(angle);
+            pts.push(`${px.toFixed(2)},${py.toFixed(2)}`);
+          }
+          return `<polygon points="${pts.join(' ')}" fill="${fillCol}"${strokeAttr}${opacity}${transform} />`;
+        }
+
+        case 'star': {
+          const star = n as StarNode;
+          const points = Math.max(3, star.points || 5);
+          const ratio = Math.max(0.1, Math.min(0.9, star.innerRadiusRatio ?? 0.38));
+          const rx = star.width / 2;
+          const ry = star.height / 2;
+          const innerRx = rx * ratio;
+          const innerRy = ry * ratio;
+          const cx = relX + rx;
+          const cy = relY + ry;
+          const total = points * 2;
+          const pts: string[] = [];
+          for (let i = 0; i < total; i++) {
+            const isOuter = i % 2 === 0;
+            const currentRx = isOuter ? rx : innerRx;
+            const currentRy = isOuter ? ry : innerRy;
+            const angle = (i * Math.PI) / points - Math.PI / 2;
+            const px = cx + currentRx * Math.cos(angle);
+            const py = cy + currentRy * Math.sin(angle);
+            pts.push(`${px.toFixed(2)},${py.toFixed(2)}`);
+          }
+          return `<polygon points="${pts.join(' ')}" fill="${fillCol}"${strokeAttr}${opacity}${transform} />`;
+        }
+
+        case 'arrow': {
+          const arr = n as ArrowNode;
+          const x2 = relX + arr.width;
+          const y2 = relY + arr.height;
+          const arrowSize = arr.arrowSize || 14;
+          const angle = Math.atan2(arr.height, arr.width);
+          const p1x = x2 - arrowSize * Math.cos(angle - Math.PI / 6);
+          const p1y = y2 - arrowSize * Math.sin(angle - Math.PI / 6);
+          const p2x = x2 - arrowSize * Math.cos(angle + Math.PI / 6);
+          const p2y = y2 - arrowSize * Math.sin(angle + Math.PI / 6);
+          const col = stroke?.color || '#000000';
+          return `<g${opacity}${transform}><line x1="${relX}" y1="${relY}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${stroke?.width || 2}" /><polygon points="${x2},${y2} ${p1x.toFixed(2)},${p1y.toFixed(2)} ${p2x.toFixed(2)},${p2y.toFixed(2)}" fill="${col}" stroke="${col}" /></g>`;
+        }
+
         case 'path': {
           const pn = n as PathNode;
           return `<path d="${pn.pathData}" transform="translate(${relX - pn.x}, ${relY - pn.y})${transform}" fill="${fillCol}"${strokeAttr}${opacity} />`;
+        }
+
+        case 'image': {
+          const imgNode = n as ImageNode;
+          return `<image href="${imgNode.src}" x="${relX}" y="${relY}" width="${imgNode.width}" height="${imgNode.height}"${opacity}${transform} preserveAspectRatio="none" />`;
         }
 
         case 'frame':

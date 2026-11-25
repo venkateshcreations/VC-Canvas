@@ -9,8 +9,11 @@ import { ShortcutsDialog } from '../dialogs/ShortcutsDialog';
 import { SettingsDialog } from '../dialogs/SettingsDialog';
 import { ExportDialog } from '../dialogs/ExportDialog';
 import { PrototypePlayer } from '../prototype/PrototypePlayer';
+import { FloatingPreview } from '../prototype/FloatingPreview';
 import { MCPCommandCenterDialog } from '../mcp/MCPCommandCenterDialog';
 import { AIDesignAssistantDialog } from '../ai/AIDesignAssistantDialog';
+import { IconsLibraryDialog } from '../dialogs/IconsLibraryDialog';
+import { DesignSystemDialog } from '../dialogs/DesignSystemDialog';
 import { PluginManagerDialog } from '../plugins/PluginManagerDialog';
 import { PluginPanelModal } from '../plugins/PluginPanelModal';
 import { useDocumentStore } from '../../core/document/DocumentStore';
@@ -62,6 +65,10 @@ export const AppLayout: React.FC = () => {
     isAiOpen,
     openAi,
     closeAi,
+    isIconsLibraryOpen,
+    closeIconsLibrary,
+    isDesignSystemOpen,
+    closeDesignSystem,
     isPluginsOpen,
     closePlugins,
   } = useDocumentStore();
@@ -317,9 +324,35 @@ export const AppLayout: React.FC = () => {
           const dy = (e.key === 'ArrowDown' || e.key === 'Down') ? step : (e.key === 'ArrowUp' || e.key === 'Up') ? -step : 0;
           store.nudgeSelected(dx, dy);
         }
+      } else if (isCmdOrCtrl && e.altKey && e.key === 'Enter') {
+        // Figma Ctrl+Alt+Enter: Present Interactive Prototype
+        e.preventDefault();
+        store.openPrototype();
+      } else if (!isCmdOrCtrl && e.shiftKey && (e.code === 'Space' || e.key === ' ')) {
+        // Figma Shift+Space: In-Canvas Preview Window
+        e.preventDefault();
+        store.togglePreview();
       } else if (e.key === 'Escape') {
-        store.setSelectedIds([]);
-        store.setActiveTool('select');
+        if (store.activeInteractionModal) {
+          store.setActiveInteractionModal(null);
+          return;
+        }
+        if (store.isPreviewOpen) {
+          store.closePreview();
+          return;
+        }
+        if (store.isPrototypeOpen) {
+          store.closePrototype();
+          return;
+        }
+        if (store.activeTool !== 'select') {
+          store.setActiveTool('select');
+          return;
+        }
+        if (currentSelectedIds.length > 0) {
+          store.setSelectedIds([]);
+          return;
+        }
       } else if (isCmdOrCtrl && e.key === 'Backspace') {
         e.preventDefault();
         store.ungroupSelected();
@@ -369,9 +402,12 @@ export const AppLayout: React.FC = () => {
 
       {/* Modals & Overlays */}
       <PrototypePlayer isOpen={isPrototypeOpen} onClose={closePrototype} />
+      <FloatingPreview />
       <ExportDialog isOpen={isExportOpen} onClose={closeExport} />
       <MCPCommandCenterDialog isOpen={isMcpOpen} onClose={closeMcp} />
       <AIDesignAssistantDialog isOpen={isAiOpen} onClose={closeAi} />
+      <IconsLibraryDialog isOpen={isIconsLibraryOpen} onClose={closeIconsLibrary} />
+      <DesignSystemDialog isOpen={isDesignSystemOpen} onClose={closeDesignSystem} />
       <PluginManagerDialog isOpen={isPluginsOpen} onClose={closePlugins} />
       <PluginPanelModal />
       <ShortcutsDialog isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />

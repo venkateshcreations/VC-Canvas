@@ -66,6 +66,8 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     toggleVisibilitySelected,
     toggleRulers,
     createComponentFromSelection,
+    createComponentSetFromSelection,
+    addVariantToSelected,
     openMcp,
     openAi,
     openPlugins,
@@ -74,6 +76,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     copyProperties,
     pasteProperties,
     maskSelected,
+    addInteraction,
   } = useDocumentStore();
 
   const hasSelection = selectedIds.length > 0 || !!targetNode;
@@ -81,9 +84,10 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 
   // Reposition if offscreen
   const menuWidth = 240;
-  const menuHeight = hasSelection ? 480 : 260;
+  const menuHeight = hasSelection ? 520 : 260;
   const adjustedX = Math.min(x, window.innerWidth - menuWidth - 16);
   const adjustedY = Math.min(y, window.innerHeight - menuHeight - 16);
+  const isSubmenuLeft = adjustedX > window.innerWidth - 440;
 
   // Close on outside click or escape
   useEffect(() => {
@@ -173,12 +177,18 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
               <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
             </div>
             {activeSubmenu === 'copy-as' && (
-              <div className="absolute left-full -top-1 ml-0.5 w-44 bg-[#222222] border border-[#333333] rounded-lg shadow-2xl py-1 text-[12px]">
+              <div className={`absolute ${isSubmenuLeft ? 'right-full mr-0.5' : 'left-full ml-0.5'} -top-1 w-44 bg-[#222222] border border-[#333333] rounded-lg shadow-2xl py-1 text-[12px]`}>
                 <button
                   onClick={() => copyAs('svg')}
                   className="w-full px-3 py-1.5 hover:bg-[#0c8ce9] hover:text-white text-left"
                 >
                   Copy as SVG
+                </button>
+                <button
+                  onClick={() => copyAs('png')}
+                  className="w-full px-3 py-1.5 hover:bg-[#0c8ce9] hover:text-white text-left"
+                >
+                  Copy as PNG
                 </button>
                 <button
                   onClick={() => copyAs('css')}
@@ -200,6 +210,76 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             <span>Build this with code</span>
             <Code2 className="w-3.5 h-3.5 text-zinc-400" />
           </button>
+
+          {/* Add motion submenu (Figma Exact Parity) */}
+          <div
+            className="relative"
+            onMouseEnter={() => setActiveSubmenu('add-motion')}
+            onMouseLeave={() => setActiveSubmenu(null)}
+          >
+            <div className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#0c8ce9] hover:text-white transition-colors cursor-pointer">
+              <span>Add motion</span>
+              <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
+            </div>
+            {activeSubmenu === 'add-motion' && (
+              <div className={`absolute ${isSubmenuLeft ? 'right-full mr-0.5' : 'left-full ml-0.5'} -top-1 w-44 bg-[#222222] border border-[#333333] rounded-lg shadow-2xl py-1 text-[12px]`}>
+                <button
+                  onClick={() => {
+                    if (targetNode) {
+                      addInteraction(targetNode.id, {
+                        id: `motion_${Date.now()}`,
+                        trigger: 'click',
+                        action: 'navigate',
+                        transition: 'dissolve',
+                        duration: 300,
+                        easing: 'ease-out',
+                      });
+                    }
+                    onClose();
+                  }}
+                  className="w-full px-3 py-1.5 hover:bg-[#0c8ce9] hover:text-white text-left"
+                >
+                  Dissolve (300ms)
+                </button>
+                <button
+                  onClick={() => {
+                    if (targetNode) {
+                      addInteraction(targetNode.id, {
+                        id: `motion_${Date.now()}`,
+                        trigger: 'hover',
+                        action: 'navigate',
+                        transition: 'smart-animate',
+                        duration: 400,
+                        easing: 'ease-in-out',
+                      });
+                    }
+                    onClose();
+                  }}
+                  className="w-full px-3 py-1.5 hover:bg-[#0c8ce9] hover:text-white text-left"
+                >
+                  Smart Animate
+                </button>
+                <button
+                  onClick={() => {
+                    if (targetNode) {
+                      addInteraction(targetNode.id, {
+                        id: `motion_${Date.now()}`,
+                        trigger: 'click',
+                        action: 'navigate',
+                        transition: 'slide-in',
+                        duration: 300,
+                        easing: 'ease-out',
+                      });
+                    }
+                    onClose();
+                  }}
+                  className="w-full px-3 py-1.5 hover:bg-[#0c8ce9] hover:text-white text-left"
+                >
+                  Slide in Right
+                </button>
+              </div>
+            )}
+          </div>
 
           <div className="h-px bg-zinc-700/60 my-1" />
 
@@ -281,7 +361,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#0c8ce9] hover:text-white transition-colors text-left"
           >
             <span>Ungroup</span>
-            <span className="text-[11px] text-zinc-400">Ctrl+Shift+G</span>
+            <span className="text-[11px] text-zinc-400">Ctrl+⌫</span>
           </button>
 
           <button
@@ -293,6 +373,16 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           >
             <span>Rename</span>
             <span className="text-[11px] text-zinc-400">Ctrl+R</span>
+          </button>
+
+          <button
+            onClick={() => {
+              // Set selected frame as file thumbnail
+              onClose();
+            }}
+            className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#0c8ce9] hover:text-white transition-colors text-left"
+          >
+            <span>Set as thumbnail</span>
           </button>
 
           <button
@@ -353,6 +443,32 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             <span className="text-[11px] text-zinc-400">Ctrl+Alt+K</span>
           </button>
 
+          {selectedIds.length > 1 && (
+            <button
+              onClick={() => {
+                createComponentSetFromSelection();
+                onClose();
+              }}
+              className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-purple-600 hover:text-white text-purple-300 transition-colors text-left font-medium"
+            >
+              <span>Combine as variants</span>
+              <span className="text-[11px] text-purple-400">❖</span>
+            </button>
+          )}
+
+          {(targetNode?.type === 'component' || targetNode?.type === 'component-set') && (
+            <button
+              onClick={() => {
+                addVariantToSelected();
+                onClose();
+              }}
+              className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-purple-600 hover:text-white text-purple-300 transition-colors text-left font-medium"
+            >
+              <span>Add variant</span>
+              <span className="text-[11px] text-purple-400">+</span>
+            </button>
+          )}
+
           <button
             onClick={() => {
               copyProperties();
@@ -385,6 +501,49 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             <span>Plugins</span>
             <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
           </button>
+
+          {/* Widgets submenu (Figma Exact Parity) */}
+          <div
+            className="relative"
+            onMouseEnter={() => setActiveSubmenu('widgets')}
+            onMouseLeave={() => setActiveSubmenu(null)}
+          >
+            <div className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#0c8ce9] hover:text-white transition-colors cursor-pointer">
+              <span>Widgets</span>
+              <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
+            </div>
+            {activeSubmenu === 'widgets' && (
+              <div className={`absolute ${isSubmenuLeft ? 'right-full mr-0.5' : 'left-full ml-0.5'} -top-1 w-44 bg-[#222222] border border-[#333333] rounded-lg shadow-2xl py-1 text-[12px]`}>
+                <button
+                  onClick={() => {
+                    openPlugins();
+                    onClose();
+                  }}
+                  className="w-full px-3 py-1.5 hover:bg-[#0c8ce9] hover:text-white text-left"
+                >
+                  Sticky Note
+                </button>
+                <button
+                  onClick={() => {
+                    openPlugins();
+                    onClose();
+                  }}
+                  className="w-full px-3 py-1.5 hover:bg-[#0c8ce9] hover:text-white text-left"
+                >
+                  Feedback Counter
+                </button>
+                <button
+                  onClick={() => {
+                    openPlugins();
+                    onClose();
+                  }}
+                  className="w-full px-3 py-1.5 hover:bg-[#0c8ce9] hover:text-white text-left"
+                >
+                  Jira Component Sync
+                </button>
+              </div>
+            )}
+          </div>
 
           <div className="h-px bg-zinc-700/60 my-1" />
 
@@ -545,6 +704,49 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             <span>Plugins</span>
             <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
           </button>
+
+          {/* Widgets submenu (Figma Exact Parity) */}
+          <div
+            className="relative"
+            onMouseEnter={() => setActiveSubmenu('widgets')}
+            onMouseLeave={() => setActiveSubmenu(null)}
+          >
+            <div className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#0c8ce9] hover:text-white transition-colors cursor-pointer">
+              <span>Widgets</span>
+              <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
+            </div>
+            {activeSubmenu === 'widgets' && (
+              <div className={`absolute ${isSubmenuLeft ? 'right-full mr-0.5' : 'left-full ml-0.5'} -top-1 w-44 bg-[#222222] border border-[#333333] rounded-lg shadow-2xl py-1 text-[12px]`}>
+                <button
+                  onClick={() => {
+                    openPlugins();
+                    onClose();
+                  }}
+                  className="w-full px-3 py-1.5 hover:bg-[#0c8ce9] hover:text-white text-left"
+                >
+                  Sticky Note
+                </button>
+                <button
+                  onClick={() => {
+                    openPlugins();
+                    onClose();
+                  }}
+                  className="w-full px-3 py-1.5 hover:bg-[#0c8ce9] hover:text-white text-left"
+                >
+                  Feedback Counter
+                </button>
+                <button
+                  onClick={() => {
+                    openPlugins();
+                    onClose();
+                  }}
+                  className="w-full px-3 py-1.5 hover:bg-[#0c8ce9] hover:text-white text-left"
+                >
+                  Jira Component Sync
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

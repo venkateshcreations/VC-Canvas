@@ -13,9 +13,11 @@ import {
   PathNode,
   ImageNode,
   ComponentNode,
+  ComponentSetNode,
   InstanceNode,
   SectionNode,
   SliceNode,
+  PrototypeInteraction,
 } from '../document/types';
 import { CoordinateTransform } from './CoordinateTransform';
 import { GridRenderer } from './GridRenderer';
@@ -43,6 +45,7 @@ export class CanvasEngine {
   private selectedIds: string[] = [];
   private hoveredId: string | null = null;
   private currentZoom: number = 1;
+  private isPrototypeMode: boolean = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -70,11 +73,15 @@ export class CanvasEngine {
     cursorWorldPos: { x: number; y: number } = { x: 0, y: 0 },
     activeDrawingPath: { points: { x: number; y: number }[]; isPencil?: boolean } | null = null,
     isDarkTheme: boolean = true,
-    isAltPressed: boolean = false
+    isAltPressed: boolean = false,
+    inProgressWire: { from: { x: number; y: number }; to: { x: number; y: number } } | null = null,
+    isPrototypeMode: boolean = false,
+    selectedInteraction: { sourceNodeId: string; interactionId: string } | null = null
   ) {
     this.selectedIds = selectedIds;
     this.hoveredId = hoveredId;
     this.currentZoom = viewport.zoom;
+    this.isPrototypeMode = isPrototypeMode;
 
     const ctx = this.ctx;
     const width = this.canvas.width / this.dpr;
@@ -161,20 +168,33 @@ export class CanvasEngine {
       this.renderActiveDrawingPath(ctx, activeDrawingPath, viewport.zoom);
     }
 
-    // 5.2 Render Prototype Interaction Connection Noodles (Bézier arrows between frames)
-    const allInteractions = PrototypeEngine.getAllInteractions(nodes);
-    if (allInteractions.length > 0) {
-      const connections: { source: SceneNode; target: FrameNode }[] = [];
-      for (const { sourceNode, interaction } of allInteractions) {
-        if (interaction.targetFrameId) {
-          const targetFrame = this.findNodeRecursive(nodes, interaction.targetFrameId);
-          if (targetFrame && targetFrame.type === 'frame') {
-            connections.push({ source: sourceNode, target: targetFrame as FrameNode });
+    // 5.2 Render Prototype Interaction Connection Noodles (Bézier arrows between elements & frames)
+    // ONLY render in Prototype Mode - strictly hidden in Design mode (Figma standard)
+    if (this.isPrototypeMode) {
+      const allInteractions = PrototypeEngine.getAllInteractions(nodes);
+      if (allInteractions.length > 0) {
+        const connections: { source: SceneNode; target: SceneNode; interaction: PrototypeInteraction; isSelected?: boolean }[] = [];
+        for (const { sourceNode, interaction } of allInteractions) {
+          const targetId = interaction.targetNodeId || interaction.targetFrameId;
+          if (targetId) {
+            const targetNode = this.findNodeRecursive(nodes, targetId);
+            if (targetNode) {
+              const isSelected =
+                (selectedInteraction && selectedInteraction.sourceNodeId === sourceNode.id && selectedInteraction.interactionId === interaction.id) ||
+                selectedIds.includes(sourceNode.id) ||
+                selectedIds.includes(targetNode.id);
+              connections.push({ source: sourceNode, target: targetNode, interaction, isSelected });
+            }
           }
         }
+        if (connections.length > 0) {
+          PrototypeEngine.renderConnectionArrows(ctx, connections, viewport.zoom);
+        }
       }
-      if (connections.length > 0) {
-        PrototypeEngine.renderConnectionArrows(ctx, connections);
+
+      // 5.3 Render in-progress prototype wire being dragged by user
+      if (inProgressWire) {
+        PrototypeEngine.renderSingleArrow(ctx, inProgressWire.from, inProgressWire.to, '#0c8ce9', viewport.zoom);
       }
     }
 
@@ -255,6 +275,9 @@ export class CanvasEngine {
         break;
       case 'component':
         this.renderComponent(ctx, node as ComponentNode, visibleWorld);
+        break;
+      case 'component-set':
+        this.renderComponentSet(ctx, node as ComponentSetNode, visibleWorld);
         break;
       case 'instance':
         this.renderInstance(ctx, node as InstanceNode, visibleWorld);
@@ -496,7 +519,7 @@ export class CanvasEngine {
         );
         ctx.fillRect(node.x, node.y, node.width, node.height);
       }
-    } else if ((node as any).backgroundColor) {
+    } else if ((node as any).backgroundColor && (node as any).backgroundColor !== 'transparent') {
       ctx.fillStyle = (node as any).backgroundColor;
       ctx.fillRect(node.x, node.y, node.width, node.height);
     }
@@ -519,6 +542,118 @@ export class CanvasEngine {
         }
       }
       if ((node as any).clipContent) {
+        ctx.restore();
+      }
+    }
+  }
+
+  private renderComponentSet(
+    ctx: CanvasRenderingContext2D,
+    node: ComponentSetNode,
+    visibleWorld: { x: number; y: number; width: number; height: number }
+  ) {
+    const isSelected = this.selectedIds.includes(node.id);
+    const isHovered = this.hoveredId === node.id;
+    const zoom = Math.max(0.01, this.currentZoom);
+
+    // 1. Header label with purple ❖ icon (matching Figma user screenshot)
+    ctx.save();
+    const titleFontSize = Math.round(11 / zoom);
+    ctx.font = `600 ${titleFontSize}px Inter, -apple-system, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = isSelected ? '#a855f7' : isHovered ? '#c084fc' : '#9333ea';
+    ctx.fillText(`❖ ${node.name || 'Component Set'}`, node.x, node.y - Math.round(7 / zoom));
+    ctx.restore();
+
+    // 2. Subtle background tint for component set container
+    ctx.save();
+    ctx.fillStyle = 'rgba(168, 85, 247, 0.02)';
+    ctx.fillRect(node.x, node.y, node.width, node.height);
+
+    // 3. Purple Dashed Container Border (exact Figma dashed boundary with rounded corners)
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([Math.round(8 / zoom), Math.round(6 / zoom)]);
+    ctx.strokeStyle = isSelected ? '#a855f7' : 'rgba(168, 85, 247, 0.8)';
+    ctx.lineWidth = Math.max(1.5, Math.round(2 / zoom));
+    const containerRadius = Math.round(16 / zoom);
+    if (typeof (ctx as any).roundRect === 'function') {
+      (ctx as any).roundRect(node.x, node.y, node.width, node.height, containerRadius);
+    } else {
+      ctx.rect(node.x, node.y, node.width, node.height);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // 3.5 Subtle dashed cyan alignment guide through centers of variants if aligned (matches Figma screenshot)
+    if (node.children && node.children.length >= 2) {
+      const variants = node.children.filter((c) => c.type === 'component');
+      if (variants.length >= 2) {
+        const firstCenterX = Math.round(variants[0].x + variants[0].width / 2);
+        const allVertAligned = variants.every(
+          (v) => Math.abs(Math.round(v.x + v.width / 2) - firstCenterX) <= 2
+        );
+        if (allVertAligned) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.setLineDash([Math.round(3 / zoom), Math.round(3 / zoom)]);
+          ctx.strokeStyle = 'rgba(14, 165, 233, 0.7)';
+          ctx.lineWidth = Math.max(1, Math.round(1 / zoom));
+          ctx.moveTo(firstCenterX, node.y);
+          ctx.lineTo(firstCenterX, node.y + node.height);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
+    // 4. Render variant components inside the set
+    if (node.children && node.children.length > 0) {
+      for (const child of node.children) {
+        if (child.visible) {
+          this.renderNode(ctx, child, visibleWorld);
+        }
+      }
+    }
+
+    // 5. In-Canvas [+] Add Variant Button floating below selected variant (matching user reference screenshot)
+    if (isSelected || (node.children && node.children.some((c) => this.selectedIds.includes(c.id)))) {
+      const activeVariant =
+        (node.children || []).find((c) => this.selectedIds.includes(c.id)) ||
+        (node.children || [])[0];
+
+      if (activeVariant) {
+        const btnSize = Math.max(18, Math.round(22 / zoom));
+        const btnX = Math.round(activeVariant.x + activeVariant.width / 2 - btnSize / 2);
+        const btnY = Math.round(activeVariant.y + activeVariant.height + Math.max(12, 18 / zoom));
+        const btnR = Math.max(3, Math.round(5 / zoom));
+
+        ctx.save();
+        ctx.beginPath();
+        if (typeof (ctx as any).roundRect === 'function') {
+          (ctx as any).roundRect(btnX, btnY, btnSize, btnSize, btnR);
+        } else {
+          ctx.rect(btnX, btnY, btnSize, btnSize);
+        }
+        ctx.fillStyle = '#9333ea';
+        ctx.fill();
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = Math.max(1, 1 / zoom);
+        ctx.stroke();
+
+        // Plus icon inside button
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(1.5, 2 / zoom);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        // Horizontal bar
+        ctx.moveTo(btnX + btnSize * 0.3, btnY + btnSize * 0.5);
+        ctx.lineTo(btnX + btnSize * 0.7, btnY + btnSize * 0.5);
+        // Vertical bar
+        ctx.moveTo(btnX + btnSize * 0.5, btnY + btnSize * 0.3);
+        ctx.lineTo(btnX + btnSize * 0.5, btnY + btnSize * 0.7);
+        ctx.stroke();
         ctx.restore();
       }
     }
@@ -548,7 +683,7 @@ export class CanvasEngine {
         );
         ctx.fillRect(node.x, node.y, node.width, node.height);
       }
-    } else if ((node as any).backgroundColor) {
+    } else if ((node as any).backgroundColor && (node as any).backgroundColor !== 'transparent') {
       ctx.fillStyle = (node as any).backgroundColor;
       ctx.fillRect(node.x, node.y, node.width, node.height);
     }
@@ -673,7 +808,9 @@ export class CanvasEngine {
   ) {
     ctx.save();
     const bounds = { x: node.x, y: node.y, width: node.width, height: node.height };
-    this.drawBoundingBoxAndHandles(ctx, bounds, node.rotation || 0, zoom);
+    const isPurple = node.type === 'component' || node.type === 'component-set' || node.type === 'instance';
+    const themeColor = isPurple ? '#8b5cf6' : '#0d99ff';
+    this.drawBoundingBoxAndHandles(ctx, bounds, node.rotation || 0, zoom, themeColor, this.isPrototypeMode);
     ctx.restore();
   }
 
@@ -683,8 +820,12 @@ export class CanvasEngine {
     zoom: number
   ) {
     ctx.save();
+    const allPurple = nodes.length > 0 && nodes.every((n) => n.type === 'component' || n.type === 'component-set');
+    const themeColor = allPurple ? '#8b5cf6' : '#0d99ff';
+    const outlineColor = allPurple ? 'rgba(139, 92, 246, 0.4)' : 'rgba(13, 153, 255, 0.4)';
+
     // 1. Draw thin outline around each individual selected node
-    ctx.strokeStyle = 'rgba(13, 153, 255, 0.4)';
+    ctx.strokeStyle = outlineColor;
     ctx.lineWidth = 1 / zoom;
     for (const node of nodes) {
       ctx.strokeRect(node.x, node.y, node.width, node.height);
@@ -693,7 +834,7 @@ export class CanvasEngine {
     // 2. Compute collective union bounding box
     const collective = TransformManager.getCollectiveBounds(nodes);
     if (collective) {
-      this.drawBoundingBoxAndHandles(ctx, collective, 0, zoom);
+      this.drawBoundingBoxAndHandles(ctx, collective, 0, zoom, themeColor, this.isPrototypeMode);
     }
     ctx.restore();
   }
@@ -702,7 +843,9 @@ export class CanvasEngine {
     ctx: CanvasRenderingContext2D,
     bounds: BoundingBox,
     rotation: number,
-    zoom: number
+    zoom: number,
+    themeColor: string = '#0d99ff',
+    isPrototypeMode: boolean = false
   ) {
     const handleSize = 7 / zoom;
     const halfHandle = handleSize / 2;
@@ -720,48 +863,68 @@ export class CanvasEngine {
     }
 
     // Selection box outline
-    ctx.strokeStyle = '#0d99ff';
+    ctx.strokeStyle = themeColor;
     ctx.lineWidth = strokeWidth;
     ctx.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
 
-    // 8 transform handles
-    const handles = [
-      { x: bounds.x, y: bounds.y }, // nw
-      { x: bounds.x + bounds.width / 2, y: bounds.y }, // n
-      { x: bounds.x + bounds.width, y: bounds.y }, // ne
-      { x: bounds.x + bounds.width, y: bounds.y + bounds.height / 2 }, // e
-      { x: bounds.x + bounds.width, y: bounds.y + bounds.height }, // se
-      { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height }, // s
-      { x: bounds.x, y: bounds.y + bounds.height }, // sw
-      { x: bounds.x, y: bounds.y + bounds.height / 2 }, // w
-    ];
+    if (isPrototypeMode) {
+      // In Figma Prototype mode: show subtle connector circular nodes on edge midpoints, NO resize handles
+      const edgeNodes = [
+        { x: bounds.x + bounds.width, y: bounds.y + bounds.height / 2 },
+        { x: bounds.x, y: bounds.y + bounds.height / 2 },
+        { x: bounds.x + bounds.width / 2, y: bounds.y },
+        { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height },
+      ];
+      const protoCircleR = Math.max(3.5, 4.5 / zoom);
+      for (const pt of edgeNodes) {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, protoCircleR, 0, Math.PI * 2);
+        ctx.fillStyle = '#0c8ce9';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(1, 1.5 / zoom);
+        ctx.stroke();
+      }
+    } else {
+      // 8 transform handles
+      const handles = [
+        { x: bounds.x, y: bounds.y }, // nw
+        { x: bounds.x + bounds.width / 2, y: bounds.y }, // n
+        { x: bounds.x + bounds.width, y: bounds.y }, // ne
+        { x: bounds.x + bounds.width, y: bounds.y + bounds.height / 2 }, // e
+        { x: bounds.x + bounds.width, y: bounds.y + bounds.height }, // se
+        { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height }, // s
+        { x: bounds.x, y: bounds.y + bounds.height }, // sw
+        { x: bounds.x, y: bounds.y + bounds.height / 2 }, // w
+      ];
 
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#0d99ff';
-    ctx.lineWidth = 1.5 / zoom;
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = themeColor;
+      ctx.lineWidth = 1.5 / zoom;
 
-    for (const pt of handles) {
-      ctx.fillRect(pt.x - halfHandle, pt.y - halfHandle, handleSize, handleSize);
-      ctx.strokeRect(pt.x - halfHandle, pt.y - halfHandle, handleSize, handleSize);
+      for (const pt of handles) {
+        ctx.fillRect(pt.x - halfHandle, pt.y - halfHandle, handleSize, handleSize);
+        ctx.strokeRect(pt.x - halfHandle, pt.y - halfHandle, handleSize, handleSize);
+      }
+
+      // Rotation Handle (connecting line + circle above top center)
+      const topCenterX = bounds.x + bounds.width / 2;
+      const topCenterY = bounds.y;
+      const rotY = topCenterY - rotOffset;
+
+      ctx.beginPath();
+      ctx.moveTo(topCenterX, topCenterY);
+      ctx.lineTo(topCenterX, rotY);
+      ctx.strokeStyle = themeColor;
+      ctx.lineWidth = 1 / zoom;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(topCenterX, rotY, halfHandle + 1 / zoom, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.stroke();
     }
-
-    // Rotation Handle (connecting line + circle above top center)
-    const topCenterX = bounds.x + bounds.width / 2;
-    const topCenterY = bounds.y;
-    const rotY = topCenterY - rotOffset;
-
-    ctx.beginPath();
-    ctx.moveTo(topCenterX, topCenterY);
-    ctx.lineTo(topCenterX, rotY);
-    ctx.strokeStyle = '#0d99ff';
-    ctx.lineWidth = 1 / zoom;
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(topCenterX, rotY, halfHandle + 1 / zoom, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.stroke();
 
     // Figma Dimension Badge underneath selection (matching user screenshot 3)
     const dimText = `${Math.round(bounds.width)} × ${Math.round(bounds.height)}`;
@@ -775,7 +938,7 @@ export class CanvasEngine {
     const badgeX = bounds.x + bounds.width / 2 - badgeW / 2;
     const badgeY = bounds.y + bounds.height + 8 / zoom;
 
-    ctx.fillStyle = '#0c8ce9';
+    ctx.fillStyle = themeColor;
     if (typeof ctx.roundRect === 'function') {
       ctx.beginPath();
       ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 4 / zoom);

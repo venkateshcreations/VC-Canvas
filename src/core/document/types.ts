@@ -11,6 +11,7 @@ export type SceneNodeType =
   | 'image'
   | 'path'
   | 'component'
+  | 'component-set'
   | 'instance'
   | 'section'
   | 'slice';
@@ -73,21 +74,51 @@ export type PrimaryAxisAlign = 'start' | 'center' | 'end' | 'space-between';
 export type CounterAxisAlign = 'start' | 'center' | 'end';
 export type SizingMode = 'fixed' | 'hug' | 'fill';
 
-export type TriggerType = 'click' | 'hover' | 'drag' | 'mouse-enter' | 'mouse-leave';
-export type ActionType = 'navigate' | 'open-overlay' | 'close-overlay' | 'scroll-to' | 'back';
-export type TransitionType = 'instant' | 'dissolve' | 'slide-in' | 'slide-out' | 'smart-animate';
-export type TransitionEasing = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
+export type TriggerType =
+  | 'click'
+  | 'hover'
+  | 'drag'
+  | 'mouse-enter'
+  | 'mouse-leave'
+  | 'while-pressing'
+  | 'key-press'
+  | 'after-delay';
+
+export type ActionType =
+  | 'navigate'
+  | 'change-to'
+  | 'open-overlay'
+  | 'swap-overlay'
+  | 'close-overlay'
+  | 'scroll-to'
+  | 'back'
+  | 'open-link';
+
+export type TransitionType =
+  | 'instant'
+  | 'dissolve'
+  | 'smart-animate'
+  | 'slide-in'
+  | 'slide-out'
+  | 'push';
+
+export type TransitionEasing = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'bouncy';
 
 export interface PrototypeInteraction {
   id: string;
   trigger: TriggerType;
   action: ActionType;
+  targetNodeId?: string; // target element, screen, or variant
   targetFrameId?: string;
+  targetVariantId?: string;
   transition: TransitionType;
   duration: number; // in milliseconds, default 300
   easing: TransitionEasing;
+  direction?: 'right' | 'left' | 'up' | 'down';
   overlayPosition?: 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'manual';
   closeOnClickOutside?: boolean;
+  offset?: { x: number; y: number };
+  url?: string;
 }
 
 export interface Constraints {
@@ -190,6 +221,10 @@ export interface TextNode extends BaseNode {
   letterSpacing: number;
   lineHeight: number;
   textDecoration?: 'none' | 'underline' | 'line-through';
+  textCase?: 'none' | 'uppercase' | 'lowercase' | 'titlecase';
+  verticalAlign?: 'top' | 'middle' | 'bottom';
+  paragraphSpacing?: number;
+  autoResize?: 'auto-width' | 'auto-height' | 'fixed';
 }
 
 export interface VectorPoint {
@@ -244,11 +279,22 @@ export interface ComponentVariant {
 export interface ComponentNode extends BaseNode {
   type: 'component';
   componentId: string;
+  componentSetId?: string; // If this component is a variant inside a ComponentSet
+  variantProperties?: Record<string, string>; // e.g. { "Property 1": "Default" }
   description?: string;
   properties?: ComponentProperty[];
   variants?: ComponentVariant[];
   currentVariantId?: string;
   children: SceneNode[];
+  backgroundColor?: string;
+}
+
+export interface ComponentSetNode extends BaseNode {
+  type: 'component-set';
+  componentSetId: string;
+  description?: string;
+  properties?: ComponentProperty[]; // e.g. [{ id: 'p1', name: 'Property 1', type: 'variant', defaultValue: 'Default' }]
+  children: SceneNode[]; // The variant ComponentNodes belonging to this set
 }
 
 export interface InstanceNode extends BaseNode {
@@ -285,6 +331,7 @@ export type SceneNode =
   | PathNode
   | ImageNode
   | ComponentNode
+  | ComponentSetNode
   | InstanceNode
   | SectionNode
   | SliceNode;

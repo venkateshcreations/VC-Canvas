@@ -55,11 +55,14 @@ export const AIDesignAssistantDialog: React.FC<AIDesignAssistantDialogProps> = (
 
   const quickPrompts = [
     'Generate modern SaaS pricing card',
-    'Generate authentication login modal',
+    'Generate E-Commerce wireless headphone product card',
+    'Generate high-impact landing page hero section',
+    'Generate creator user profile card',
     'Generate dashboard analytics stat card',
+    'Generate authentication login modal',
     'Generate desktop navigation header',
     'Generate lo-fi wireframe login screen',
-    'Audit selection for accessibility & grid',
+    'Audit selection for accessibility & contrast',
     'Generate cyberpunk neon color palette',
   ];
 

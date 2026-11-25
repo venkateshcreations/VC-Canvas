@@ -7,6 +7,7 @@ import {
   GroupNode,
   FrameNode,
   ComponentNode,
+  ComponentSetNode,
   InstanceNode,
   PathNode,
   SectionNode,
@@ -14,6 +15,9 @@ import {
   ComponentProperty,
   DesignTokenLibrary,
   PrototypeInteraction,
+  PaintStyle,
+  StrokeStyle,
+  EffectStyle,
 } from './types';
 import { createDefaultProject } from './defaultProject';
 import { HistoryManager } from '../history/HistoryManager';
@@ -92,15 +96,41 @@ interface DocumentState {
   updateComponentProperty: (componentId: string, prop: ComponentProperty) => void;
   setInstanceOverride: (instanceId: string, targetNodeId: string, updates: Partial<SceneNode>) => void;
   setInstanceVariant: (instanceId: string, variantProps: Record<string, string>) => void;
+  createComponentSetFromSelection: () => void;
+  addVariantToSelected: () => void;
+  updateVariantProperties: (componentId: string, properties: Record<string, string>) => void;
+  swapInstanceVariant: (instanceId: string, targetVariantComponentId: string) => void;
   updateDesignTokens: (tokens: DesignTokenLibrary) => void;
 
   // Prototyping
   isPrototypeOpen: boolean;
   openPrototype: () => void;
   closePrototype: () => void;
+  isPreviewOpen: boolean;
+  openPreview: () => void;
+  closePreview: () => void;
+  togglePreview: () => void;
+  presentationMode: 'present' | 'preview';
+  setPresentationMode: (mode: 'present' | 'preview') => void;
   addInteraction: (nodeId: string, interaction: PrototypeInteraction) => void;
+  updateInteraction: (nodeId: string, interactionId: string, updates: Partial<PrototypeInteraction>) => void;
   removeInteraction: (nodeId: string, interactionId: string) => void;
   setStartingFrame: (frameId: string) => void;
+  activeInspectorTab: 'design' | 'prototype' | 'code' | 'a11y';
+  setActiveInspectorTab: (tab: 'design' | 'prototype' | 'code' | 'a11y') => void;
+  activeInteractionModal: {
+    sourceNodeId: string;
+    interactionId: string;
+    screenX: number;
+    screenY: number;
+  } | null;
+  setActiveInteractionModal: (
+    modal: { sourceNodeId: string; interactionId: string; screenX: number; screenY: number } | null
+  ) => void;
+  selectedInteraction: { sourceNodeId: string; interactionId: string } | null;
+  setSelectedInteraction: (
+    interaction: { sourceNodeId: string; interactionId: string } | null
+  ) => void;
 
   // Export Dialog
   isExportOpen: boolean;
@@ -117,12 +147,23 @@ interface DocumentState {
   openAi: () => void;
   closeAi: () => void;
 
+  // Free Icons Library
+  isIconsLibraryOpen: boolean;
+  openIconsLibrary: () => void;
+  closeIconsLibrary: () => void;
+
+  // Design System Control Panel
+  isDesignSystemOpen: boolean;
+  openDesignSystem: () => void;
+  closeDesignSystem: () => void;
+
   // Plugin System
   isPluginsOpen: boolean;
   openPlugins: () => void;
   closePlugins: () => void;
 
   // Grouping & Organization
+  reorderNode: (draggedId: string, targetId: string, position: 'before' | 'after' | 'inside', duplicate?: boolean) => void;
   groupSelected: () => void;
   ungroupSelected: () => void;
   flattenSelected: () => void;
@@ -136,9 +177,9 @@ interface DocumentState {
   pasteAt: (worldX?: number, worldY?: number, parentId?: string) => void;
   pasteToReplace: () => void;
   copiedProperties: {
-    fills?: Paint[];
-    strokes?: Stroke[];
-    effects?: Effect[];
+    fills?: PaintStyle[];
+    strokes?: StrokeStyle[];
+    effects?: EffectStyle[];
     opacity?: number;
     cornerRadius?: number | number[];
   } | null;
@@ -195,9 +236,16 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   showRulers: true,
   snapToObjects: true,
   isPrototypeOpen: false,
+  isPreviewOpen: false,
+  presentationMode: 'present',
+  activeInspectorTab: 'design',
+  activeInteractionModal: null,
+  selectedInteraction: null,
   isExportOpen: false,
   isMcpOpen: false,
   isAiOpen: false,
+  isIconsLibraryOpen: false,
+  isDesignSystemOpen: false,
   isPluginsOpen: false,
 
   isDarkTheme: true,
@@ -526,6 +574,15 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
             ...(shiftedChildren !== undefined ? { children: shiftedChildren } : {}),
           } as SceneNode;
 
+          // If frame with auto layout, recalculate layout of children
+          if (
+            updated.type === 'frame' &&
+            (updated as FrameNode).layoutMode &&
+            (updated as FrameNode).layoutMode !== 'none'
+          ) {
+            updated = AutoLayoutEngine.calculateLayout(updated as FrameNode);
+          }
+
           // If frame without auto layout resized, apply responsive constraints to children
           if (
             updated.type === 'frame' &&
@@ -541,10 +598,19 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
           return updated;
         }
         if (node.children) {
-          return {
+          const updatedChildren = updateInList(node.children);
+          let containerNode = {
             ...node,
-            children: updateInList(node.children),
+            children: updatedChildren,
           };
+          if (
+            containerNode.type === 'frame' &&
+            (containerNode as FrameNode).layoutMode &&
+            (containerNode as FrameNode).layoutMode !== 'none'
+          ) {
+            containerNode = AutoLayoutEngine.calculateLayout(containerNode as FrameNode);
+          }
+          return containerNode;
         }
         return node;
       });
@@ -818,6 +884,174 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         pages: updatedPages,
       },
       selectedIds: [nodeId],
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  reorderNode: (
+    draggedId: string,
+    targetId: string,
+    position: 'before' | 'after' | 'inside',
+    duplicate: boolean = false
+  ) => {
+    if (draggedId === targetId && (!duplicate || position === 'inside')) return;
+
+    const { document } = get();
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+
+    // Helper to check circular descendant references
+    const isDescendant = (parent: SceneNode, searchId: string): boolean => {
+      if (!parent.children) return false;
+      for (const child of parent.children) {
+        if (child.id === searchId || isDescendant(child, searchId)) return true;
+      }
+      return false;
+    };
+
+    const draggedNode = get().findNode(draggedId);
+    if (!draggedNode) return;
+    if (isDescendant(draggedNode, targetId)) return;
+
+    history.push(document);
+
+    // Compute absolute world position of a node
+    const getWorldPos = (nodeId: string, list: SceneNode[], currentOffset = { x: 0, y: 0 }): { x: number; y: number } | null => {
+      for (const item of list) {
+        if (item.id === nodeId) {
+          return { x: currentOffset.x + item.x, y: currentOffset.y + item.y };
+        }
+        if (item.children) {
+          const res = getWorldPos(nodeId, item.children, { x: currentOffset.x + item.x, y: currentOffset.y + item.y });
+          if (res) return res;
+        }
+      }
+      return null;
+    };
+
+    const sourceWorldPos = getWorldPos(draggedId, activePage.nodes) || { x: draggedNode.x, y: draggedNode.y };
+
+    const updateIdsDeep = (node: SceneNode, pId?: string): SceneNode => {
+      const cloneId = `${node.id}_copy_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+      return {
+        ...node,
+        id: cloneId,
+        parentId: pId,
+        ...(node.children ? { children: node.children.map((c) => updateIdsDeep(c, cloneId)) } : {}),
+      } as SceneNode;
+    };
+
+    let extractedNode: SceneNode | null = null;
+    if (duplicate) {
+      const clone = JSON.parse(JSON.stringify(draggedNode));
+      extractedNode = updateIdsDeep(clone);
+      extractedNode.name = `${draggedNode.name} Copy`;
+    }
+
+    const removeNodeRecursive = (list: SceneNode[]): SceneNode[] => {
+      const res: SceneNode[] = [];
+      for (const item of list) {
+        if (item.id === draggedId && !duplicate) {
+          extractedNode = item;
+          continue;
+        }
+        if (item.children) {
+          res.push({ ...item, children: removeNodeRecursive(item.children) });
+        } else {
+          res.push(item);
+        }
+      }
+      return res;
+    };
+
+    let cleanedNodes = removeNodeRecursive(activePage.nodes);
+    if (!extractedNode) return;
+
+    const movingNode = extractedNode;
+
+    const getContainerWorldPos = (containerId: string | null): { x: number; y: number } => {
+      if (!containerId) return { x: 0, y: 0 };
+      const pos = getWorldPos(containerId, activePage.nodes);
+      return pos || { x: 0, y: 0 };
+    };
+
+    if (position === 'inside') {
+      const targetContainerWorldPos = getContainerWorldPos(targetId);
+      movingNode.x = sourceWorldPos.x - targetContainerWorldPos.x;
+      movingNode.y = sourceWorldPos.y - targetContainerWorldPos.y;
+      movingNode.parentId = targetId;
+
+      const insertInside = (list: SceneNode[]): SceneNode[] => {
+        return list.map((item) => {
+          if (item.id === targetId) {
+            return {
+              ...item,
+              children: [...(item.children || []), movingNode],
+            };
+          }
+          if (item.children) {
+            return { ...item, children: insertInside(item.children) };
+          }
+          return item;
+        });
+      };
+      cleanedNodes = insertInside(cleanedNodes);
+    } else {
+      const findParentId = (list: SceneNode[], tId: string, currentParentId: string | null = null): string | null => {
+        for (const item of list) {
+          if (item.id === tId) return currentParentId;
+          if (item.children) {
+            const found = findParentId(item.children, tId, item.id);
+            if (found !== null) return found;
+          }
+        }
+        return null;
+      };
+
+      const targetParentId = findParentId(cleanedNodes, targetId);
+      const parentWorldPos = getContainerWorldPos(targetParentId);
+      movingNode.x = sourceWorldPos.x - parentWorldPos.x;
+      movingNode.y = sourceWorldPos.y - parentWorldPos.y;
+      movingNode.parentId = targetParentId || undefined;
+
+      const insertSibling = (list: SceneNode[]): SceneNode[] => {
+        const targetIdx = list.findIndex((n) => n.id === targetId);
+        if (targetIdx !== -1) {
+          const next = [...list];
+          const insertIdx = position === 'before' ? targetIdx : targetIdx + 1;
+          next.splice(insertIdx, 0, movingNode);
+          return next;
+        }
+        return list.map((item) => {
+          if (item.children) {
+            return { ...item, children: insertSibling(item.children) };
+          }
+          return item;
+        });
+      };
+
+      cleanedNodes = insertSibling(cleanedNodes);
+    }
+
+    const processedNodes = AutoLayoutEngine.runPageLayoutPass(cleanedNodes);
+
+    const updatedPages = document.pages.map((page) => {
+      if (page.id === activePage.id) {
+        return {
+          ...page,
+          nodes: processedNodes,
+        };
+      }
+      return page;
+    });
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      selectedIds: [movingNode.id],
       isDirty: true,
     });
     get().triggerAutosave();
@@ -1102,8 +1336,240 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     get().triggerAutosave();
   },
 
+  createComponentSetFromSelection: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    history.push(document);
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+
+    const findNodesRecursive = (nodes: SceneNode[], ids: string[]): SceneNode[] => {
+      const res: SceneNode[] = [];
+      for (const n of nodes) {
+        if (ids.includes(n.id)) res.push(n);
+        if (n.children) res.push(...findNodesRecursive(n.children, ids));
+      }
+      return res;
+    };
+
+    const selectedNodes = findNodesRecursive(activePage.nodes, selectedIds);
+    if (selectedNodes.length === 0) return;
+
+    const componentNodes: ComponentNode[] = selectedNodes.map((n) => {
+      if (n.type === 'component') return n as ComponentNode;
+      return ComponentEngine.createMasterComponent(n);
+    });
+
+    let componentSet: ComponentSetNode;
+    let selectedId: string;
+
+    if (componentNodes.length === 1) {
+      const { componentSet: setObj, newVariant } = ComponentEngine.convertComponentToComponentSet(componentNodes[0]);
+      componentSet = setObj;
+      selectedId = newVariant.id;
+    } else {
+      componentSet = ComponentEngine.createComponentSet(componentNodes, 'Component');
+      selectedId = componentSet.children[0]?.id || componentSet.id;
+    }
+
+    let inserted = false;
+    const processList = (nodes: SceneNode[]): SceneNode[] => {
+      const directMatches = nodes.filter((n) => selectedIds.includes(n.id));
+      if (directMatches.length > 0 && !inserted) {
+        inserted = true;
+        const firstIdx = nodes.findIndex((n) => selectedIds.includes(n.id));
+        const filtered = nodes.filter((n) => !selectedIds.includes(n.id));
+        filtered.splice(firstIdx, 0, componentSet);
+        return filtered.map((n) => (n.children ? { ...n, children: processList(n.children) } : n));
+      }
+      return nodes.map((n) => (n.children ? { ...n, children: processList(n.children) } : n));
+    };
+
+    const newNodes = processList(activePage.nodes);
+    const updatedPages = document.pages.map((p) => (p.id === activePage.id ? { ...p, nodes: newNodes } : p));
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      selectedIds: [selectedId],
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  addVariantToSelected: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    history.push(document);
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+
+    const selectedId = selectedIds[0];
+    const node = get().findNode(selectedId);
+    if (!node) return;
+
+    let targetCompSet: ComponentSetNode | null = null;
+    let sourceVariantId: string | undefined = undefined;
+
+    if (node.type === 'component-set') {
+      targetCompSet = node as ComponentSetNode;
+    } else if (node.type === 'component') {
+      const comp = node as ComponentNode;
+      if (comp.componentSetId || comp.parentId) {
+        const parent = get().findNode(comp.componentSetId || comp.parentId || '');
+        if (parent && parent.type === 'component-set') {
+          targetCompSet = parent as ComponentSetNode;
+          sourceVariantId = comp.id;
+        }
+      }
+    }
+
+    if (targetCompSet) {
+      const { updatedSet, newVariant } = ComponentEngine.addVariantToSet(targetCompSet, sourceVariantId);
+      const updateInList = (nodes: SceneNode[]): SceneNode[] => {
+        return nodes.map((n) => {
+          if (n.id === targetCompSet!.id) return updatedSet;
+          if (n.children) return { ...n, children: updateInList(n.children) };
+          return n;
+        });
+      };
+      const updatedPages = document.pages.map((p) => (p.id === activePage.id ? { ...p, nodes: updateInList(p.nodes) } : p));
+      set({
+        document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+        selectedIds: [newVariant.id],
+        isDirty: true,
+      });
+      get().triggerAutosave();
+    } else if (node.type === 'component') {
+      const comp = node as ComponentNode;
+      const { componentSet, newVariant } = ComponentEngine.convertComponentToComponentSet(comp);
+      const replaceInList = (nodes: SceneNode[]): SceneNode[] => {
+        return nodes.map((n) => {
+          if (n.id === comp.id) return componentSet;
+          if (n.children) return { ...n, children: replaceInList(n.children) };
+          return n;
+        });
+      };
+      const updatedPages = document.pages.map((p) => (p.id === activePage.id ? { ...p, nodes: replaceInList(p.nodes) } : p));
+      set({
+        document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+        selectedIds: [newVariant.id],
+        isDirty: true,
+      });
+      get().triggerAutosave();
+    }
+  },
+
+  updateVariantProperties: (componentId: string, properties: Record<string, string>) => {
+    const { document } = get();
+    history.push(document);
+
+    const propNameStr = Object.entries(properties)
+      .map(([k, v]) => `${k}=${v}`)
+      .join(', ');
+
+    const updateInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (n.id === componentId && n.type === 'component') {
+          return {
+            ...n,
+            variantProperties: properties,
+            name: propNameStr || n.name,
+          } as ComponentNode;
+        }
+        if (n.children) {
+          return { ...n, children: updateInList(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const updatedPages = document.pages.map((p) => ({
+      ...p,
+      nodes: updateInList(p.nodes),
+    }));
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  swapInstanceVariant: (instanceId: string, targetVariantComponentId: string) => {
+    const { document } = get();
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+
+    const findNodeRecursive = (nodes: SceneNode[], id: string): SceneNode | null => {
+      for (const n of nodes) {
+        if (n.id === id || (n.type === 'component' && (n as ComponentNode).componentId === id)) return n;
+        if (n.children) {
+          const found = findNodeRecursive(n.children, id);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+
+    const targetVariant = findNodeRecursive(activePage.nodes, targetVariantComponentId) as ComponentNode | null;
+    if (!targetVariant) return;
+
+    history.push(document);
+
+    const updateInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((node) => {
+        if (node.id === instanceId && node.type === 'instance') {
+          const inst = node as InstanceNode;
+          const clonedChildren: SceneNode[] = (targetVariant.children || []).map((child) => ({
+            ...JSON.parse(JSON.stringify(child)),
+            id: `inst_child_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+            parentId: inst.id,
+            x: inst.x + (child.x - targetVariant.x),
+            y: inst.y + (child.y - targetVariant.y),
+          }));
+
+          return {
+            ...inst,
+            componentId: targetVariant.componentId || targetVariant.id,
+            name: `${targetVariant.name} Instance`,
+            variantProperties: { ...(targetVariant.variantProperties || {}) },
+            children: clonedChildren,
+          } as InstanceNode;
+        }
+        if (node.children) {
+          return { ...node, children: updateInList(node.children) };
+        }
+        return node;
+      });
+    };
+
+    const updatedPages = document.pages.map((p) => {
+      if (p.id === activePage.id) {
+        return { ...p, nodes: updateInList(p.nodes) };
+      }
+      return p;
+    });
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
   openPrototype: () => set({ isPrototypeOpen: true }),
   closePrototype: () => set({ isPrototypeOpen: false }),
+  openPreview: () => set({ isPreviewOpen: true }),
+  closePreview: () => set({ isPreviewOpen: false }),
+  togglePreview: () => set((state) => ({ isPreviewOpen: !state.isPreviewOpen })),
+  setPresentationMode: (mode: 'present' | 'preview') => set({ presentationMode: mode }),
 
   addInteraction: (nodeId: string, interaction: PrototypeInteraction) => {
     const { document } = get();
@@ -1189,6 +1655,45 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     get().triggerAutosave();
   },
 
+  updateInteraction: (nodeId: string, interactionId: string, updates: Partial<PrototypeInteraction>) => {
+    const { document } = get();
+    history.push(document);
+
+    const updateInterInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((node) => {
+        if (node.id === nodeId && node.interactions) {
+          return {
+            ...node,
+            interactions: node.interactions.map((i) => (i.id === interactionId ? { ...i, ...updates } : i)),
+          };
+        }
+        if (node.children) {
+          return { ...node, children: updateInterInList(node.children) };
+        }
+        return node;
+      });
+    };
+
+    const updatedPages = document.pages.map((p) => ({
+      ...p,
+      nodes: updateInterInList(p.nodes),
+    }));
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  setActiveInspectorTab: (tab: 'design' | 'prototype' | 'code' | 'a11y') => set({ activeInspectorTab: tab }),
+  setActiveInteractionModal: (modal) =>
+    set({
+      activeInteractionModal: modal,
+      selectedInteraction: modal ? { sourceNodeId: modal.sourceNodeId, interactionId: modal.interactionId } : null,
+    }),
+  setSelectedInteraction: (interaction) => set({ selectedInteraction: interaction }),
+
   openExport: () => set({ isExportOpen: true }),
   closeExport: () => set({ isExportOpen: false }),
 
@@ -1198,11 +1703,22 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   openAi: () => set({ isAiOpen: true }),
   closeAi: () => set({ isAiOpen: false }),
 
+  openIconsLibrary: () => set({ isIconsLibraryOpen: true }),
+  closeIconsLibrary: () => set({ isIconsLibraryOpen: false }),
+
+  openDesignSystem: () => set({ isDesignSystemOpen: true }),
+  closeDesignSystem: () => set({ isDesignSystemOpen: false }),
+
   openPlugins: () => set({ isPluginsOpen: true }),
   closePlugins: () => set({ isPluginsOpen: false }),
 
   deleteSelected: () => {
-    const { document, selectedIds } = get();
+    const { document, selectedIds, selectedInteraction, removeInteraction } = get();
+    if (selectedInteraction) {
+      removeInteraction(selectedInteraction.sourceNodeId, selectedInteraction.interactionId);
+      set({ selectedInteraction: null, activeInteractionModal: null });
+      return;
+    }
     if (selectedIds.length === 0) return;
 
     history.push(document);
@@ -1584,10 +2100,15 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       opacity: 1,
       visible: true,
       locked: false,
-      backgroundColor: '#ffffff',
+      backgroundColor: 'transparent',
       clipContent: true,
       isArtboard: false,
-      children: selectedNodes.map((n) => ({ ...n, parentId: frameId })),
+      children: selectedNodes.map((n) => ({
+        ...n,
+        parentId: frameId,
+        x: n.x - bounds.x,
+        y: n.y - bounds.y,
+      })),
       fills: [],
       strokes: [],
       effects: [],

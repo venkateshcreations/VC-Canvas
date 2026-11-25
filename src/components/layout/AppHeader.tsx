@@ -21,6 +21,7 @@ import {
   Group,
   Ungroup,
   Check,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 
@@ -144,6 +145,67 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
                 >
                   <span className="flex items-center gap-2"><FolderOpen className="w-3.5 h-3.5" /> Open Project...</span>
                   <span className="text-[10px] text-ui-muted">Ctrl+O</span>
+                </button>
+                <button
+                  onClick={() => {
+                    const input = document.createElement('input');
+                    input.type = 'file';
+                    input.accept = 'image/*,.svg';
+                    input.multiple = true;
+                    input.onchange = (e) => {
+                      const files = (e.target as HTMLInputElement).files;
+                      if (!files) return;
+                      Array.from(files).forEach((file, idx) => {
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const result = reader.result as string;
+                          const img = new Image();
+                          img.onload = () => {
+                            const store = useDocumentStore.getState();
+                            const maxDim = 800;
+                            let w = img.width || 400;
+                            let h = img.height || 300;
+                            if (w > maxDim || h > maxDim) {
+                              if (w > h) {
+                                h = Math.round((h * maxDim) / w);
+                                w = maxDim;
+                              } else {
+                                w = Math.round((w * maxDim) / h);
+                                h = maxDim;
+                              }
+                            }
+                            const newId = `img_${Date.now()}_${idx}`;
+                            store.addNode({
+                              id: newId,
+                              name: file.name.replace(/\.[^/.]+$/, ''),
+                              type: 'image',
+                              x: Math.round(-store.viewport.panX / store.viewport.zoom + 150 + idx * 30),
+                              y: Math.round(-store.viewport.panY / store.viewport.zoom + 150 + idx * 30),
+                              width: w,
+                              height: h,
+                              rotation: 0,
+                              opacity: 1,
+                              visible: true,
+                              locked: false,
+                              src: result,
+                              fills: [],
+                              strokes: [],
+                              effects: [],
+                            });
+                            store.setSelectedIds([newId]);
+                          };
+                          img.src = result;
+                        };
+                        reader.readAsDataURL(file);
+                      });
+                    };
+                    input.click();
+                    setActiveMenu(null);
+                  }}
+                  className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2"><ImageIcon className="w-3.5 h-3.5" /> Place Image...</span>
+                  <span className="text-[10px] text-ui-muted">Ctrl+Shift+K</span>
                 </button>
                 <div className="h-px bg-ui-border my-1" />
                 <button
