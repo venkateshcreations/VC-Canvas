@@ -10,10 +10,10 @@
 
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8b5cf6?style=flat-square" alt="MIT License" /></a>
-    <img src="https://img.shields.io/badge/Platform-Windows_x64-0ea5e9?style=flat-square" alt="Platform Windows x64" />
+    <img src="https://img.shields.io/badge/Platform-Windows-0ea5e9?style=flat-square" alt="Platform Windows x64" />
     <img src="https://img.shields.io/badge/Release-v1.0.0-10b981?style=flat-square" alt="Release v1.0.0" />
     <img src="https://img.shields.io/badge/MCP-Native-6366f1?style=flat-square" alt="MCP Native" />
-    <img src="https://img.shields.io/badge/Tests-264_Passing-22c55e?style=flat-square" alt="264 Tests Passing" />
+    <img src="https://img.shields.io/badge/Tests-264-22c55e?style=flat-square" alt="264 Tests Passing" />
   </p>
 
   <p>
