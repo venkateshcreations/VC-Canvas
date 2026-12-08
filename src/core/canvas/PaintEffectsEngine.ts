@@ -34,7 +34,8 @@ export class PaintEffectsEngine {
             { color: '#8b5cf6', position: 1 },
           ];
 
-      for (const stop of stops) {
+      const sortedStops = [...stops].sort((a, b) => a.position - b.position);
+      for (const stop of sortedStops) {
         grad.addColorStop(Math.max(0, Math.min(1, stop.position)), stop.color);
       }
       return grad;
@@ -43,7 +44,7 @@ export class PaintEffectsEngine {
     if (fill.type === 'gradient-radial') {
       const cx = x + width / 2;
       const cy = y + height / 2;
-      const radius = Math.max(width, height) / 2;
+      const radius = Math.max(1, Math.max(width, height) / 2);
 
       const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
       const stops = fill.stops && fill.stops.length > 0
@@ -53,7 +54,8 @@ export class PaintEffectsEngine {
             { color: '#3b82f6', position: 1 },
           ];
 
-      for (const stop of stops) {
+      const sortedStops = [...stops].sort((a, b) => a.position - b.position);
+      for (const stop of sortedStops) {
         grad.addColorStop(Math.max(0, Math.min(1, stop.position)), stop.color);
       }
       return grad;
@@ -168,10 +170,32 @@ export class PaintEffectsEngine {
       (ctx as any).letterSpacing = `${node.letterSpacing}px`;
     }
 
-    const lines = (node.text || '').split('\n');
+    const rawParagraphs = (node.text || '').split('\n');
+    const lines: string[] = [];
+    const shouldWrap = node.autoResize !== 'auto-width' && node.width > 0;
+    for (const para of rawParagraphs) {
+      if (!shouldWrap || para.length === 0) {
+        lines.push(para);
+        continue;
+      }
+      const words = para.split(' ');
+      let currentLine = words[0] ?? '';
+      for (let i = 1; i < words.length; i++) {
+        const candidate = `${currentLine} ${words[i]}`;
+        if (ctx.measureText(candidate).width <= node.width) {
+          currentLine = candidate;
+        } else {
+          lines.push(currentLine);
+          currentLine = words[i];
+        }
+      }
+      lines.push(currentLine);
+    }
 
     for (const fill of node.fills) {
       if (!fill.visible) continue;
+      ctx.save();
+      ctx.globalAlpha = ctx.globalAlpha * (fill.opacity ?? 1);
       const fillStyle = this.getFillStyle(ctx, fill, node.x, node.y, node.width, node.height);
       ctx.fillStyle = fillStyle;
 
@@ -210,6 +234,7 @@ export class PaintEffectsEngine {
           ctx.restore();
         }
       });
+      ctx.restore();
     }
 
     // Reset letter-spacing

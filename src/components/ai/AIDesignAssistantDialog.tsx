@@ -12,10 +12,17 @@ import {
   Settings,
   ArrowRight,
   Layers,
+  Wifi,
+  RefreshCw,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import { AIAssistantEngine } from '../../core/ai/AIAssistantEngine';
-import { AIGenerationResult } from '../../core/ai/types';
+import {
+  AIGenerationResult,
+  AIProviderType,
+  AIConnectionTestResult,
+  AI_PROVIDER_PRESETS,
+} from '../../core/ai/types';
 
 interface AIDesignAssistantDialogProps {
   isOpen: boolean;
@@ -43,12 +50,17 @@ export const AIDesignAssistantDialog: React.FC<AIDesignAssistantDialogProps> = (
   const [activeTab, setActiveTab] = useState<'generate' | 'settings'>('generate');
 
   // Provider Settings State
-  const [provider, setProvider] = useState(aiEngine.config.provider);
+  const [provider, setProvider] = useState<AIProviderType>(aiEngine.config.provider);
   const [apiKey, setApiKey] = useState(aiEngine.config.apiKey || '');
   const [endpoint, setEndpoint] = useState(aiEngine.config.endpoint || '');
-  const [model, setModel] = useState(aiEngine.config.model || 'gpt-4o');
+  const [model, setModel] = useState(aiEngine.config.model || '');
+  const [isTesting, setIsTesting] = useState(false);
+  const [testStatus, setTestStatus] = useState<AIConnectionTestResult | null>(null);
 
   if (!isOpen) return null;
+
+  const activePreset = AI_PROVIDER_PRESETS[provider] || AI_PROVIDER_PRESETS.builtin;
+  const savedPreset = AI_PROVIDER_PRESETS[aiEngine.config.provider] || AI_PROVIDER_PRESETS.builtin;
 
   const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
   const selectedNodes = activePage.nodes.filter((n) => selectedIds.includes(n.id));
@@ -106,6 +118,30 @@ export const AIDesignAssistantDialog: React.FC<AIDesignAssistantDialogProps> = (
     onClose();
   };
 
+  const handleProviderChange = (nextProvider: AIProviderType) => {
+    const preset = AI_PROVIDER_PRESETS[nextProvider];
+    setProvider(nextProvider);
+    setEndpoint(preset.defaultEndpoint);
+    setModel(preset.defaultModel);
+    setTestStatus(null);
+  };
+
+  const handleTestConnection = async () => {
+    setIsTesting(true);
+    setTestStatus(null);
+    try {
+      const res = await aiEngine.testConnection({
+        provider,
+        endpoint: endpoint.trim() || undefined,
+        apiKey: apiKey.trim() || undefined,
+        model: model.trim() || undefined,
+      });
+      setTestStatus(res);
+    } finally {
+      setIsTesting(false);
+    }
+  };
+
   const handleSaveSettings = () => {
     aiEngine.saveConfig({
       provider,
@@ -113,12 +149,12 @@ export const AIDesignAssistantDialog: React.FC<AIDesignAssistantDialogProps> = (
       endpoint: endpoint.trim() || undefined,
       model: model.trim() || undefined,
     });
-    alert('AI Provider settings saved successfully.');
+    setTestStatus({ ok: true, message: `Saved ${activePreset.label} settings.` });
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 select-none">
-      <div className="bg-ui-panel border border-ui-border rounded-lg shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-hidden flex flex-col text-xs text-ui-text">
+    <div className="fixed inset-0 z-50 backdrop-blur-md bg-black/60 flex items-center justify-center p-4 select-none">
+      <div className="glass-floating animate-vc-pop rounded-2xl w-full max-w-2xl max-h-[85vh] overflow-hidden flex flex-col text-xs text-ui-text">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-ui-border flex items-center justify-between bg-ui-bg">
           <div className="flex items-center gap-2.5">
@@ -129,7 +165,9 @@ export const AIDesignAssistantDialog: React.FC<AIDesignAssistantDialogProps> = (
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-sm">AI Design Assistant</span>
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-ui-panel border border-ui-border text-purple-300 font-mono">
-                  {aiEngine.config.provider === 'builtin' ? 'Local Engine (Offline)' : 'External Model'}
+                  {aiEngine.config.provider === 'builtin'
+                    ? 'Local Engine (Offline)'
+                    : `${savedPreset.label}${aiEngine.config.model ? ` • ${aiEngine.config.model}` : ''}`}
                 </span>
               </div>
               <p className="text-[11px] text-ui-muted">
@@ -195,7 +233,7 @@ export const AIDesignAssistantDialog: React.FC<AIDesignAssistantDialogProps> = (
                 <button
                   onClick={() => handleGenerate()}
                   disabled={isGenerating || !prompt.trim()}
-                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded font-medium flex items-center gap-1.5 text-xs transition-colors shadow-sm disabled:opacity-50"
+                  className="px-4 py-2 studio-btn-primary rounded-lg font-medium flex items-center gap-1.5 text-xs disabled:opacity-50"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>{isGenerating ? 'Generating...' : 'Generate'}</span>
@@ -330,42 +368,57 @@ export const AIDesignAssistantDialog: React.FC<AIDesignAssistantDialogProps> = (
         {activeTab === 'settings' && (
           <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
             <span className="text-ui-muted text-xs">
-              CanvasForge Studio can run with zero external network access using the built-in deterministic design engine, or connect to your custom AI model provider.
+              VC-Canvas Studio runs offline with zero config by default, or connects to local (Ollama, LM Studio) and cloud (OpenAI, Claude, Gemini, OpenRouter) models.
             </span>
 
             <div className="flex flex-col gap-1.5">
               <label className="text-[10px] text-ui-muted uppercase font-semibold">AI Provider</label>
               <select
                 value={provider}
-                onChange={(e) => setProvider(e.target.value as any)}
+                onChange={(e) => handleProviderChange(e.target.value as AIProviderType)}
                 className="px-3 py-2 rounded bg-ui-bg border border-ui-border text-xs focus:border-purple-500 focus:outline-none"
               >
-                <option value="builtin">Built-in Offline Engine (Local, Zero-Config)</option>
-                <option value="custom_api">Custom OpenAI / Anthropic Compatible Endpoint</option>
+                <optgroup label="Local (Zero-Config / Self-Hosted)">
+                  <option value="builtin">{AI_PROVIDER_PRESETS.builtin.label}</option>
+                  <option value="ollama">{AI_PROVIDER_PRESETS.ollama.label}</option>
+                  <option value="lmstudio">{AI_PROVIDER_PRESETS.lmstudio.label}</option>
+                </optgroup>
+                <optgroup label="Cloud Providers">
+                  <option value="openai">{AI_PROVIDER_PRESETS.openai.label}</option>
+                  <option value="anthropic">{AI_PROVIDER_PRESETS.anthropic.label}</option>
+                  <option value="gemini">{AI_PROVIDER_PRESETS.gemini.label}</option>
+                  <option value="openrouter">{AI_PROVIDER_PRESETS.openrouter.label}</option>
+                </optgroup>
+                <optgroup label="Custom">
+                  <option value="custom_api">{AI_PROVIDER_PRESETS.custom_api.label}</option>
+                </optgroup>
               </select>
+              <span className="text-[11px] text-ui-muted">{activePreset.description}</span>
             </div>
 
-            {provider === 'custom_api' && (
+            {provider !== 'builtin' && (
               <>
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[10px] text-ui-muted uppercase font-semibold">API Endpoint URL</label>
                   <input
                     type="text"
-                    placeholder="https://api.openai.com/v1"
+                    placeholder={activePreset.defaultEndpoint || 'https://api.openai.com/v1'}
                     value={endpoint}
                     onChange={(e) => setEndpoint(e.target.value)}
-                    className="px-3 py-2 rounded bg-ui-bg border border-ui-border text-xs font-mono"
+                    className="px-3 py-2 rounded bg-ui-bg border border-ui-border text-xs font-mono focus:border-purple-500 focus:outline-none"
                   />
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] text-ui-muted uppercase font-semibold">API Key</label>
+                  <label className="text-[10px] text-ui-muted uppercase font-semibold">
+                    API Key {!activePreset.requiresApiKey && <span className="text-ui-muted normal-case">(Optional for local servers)</span>}
+                  </label>
                   <input
                     type="password"
-                    placeholder="sk-..."
+                    placeholder={activePreset.placeholderKey || (activePreset.requiresApiKey ? 'sk-...' : 'Not required for local')}
                     value={apiKey}
                     onChange={(e) => setApiKey(e.target.value)}
-                    className="px-3 py-2 rounded bg-ui-bg border border-ui-border text-xs font-mono"
+                    className="px-3 py-2 rounded bg-ui-bg border border-ui-border text-xs font-mono focus:border-purple-500 focus:outline-none"
                   />
                 </div>
 
@@ -373,19 +426,86 @@ export const AIDesignAssistantDialog: React.FC<AIDesignAssistantDialogProps> = (
                   <label className="text-[10px] text-ui-muted uppercase font-semibold">Model Name</label>
                   <input
                     type="text"
-                    placeholder="gpt-4o"
+                    placeholder={activePreset.defaultModel || 'gpt-4o-mini'}
                     value={model}
                     onChange={(e) => setModel(e.target.value)}
-                    className="px-3 py-2 rounded bg-ui-bg border border-ui-border text-xs font-mono"
+                    className="px-3 py-2 rounded bg-ui-bg border border-ui-border text-xs font-mono focus:border-purple-500 focus:outline-none"
                   />
+                  {activePreset.recommendedModels.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      <span className="text-[10px] text-ui-muted">Recommended:</span>
+                      {activePreset.recommendedModels.map((rec) => (
+                        <button
+                          key={rec}
+                          type="button"
+                          onClick={() => setModel(rec)}
+                          className={`px-2 py-0.5 rounded text-[10px] font-mono border transition-colors ${
+                            model === rec
+                              ? 'bg-purple-500/20 border-purple-500/50 text-purple-300'
+                              : 'bg-ui-panel border-ui-border text-ui-muted hover:text-ui-text'
+                          }`}
+                        >
+                          {rec}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </>
             )}
 
-            <div className="pt-3 border-t border-ui-border flex justify-end">
+            {/* Connection Test Status */}
+            {testStatus && (
+              <div
+                className={`p-3 rounded-lg border text-[11px] flex flex-col gap-2 ${
+                  testStatus.ok
+                    ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-300'
+                    : 'bg-red-950/30 border-red-500/30 text-red-300'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  {testStatus.ok ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                  )}
+                  <span>{testStatus.message}</span>
+                </div>
+                {testStatus.models && testStatus.models.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-1 border-t border-emerald-500/20">
+                    {testStatus.models.slice(0, 8).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setModel(m)}
+                        className="px-1.5 py-0.5 rounded bg-black/30 border border-emerald-500/30 text-[10px] font-mono hover:bg-emerald-500/20"
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-ui-border flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={handleTestConnection}
+                disabled={isTesting}
+                className="px-3.5 py-2 rounded-lg bg-ui-bg border border-ui-border hover:border-purple-500/50 text-xs font-medium flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {isTesting ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-purple-400" />
+                ) : (
+                  <Wifi className="w-3.5 h-3.5 text-purple-400" />
+                )}
+                <span>{isTesting ? 'Testing...' : 'Test Connection'}</span>
+              </button>
+
               <button
                 onClick={handleSaveSettings}
-                className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded font-medium text-xs transition-colors"
+                className="px-4 py-2 studio-btn-primary rounded-lg font-medium text-xs"
               >
                 Save Provider Settings
               </button>

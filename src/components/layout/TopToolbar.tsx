@@ -29,6 +29,7 @@ import { useDocumentStore } from '../../core/document/DocumentStore';
 import { ToolType, ImageNode } from '../../core/document/types';
 import { CoordinateTransform } from '../../core/canvas/CoordinateTransform';
 import { FRAME_PRESETS } from '../../core/layout/framePresets';
+import { WindowPlayIcon } from '../prototype/FloatingPreview';
 
 export const TopToolbar: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -45,8 +46,12 @@ export const TopToolbar: React.FC = () => {
     addNode,
     createFrameFromPreset,
     createComponentFromSelection,
+    booleanOperation,
+    findNode,
     selectedIds,
     openPrototype,
+    togglePreview,
+    isPreviewOpen,
     openExport,
     openMcp,
     openAi,
@@ -124,6 +129,15 @@ export const TopToolbar: React.FC = () => {
   };
 
   const zoomPercent = Math.round(viewport.zoom * 100);
+  const shapeTypes = new Set(['rectangle', 'ellipse', 'polygon', 'star', 'path']);
+  const selectedShapeCount =
+    selectedIds.length >= 2
+      ? selectedIds.filter((id) => {
+          const n = findNode(id);
+          return n ? shapeTypes.has(n.type) : false;
+        }).length
+      : 0;
+  const showBooleanGroup = selectedShapeCount >= 2;
 
   return (
     <div className="h-10 bg-ui-panel border-b border-ui-border flex items-center justify-between px-3 select-none text-xs text-ui-text z-40">
@@ -214,6 +228,54 @@ export const TopToolbar: React.FC = () => {
           <Component className="w-4 h-4" />
         </button>
 
+        {/* Boolean Operations Button Group (2+ shapes selected) */}
+        {showBooleanGroup && (
+          <div
+            className="flex items-center bg-ui-bg border border-ui-border rounded px-0.5 py-0.5 ml-1 gap-0.5"
+            title="Boolean Operations"
+          >
+            <button
+              onClick={() => booleanOperation('union')}
+              title="Union Selection"
+              className="p-1 rounded text-ui-muted hover:text-ui-text hover:bg-ui-hover transition-colors"
+            >
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M2 2h7v3h5v9H5v-3H2V2z" />
+              </svg>
+            </button>
+            <button
+              onClick={() => booleanOperation('subtract')}
+              title="Subtract Selection"
+              className="p-1 rounded text-ui-muted hover:text-ui-text hover:bg-ui-hover transition-colors"
+            >
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+                <path d="M2 2h8v3H5v5H2V2z" fill="currentColor" stroke="none" />
+                <rect x="6" y="6" width="8" height="8" rx="0.5" strokeDasharray="2 1.5" />
+              </svg>
+            </button>
+            <button
+              onClick={() => booleanOperation('intersect')}
+              title="Intersect Selection"
+              className="p-1 rounded text-ui-muted hover:text-ui-text hover:bg-ui-hover transition-colors"
+            >
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2">
+                <rect x="2" y="2" width="8" height="8" strokeDasharray="2 1.5" />
+                <rect x="6" y="6" width="8" height="8" strokeDasharray="2 1.5" />
+                <rect x="6" y="6" width="4" height="4" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+            <button
+              onClick={() => booleanOperation('exclude')}
+              title="Exclude Selection"
+              className="p-1 rounded text-ui-muted hover:text-ui-text hover:bg-ui-hover transition-colors"
+            >
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor" fillRule="evenodd">
+                <path d="M2 2h8v8H2V2zm4 4h8v8H6V6z" />
+              </svg>
+            </button>
+          </div>
+        )}
+
         <div className="h-4 w-px bg-ui-border mx-1.5" />
 
         {/* Undo / Redo */}
@@ -269,10 +331,24 @@ export const TopToolbar: React.FC = () => {
           </button>
         </div>
 
+        {/* Preview in Window (Shift+Space) matching Figma's [▷] Preview */}
+        <button
+          onClick={togglePreview}
+          title="Preview in Window (Shift+Space)"
+          className={`px-2.5 py-1 rounded flex items-center gap-1.5 transition-colors font-medium text-[11px] ${
+            isPreviewOpen
+              ? 'bg-blue-600/30 text-blue-300 border border-blue-500/40'
+              : 'bg-ui-hover hover:bg-ui-active text-ui-text'
+          }`}
+        >
+          <WindowPlayIcon className="w-3.5 h-3.5 text-blue-400" />
+          <span>Preview</span>
+        </button>
+
         {/* Present / Play Prototype Button */}
         <button
           onClick={openPrototype}
-          title="Present Interactive Prototype"
+          title="Present Interactive Prototype (Ctrl+Alt+Enter)"
           className="px-2.5 py-1 bg-ui-hover hover:bg-ui-active text-ui-text rounded flex items-center gap-1.5 transition-colors font-medium text-[11px]"
         >
           <Play className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />

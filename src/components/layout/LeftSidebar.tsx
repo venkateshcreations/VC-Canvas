@@ -10,6 +10,8 @@ import {
   Unlock,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  Crosshair,
   Square,
   Circle,
   Type,
@@ -32,18 +34,27 @@ import {
   LayoutGrid,
   Crop,
   BookOpen,
-  Sliders,
   Sparkles,
+  MousePointerClick,
+  PanelTop,
+  PanelLeft,
+  Bell,
+  FormInput,
+  CreditCard,
+  AppWindow,
+  Table2,
+  Tag,
+  Columns3,
+  X,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
-import { SceneNode, ComponentNode, DesignTokenLibrary } from '../../core/document/types';
-import { TokenManager, DEFAULT_DESIGN_TOKENS } from '../../core/tokens/TokenManager';
+import { SceneNode, ComponentNode, ComponentSetNode, DesignTokenLibrary } from '../../core/document/types';
+import { TokenManager, DEFAULT_DESIGN_TOKENS, VariableModeLibrary } from '../../core/tokens/TokenManager';
 import { MCPManager } from '../../core/mcp/MCPManager';
 import { MCPTool } from '../../core/mcp/types';
 import { MCPToolExecutionModal } from '../mcp/MCPToolExecutionModal';
 import { ContextMenu } from '../canvas/ContextMenu';
-import { UIKitsLibrary, UIKitDefinition, UIKitComponentItem } from '../../core/uikits/UIKitsLibrary';
-import { UIKitsBrowserDialog } from '../dialogs/UIKitsBrowserDialog';
+import { ReadyComponentsCatalog, ReadyComponentCategoryId } from '../../core/components/ReadyComponentsCatalog';
 
 export const LeftSidebar: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'layers' | 'assets' | 'mcp'>('layers');
@@ -63,8 +74,43 @@ export const LeftSidebar: React.FC = () => {
   const [dragOverTarget, setDragOverTarget] = useState<{ id: string; position: 'before' | 'after' | 'inside' } | null>(null);
   const [isAltPressed, setIsAltPressed] = useState<boolean>(false);
   const [expandedKitId, setExpandedKitId] = useState<string | null>('created');
-  const [isUIKitsOpen, setIsUIKitsOpen] = useState(false);
   const [assetsSearchQuery, setAssetsSearchQuery] = useState('');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<'all' | ReadyComponentCategoryId>('all');
+  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({
+    buttons: true,
+  });
+
+  const toggleCategory = (categoryId: ReadyComponentCategoryId) => {
+    setExpandedCategories((prev) => ({
+      ...prev,
+      [categoryId]: !prev[categoryId],
+    }));
+  };
+
+  const getCategoryIcon = (categoryId: ReadyComponentCategoryId) => {
+    switch (categoryId) {
+      case 'buttons':
+        return <MousePointerClick className="w-3.5 h-3.5 text-indigo-400" />;
+      case 'headers':
+        return <PanelTop className="w-3.5 h-3.5 text-blue-400" />;
+      case 'sidebars':
+        return <PanelLeft className="w-3.5 h-3.5 text-violet-400" />;
+      case 'toasters':
+        return <Bell className="w-3.5 h-3.5 text-emerald-400" />;
+      case 'inputs':
+        return <FormInput className="w-3.5 h-3.5 text-cyan-400" />;
+      case 'cards':
+        return <CreditCard className="w-3.5 h-3.5 text-pink-400" />;
+      case 'modals':
+        return <AppWindow className="w-3.5 h-3.5 text-amber-400" />;
+      case 'tables':
+        return <Table2 className="w-3.5 h-3.5 text-teal-400" />;
+      case 'badges':
+        return <Tag className="w-3.5 h-3.5 text-orange-400" />;
+      case 'navigation':
+        return <Columns3 className="w-3.5 h-3.5 text-purple-400" />;
+    }
+  };
 
   const {
     document: doc,
@@ -77,7 +123,11 @@ export const LeftSidebar: React.FC = () => {
     bringForward,
     sendBackward,
     createComponentFromSelection,
+    createMultipleComponentsFromSelection,
+    createComponentSetFromSelection,
     insertComponentInstance,
+    wrapSelectedInSection,
+    goToMainComponent,
     updateDesignTokens,
     openMcp,
     openDesignSystem,
@@ -244,18 +294,18 @@ export const LeftSidebar: React.FC = () => {
           onMouseEnter={() => setHoveredId(node.id)}
           onMouseLeave={() => setHoveredId(null)}
           style={{ paddingLeft: `${depth * 14 + 6}px` }}
-          className={`h-7 flex items-center justify-between pr-2 text-xs cursor-pointer select-none rounded-md transition-colors group relative ${
+          className={`h-7 flex items-center justify-between pr-2 text-xs cursor-pointer select-none rounded-lg transition-all duration-150 active:scale-[0.99] group relative ${
             isDragSource
-              ? 'opacity-40 bg-zinc-800'
+              ? 'opacity-40 bg-ui-hover'
               : dragPos === 'inside'
-              ? 'bg-[#0c8ce9]/25 outline outline-1 outline-[#0c8ce9]'
+              ? 'bg-ui-accent/25 outline outline-1 outline-ui-accent'
               : isSelected
-              ? 'bg-[#0c8ce9]/20 text-[#38bdf8] font-medium border-l-2 border-[#0c8ce9]'
+              ? 'bg-ui-accent/15 text-ui-accent font-medium ring-1 ring-ui-accent/30'
               : isHovered
               ? 'bg-ui-hover text-ui-text'
-              : 'text-zinc-300'
-          } ${dragPos === 'before' ? 'border-t-2 border-[#0c8ce9]' : ''} ${
-            dragPos === 'after' ? 'border-b-2 border-[#0c8ce9]' : ''
+              : 'text-ui-text/80'
+          } ${dragPos === 'before' ? 'border-t-2 border-ui-accent' : ''} ${
+            dragPos === 'after' ? 'border-b-2 border-ui-accent' : ''
           }`}
         >
           {isDragTarget && isAltPressed && (
@@ -284,7 +334,13 @@ export const LeftSidebar: React.FC = () => {
             )}
 
             <div className="flex items-center gap-1.5 truncate flex-1 min-w-0">
-              <span className="shrink-0">{getNodeIcon(node.type)}</span>
+              <span className="shrink-0" title={node.isMask ? `Mask (${node.maskType || 'vector'})` : undefined}>
+                {node.isMask ? (
+                  <Crop className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  getNodeIcon(node.type)
+                )}
+              </span>
               {isRenaming ? (
                 <input
                   ref={renameInputRef}
@@ -306,7 +362,11 @@ export const LeftSidebar: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+          <div
+            className={`flex items-center gap-0.5 transition-opacity shrink-0 ${
+              !node.visible || node.locked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+            }`}
+          >
             {/* Move Up */}
             <button
               onClick={(e) => {
@@ -315,7 +375,7 @@ export const LeftSidebar: React.FC = () => {
                 bringForward();
               }}
               title="Bring Forward (])"
-              className="p-0.5 hover:text-white text-zinc-400 hover:bg-zinc-700/50 rounded"
+              className="p-0.5 hover:text-white text-zinc-400 hover:bg-zinc-700/50 rounded opacity-0 group-hover:opacity-100 transition-opacity"
             >
               <ArrowUp className="w-3 h-3" />
             </button>
@@ -327,7 +387,7 @@ export const LeftSidebar: React.FC = () => {
                 sendBackward();
               }}
               title="Send Backward ([)"
-              className="p-0.5 hover:text-white text-zinc-400 hover:bg-zinc-700/50 rounded"
+              className="p-0.5 hover:text-white text-zinc-400 hover:bg-zinc-700/50 rounded opacity-0 group-hover:opacity-100 transition-opacity"
             >
               <ArrowDown className="w-3 h-3" />
             </button>
@@ -338,7 +398,7 @@ export const LeftSidebar: React.FC = () => {
                 updateNode(node.id, { visible: !node.visible });
               }}
               title={node.visible ? 'Hide' : 'Show'}
-              className="p-0.5 hover:text-white"
+              className={`p-0.5 hover:text-white ${!node.visible ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity`}
             >
               {node.visible ? (
                 <Eye className="w-3 h-3 text-ui-muted" />
@@ -353,7 +413,7 @@ export const LeftSidebar: React.FC = () => {
                 updateNode(node.id, { locked: !node.locked });
               }}
               title={node.locked ? 'Unlock' : 'Lock'}
-              className="p-0.5 hover:text-white"
+              className={`p-0.5 hover:text-white ${node.locked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity`}
             >
               {node.locked ? (
                 <Lock className="w-3 h-3 text-amber-400" />
@@ -375,42 +435,44 @@ export const LeftSidebar: React.FC = () => {
   };
 
   return (
-    <aside className="w-60 bg-ui-panel border-r border-ui-border flex flex-col select-none text-xs text-ui-text z-30 overflow-hidden">
-      {/* Tabs Header */}
-      <div className="flex items-center border-b border-ui-border bg-ui-bg">
-        <button
-          onClick={() => setActiveTab('layers')}
-          className={`flex-1 py-2 flex items-center justify-center gap-1.5 font-medium transition-colors border-b-2 ${
-            activeTab === 'layers'
-              ? 'border-ui-accent text-ui-accent bg-ui-panel'
-              : 'border-transparent text-ui-muted hover:text-ui-text'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" />
-          <span>Layers</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('assets')}
-          className={`flex-1 py-2 flex items-center justify-center gap-1.5 font-medium transition-colors border-b-2 ${
-            activeTab === 'assets'
-              ? 'border-ui-accent text-ui-accent bg-ui-panel'
-              : 'border-transparent text-ui-muted hover:text-ui-text'
-          }`}
-        >
-          <Component className="w-3.5 h-3.5" />
-          <span>Assets</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('mcp')}
-          className={`flex-1 py-2 flex items-center justify-center gap-1.5 font-medium transition-colors border-b-2 ${
-            activeTab === 'mcp'
-              ? 'border-ui-accent text-ui-accent bg-ui-panel'
-              : 'border-transparent text-ui-muted hover:text-ui-text'
-          }`}
-        >
-          <Cpu className="w-3.5 h-3.5" />
-          <span>MCP</span>
-        </button>
+    <aside className="w-60 glass-panel border-r border-ui-border flex flex-col select-none text-xs text-ui-text z-30 overflow-hidden">
+      {/* Segmented Pill Tabs Header */}
+      <div className="p-2 border-b border-ui-border bg-ui-bg/60">
+        <div className="flex items-center gap-1 bg-canvas-bg/70 p-1 rounded-xl border border-ui-border">
+          <button
+            onClick={() => setActiveTab('layers')}
+            className={`flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1.5 font-medium transition-all duration-150 ${
+              activeTab === 'layers'
+                ? 'bg-ui-panel text-ui-text shadow-sm'
+                : 'text-ui-muted hover:text-ui-text'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Layers</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('assets')}
+            className={`flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1.5 font-medium transition-all duration-150 ${
+              activeTab === 'assets'
+                ? 'bg-ui-panel text-ui-text shadow-sm'
+                : 'text-ui-muted hover:text-ui-text'
+            }`}
+          >
+            <Component className="w-3.5 h-3.5" />
+            <span>Assets</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('mcp')}
+            className={`flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1.5 font-medium transition-all duration-150 ${
+              activeTab === 'mcp'
+                ? 'bg-ui-panel text-ui-text shadow-sm'
+                : 'text-ui-muted hover:text-ui-text'
+            }`}
+          >
+            <Cpu className="w-3.5 h-3.5" />
+            <span>MCP</span>
+          </button>
+        </div>
       </div>
 
       {/* Tab Content */}
@@ -442,10 +504,10 @@ export const LeftSidebar: React.FC = () => {
                 {doc.pages.map((page) => (
                   <div
                     key={page.id}
-                    className={`px-2 py-1.5 rounded cursor-pointer flex items-center gap-2 ${
+                    className={`px-2.5 py-1.5 rounded-lg cursor-pointer flex items-center gap-2 transition-colors duration-150 ${
                       page.id === doc.activePageId
-                        ? 'bg-ui-active font-medium text-white'
-                        : 'hover:bg-ui-hover text-ui-text'
+                        ? 'bg-ui-active font-medium text-ui-text'
+                        : 'hover:bg-ui-hover text-ui-muted hover:text-ui-text'
                     }`}
                   >
                     <ChevronDown className="w-3 h-3 text-ui-muted" />
@@ -461,23 +523,93 @@ export const LeftSidebar: React.FC = () => {
             <div>
               <div className="flex items-center justify-between text-[11px] font-semibold text-ui-muted px-2 py-1">
                 <span>LAYERS ({activePage.nodes.length})</span>
+                <div className="flex items-center gap-1">
+                  {selectedIds.length > 0 && (
+                    <button
+                      onClick={wrapSelectedInSection}
+                      title="Wrap Selected in Section"
+                      className="p-1 rounded hover:bg-ui-hover text-ui-muted hover:text-ui-text transition-colors"
+                    >
+                      <Hash className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      const nextCollapsed: Record<string, boolean> = {};
+                      const collectContainers = (nodes: SceneNode[]) => {
+                        for (const n of nodes) {
+                          if (n.children && n.children.length > 0) {
+                            nextCollapsed[n.id] = true;
+                            collectContainers(n.children);
+                          }
+                        }
+                      };
+                      collectContainers(activePage.nodes);
+                      setCollapsedIds(nextCollapsed);
+                    }}
+                    title="Collapse All Layers"
+                    className="p-1 rounded hover:bg-ui-hover text-ui-muted hover:text-ui-text transition-colors"
+                  >
+                    <ChevronsDownUp className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
 
-              {/* Layer Search Bar (Figma Style) */}
+              {selectedIds.length > 0 && (() => {
+                const findSelectedNodes = (nodes: SceneNode[]): SceneNode[] => {
+                  const res: SceneNode[] = [];
+                  for (const n of nodes) {
+                    if (selectedIds.includes(n.id)) res.push(n);
+                    if (n.children && n.children.length > 0) res.push(...findSelectedNodes(n.children));
+                  }
+                  return res;
+                };
+                const selectedNodes = findSelectedNodes(activePage.nodes);
+                const hasInstance = selectedNodes.some((n) => n.type === 'instance');
+                const canCreateMultiple = selectedIds.length >= 2;
+                if (!hasInstance && !canCreateMultiple) return null;
+
+                return (
+                  <div className="flex flex-wrap items-center gap-1 px-2 pb-1">
+                    {hasInstance && (
+                      <button
+                        onClick={goToMainComponent}
+                        title="Go to Main Component"
+                        className="text-[10px] px-2 py-0.5 rounded flex items-center gap-1 font-medium bg-cyan-600/20 text-cyan-300 hover:bg-cyan-600/30 border border-cyan-500/30 transition-colors"
+                      >
+                        <Crosshair className="w-3 h-3" />
+                        <span>Go to Main Component</span>
+                      </button>
+                    )}
+                    {canCreateMultiple && (
+                      <button
+                        onClick={createMultipleComponentsFromSelection}
+                        title="Create Multiple Components from Selection"
+                        className="text-[10px] px-2 py-0.5 rounded flex items-center gap-1 font-medium bg-purple-600/20 text-purple-300 hover:bg-purple-600/30 border border-purple-500/30 transition-colors"
+                      >
+                        <Component className="w-3 h-3" />
+                        <span>Create Multiple Components</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Layer Search Bar */}
               <div className="px-2 py-1">
-                <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#222225] border border-white/10 text-zinc-300 focus-within:border-[#0c8ce9]">
-                  <Search className="w-3 h-3 text-zinc-400 shrink-0" />
+                <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-canvas-bg/50 border border-ui-border text-ui-text focus-within:border-ui-accent/70 transition-colors">
+                  <Search className="w-3 h-3 text-ui-muted shrink-0" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search layers..."
-                    className="bg-transparent text-[11px] outline-none text-white w-full placeholder:text-zinc-500"
+                    className="bg-transparent text-[11px] outline-none text-ui-text w-full placeholder:text-ui-muted"
                   />
                   {searchQuery && (
                     <button
                       onClick={() => setSearchQuery('')}
-                      className="text-zinc-400 hover:text-white text-[10px]"
+                      className="text-ui-muted hover:text-ui-text text-[10px]"
                     >
                       ×
                     </button>
@@ -508,12 +640,52 @@ export const LeftSidebar: React.FC = () => {
           </div>
         )}
 
-        {activeTab === 'assets' && (
+        {activeTab === 'assets' && (() => {
+          const designTokens = (doc.designTokens as VariableModeLibrary) || DEFAULT_DESIGN_TOKENS;
+          const activeTokenMode = designTokens.activeMode || designTokens.modes?.[0] || 'Light';
+
+          const findNodesByIds = (nodes: SceneNode[], ids: string[]): SceneNode[] => {
+            const res: SceneNode[] = [];
+            for (const n of nodes) {
+              if (ids.includes(n.id)) res.push(n);
+              if (n.children && n.children.length > 0) res.push(...findNodesByIds(n.children, ids));
+            }
+            return res;
+          };
+
+          const selectedNodes = activePage ? findNodesByIds(activePage.nodes, selectedIds) : [];
+          const selectedComponents = selectedNodes.filter((n) => n.type === 'component');
+
+          const handleQuickApplyColor = (colorHex: string) => {
+            selectedNodes.forEach((node) => {
+              updateNode(node.id, TokenManager.applyColorToNodeUpdates(node, colorHex));
+            });
+          };
+
+          const handleQuickApplyRadius = (radiusVal: number) => {
+            selectedNodes
+              .filter((n) => n.type === 'rectangle' || n.type === 'frame')
+              .forEach((node) => {
+                updateNode(node.id, { cornerRadius: radiusVal } as Partial<SceneNode>);
+              });
+          };
+
+          return (
           <div className="flex flex-col gap-4 text-xs pb-4">
-            {/* Header: Title + Book icon to open Design System engine */}
-            <div className="flex items-center justify-between px-1 pt-1">
+            {/* Header: Title + Component / Combine as Variants + Book icon */}
+            <div className="flex items-center justify-between px-1 pt-1 gap-1">
               <span className="text-sm font-bold text-ui-text tracking-tight">Assets</span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
+                {selectedComponents.length >= 2 && (
+                  <button
+                    onClick={createComponentSetFromSelection}
+                    title="Combine selected components into a Component Set with Variants"
+                    className="text-[10px] px-2 py-0.5 rounded flex items-center gap-1 font-medium bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition-colors"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>Combine as Variants</span>
+                  </button>
+                )}
                 <button
                   onClick={createComponentFromSelection}
                   disabled={selectedIds.length === 0}
@@ -537,23 +709,99 @@ export const LeftSidebar: React.FC = () => {
               </div>
             </div>
 
-            {/* Search Bar matching Figma: "Search all libraries" + Filter icon */}
+            {/* Search Bar for Components & Assets */}
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-ui-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Search all libraries"
+                placeholder="Search 82+ components..."
                 value={assetsSearchQuery}
                 onChange={(e) => setAssetsSearchQuery(e.target.value)}
-                className="w-full bg-[#1e1e22] text-xs text-ui-text placeholder-zinc-500 pl-8 pr-8 py-1.5 rounded-lg border border-zinc-700/60 focus:border-purple-500/80 focus:outline-none transition-colors"
+                className="w-full bg-canvas-bg/50 text-xs text-ui-text placeholder:text-ui-muted pl-8 pr-8 py-1.5 rounded-lg border border-ui-border focus:border-ui-accent/70 focus:outline-none transition-colors"
               />
-              <button
-                onClick={() => setIsUIKitsOpen(true)}
-                title="Filter & Browse Libraries"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200 transition-colors p-0.5"
-              >
-                <Sliders className="w-3.5 h-3.5" />
-              </button>
+              {assetsSearchQuery.trim().length > 0 && (
+                <button
+                  onClick={() => setAssetsSearchQuery('')}
+                  title="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-ui-muted hover:text-ui-text transition-colors p-0.5"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Local Design Tokens Quick-Apply Strip */}
+            <div className="rounded-xl border border-ui-border bg-ui-bg/70 p-2.5 flex flex-col gap-2 shadow-sm">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Palette className="w-3.5 h-3.5 text-purple-400" />
+                  <span className="text-[11px] font-semibold text-zinc-200">Local Design Tokens</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                    {activeTokenMode}
+                  </span>
+                  <button
+                    onClick={openDesignSystem}
+                    title="Manage Tokens & Modes"
+                    className="text-[10px] text-zinc-400 hover:text-white transition-colors"
+                  >
+                    Edit
+                  </button>
+                </div>
+              </div>
+
+              {/* Color Dots */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {designTokens.colors.map((c) => {
+                  const resolved = String(
+                    TokenManager.getTokenValueForMode(c.id, c.value, activeTokenMode, designTokens.modeValues)
+                  );
+                  return (
+                    <button
+                      key={c.id}
+                      onClick={() => handleQuickApplyColor(resolved)}
+                      disabled={selectedIds.length === 0}
+                      title={
+                        selectedIds.length > 0
+                          ? `Apply ${c.name} (${resolved}) to selection`
+                          : `${c.name} (${resolved}) — Select a layer to apply`
+                      }
+                      className={`w-5 h-5 rounded-full border border-white/25 transition-transform ${
+                        selectedIds.length > 0
+                          ? 'hover:scale-110 cursor-pointer shadow-xs'
+                          : 'opacity-60 cursor-not-allowed'
+                      }`}
+                      style={{ backgroundColor: resolved }}
+                    />
+                  );
+                })}
+              </div>
+
+              {/* Radius Chips */}
+              {designTokens.radii.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                  {designTokens.radii.map((r) => (
+                    <button
+                      key={r.id}
+                      onClick={() => handleQuickApplyRadius(r.value)}
+                      disabled={selectedIds.length === 0}
+                      title={
+                        selectedIds.length > 0
+                          ? `Apply ${r.name} (${r.value}px) corner radius to selection`
+                          : `${r.name} (${r.value}px) — Select a shape/frame to apply`
+                      }
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono border transition-colors ${
+                        selectedIds.length > 0
+                          ? 'bg-zinc-800 hover:bg-purple-600/30 border-zinc-700 hover:border-purple-500/60 text-zinc-200 cursor-pointer'
+                          : 'bg-zinc-900 border-zinc-800 text-zinc-500 cursor-not-allowed'
+                      }`}
+                    >
+                      {r.value >= 9999 ? 'Full' : `${r.value}px`}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* SECTION 1: All libraries -> Created in this file */}
@@ -563,19 +811,40 @@ export const LeftSidebar: React.FC = () => {
               </span>
 
               {(() => {
-                const findAllComps = (nodes: SceneNode[]): ComponentNode[] => {
-                  const res: ComponentNode[] = [];
+                const findAllAssets = (nodes: SceneNode[]): { comps: ComponentNode[]; sets: ComponentSetNode[] } => {
+                  const comps: ComponentNode[] = [];
+                  const sets: ComponentSetNode[] = [];
                   for (const n of nodes) {
-                    if (n.type === 'component') res.push(n as ComponentNode);
-                    if (n.children) res.push(...findAllComps(n.children));
+                    if (n.type === 'component-set') {
+                      sets.push(n as ComponentSetNode);
+                    } else if (n.type === 'component') {
+                      comps.push(n as ComponentNode);
+                    }
+                    if (n.children && n.type !== 'component-set') {
+                      const nested = findAllAssets(n.children);
+                      comps.push(...nested.comps);
+                      sets.push(...nested.sets);
+                    }
                   }
-                  return res;
+                  return { comps, sets };
                 };
-                const comps = doc.pages.flatMap((p) => findAllComps(p.nodes));
+                const { comps, sets } = doc.pages.reduce(
+                  (acc, p) => {
+                    const found = findAllAssets(p.nodes);
+                    acc.comps.push(...found.comps);
+                    acc.sets.push(...found.sets);
+                    return acc;
+                  },
+                  { comps: [] as ComponentNode[], sets: [] as ComponentSetNode[] }
+                );
+                const totalCount = comps.length + sets.length;
                 const isSearching = assetsSearchQuery.trim().length > 0;
                 const filteredComps = isSearching
                   ? comps.filter((c) => c.name.toLowerCase().includes(assetsSearchQuery.toLowerCase()))
                   : comps;
+                const filteredSets = isSearching
+                  ? sets.filter((s) => s.name.toLowerCase().includes(assetsSearchQuery.toLowerCase()))
+                  : sets;
                 const isExpanded = expandedKitId === 'created' || isSearching;
 
                 return (
@@ -583,7 +852,7 @@ export const LeftSidebar: React.FC = () => {
                     {/* "Created in this file" Card matching Figma */}
                     <div
                       onClick={() => setExpandedKitId(expandedKitId === 'created' ? null : 'created')}
-                      className="group cursor-pointer rounded-xl border border-zinc-800 bg-[#161619] hover:border-zinc-600 transition-all p-2 flex flex-col gap-2"
+                      className="group cursor-pointer rounded-xl border border-ui-border bg-ui-bg/70 hover:border-ui-accent/50 transition-all duration-150 p-2 flex flex-col gap-2 shadow-sm"
                     >
                       {/* Miniature Canvas Preview Thumbnail */}
                       <div className="h-28 w-full rounded-lg bg-[#222226] border border-white/5 relative overflow-hidden flex items-center justify-center p-2 group-hover:scale-[1.01] transition-transform">
@@ -607,7 +876,7 @@ export const LeftSidebar: React.FC = () => {
                           </div>
                         </div>
                         <div className="absolute bottom-1 right-1.5 text-[9px] font-mono text-zinc-400 bg-black/60 px-1 rounded backdrop-blur-xs">
-                          {comps.length} ❖
+                          {totalCount} ❖
                         </div>
                       </div>
 
@@ -618,7 +887,8 @@ export const LeftSidebar: React.FC = () => {
                             Created in this file
                           </div>
                           <div className="text-[11px] text-zinc-400">
-                            {comps.length} component{comps.length === 1 ? '' : 's'}
+                            {totalCount} component{totalCount === 1 ? '' : 's'}
+                            {sets.length > 0 ? ` (${sets.length} set${sets.length === 1 ? '' : 's'})` : ''}
                           </div>
                         </div>
                         <div className="text-zinc-500 group-hover:text-zinc-300 transition-colors">
@@ -627,51 +897,93 @@ export const LeftSidebar: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Expanded Components List */}
+                    {/* Expanded Components & Component Sets List */}
                     {isExpanded && (
                       <div className="pl-1 pr-1 flex flex-col gap-1.5 animate-in fade-in duration-100">
-                        {filteredComps.length === 0 ? (
+                        {filteredComps.length === 0 && filteredSets.length === 0 ? (
                           <div className="py-3 px-2 text-center text-zinc-400 text-[11px] bg-zinc-900/60 border border-zinc-800 rounded-lg">
                             <Component className="w-5 h-5 mx-auto mb-1 text-purple-400 opacity-60" />
                             <p className="font-medium text-zinc-300">
-                              {comps.length === 0 ? 'No components yet' : 'No matches found'}
+                              {totalCount === 0 ? 'No components yet' : 'No matches found'}
                             </p>
                             <p className="mt-0.5 text-[10px] text-zinc-500">
-                              {comps.length === 0
+                              {totalCount === 0
                                 ? 'Select a layer and press Ctrl+Alt+K to create a component.'
                                 : 'Try searching with a different keyword.'}
                             </p>
                           </div>
                         ) : (
-                          filteredComps.map((c) => (
-                            <div
-                              key={c.id}
-                              draggable={true}
-                              onDragStart={(e) => {
-                                e.dataTransfer.setData('application/canvasforge-component', c.componentId);
-                                e.dataTransfer.effectAllowed = 'copy';
-                              }}
-                              className="flex items-center justify-between bg-[#1a1a1e] border border-zinc-800 hover:border-purple-500/70 rounded-lg px-2.5 py-1.5 group cursor-grab active:cursor-grabbing transition-all shadow-xs"
-                              title="Drag to canvas or click + to insert"
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <Component className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-                                <span className="truncate text-zinc-200 text-[11px] font-medium">
-                                  {c.name.replace(/^❖\s*/, '')}
-                                </span>
-                              </div>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  insertComponentInstance(c.componentId);
+                          <>
+                            {filteredSets.map((cs) => {
+                              const firstVariant = cs.children.find((ch) => ch.type === 'component') as
+                                | ComponentNode
+                                | undefined;
+                              return (
+                                <div
+                                  key={cs.id}
+                                  draggable={!!firstVariant}
+                                  onDragStart={(e) => {
+                                    if (!firstVariant) return;
+                                    e.dataTransfer.setData('application/canvasforge-component', firstVariant.componentId);
+                                    e.dataTransfer.effectAllowed = 'copy';
+                                  }}
+                                  className="flex items-center justify-between bg-[#1a1a1e] border border-indigo-500/30 hover:border-indigo-400/70 rounded-lg px-2.5 py-1.5 group cursor-grab active:cursor-grabbing transition-all shadow-xs"
+                                  title="Component Set — Drag or click Insert Instance"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <Component className="w-3.5 h-3.5 text-indigo-400 shrink-0 stroke-[2.5]" />
+                                    <span className="truncate text-zinc-200 text-[11px] font-medium">
+                                      {cs.name.replace(/^❖\s*/, '')}
+                                    </span>
+                                    <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 shrink-0">
+                                      Component Set · {cs.children.length}
+                                    </span>
+                                  </div>
+                                  {firstVariant && (
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        insertComponentInstance(firstVariant.componentId);
+                                      }}
+                                      title="Insert default variant instance on canvas"
+                                      className="text-[10px] bg-zinc-800 hover:bg-indigo-600 hover:text-white px-2 py-0.5 rounded text-zinc-300 transition-colors shrink-0 font-medium"
+                                    >
+                                      + Insert Instance
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                            {filteredComps.map((c) => (
+                              <div
+                                key={c.id}
+                                draggable={true}
+                                onDragStart={(e) => {
+                                  e.dataTransfer.setData('application/canvasforge-component', c.componentId);
+                                  e.dataTransfer.effectAllowed = 'copy';
                                 }}
-                                title="Insert instance on canvas"
-                                className="text-[10px] bg-zinc-800 hover:bg-purple-600 hover:text-white px-2 py-0.5 rounded text-zinc-300 transition-colors shrink-0 font-medium"
+                                className="flex items-center justify-between bg-[#1a1a1e] border border-zinc-800 hover:border-purple-500/70 rounded-lg px-2.5 py-1.5 group cursor-grab active:cursor-grabbing transition-all shadow-xs"
+                                title="Drag to canvas or click Insert Instance"
                               >
-                                + Insert
-                              </button>
-                            </div>
-                          ))
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <Component className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                                  <span className="truncate text-zinc-200 text-[11px] font-medium">
+                                    {c.name.replace(/^❖\s*/, '')}
+                                  </span>
+                                </div>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    insertComponentInstance(c.componentId);
+                                  }}
+                                  title="Insert instance on canvas"
+                                  className="text-[10px] bg-zinc-800 hover:bg-purple-600 hover:text-white px-2 py-0.5 rounded text-zinc-300 transition-colors shrink-0 font-medium"
+                                >
+                                  + Insert Instance
+                                </button>
+                              </div>
+                            ))}
+                          </>
                         )}
                       </div>
                     )}
@@ -680,310 +992,181 @@ export const LeftSidebar: React.FC = () => {
               })()}
             </div>
 
-            {/* SECTION 2: UI kits matching Figma Reference */}
-            <div className="flex flex-col gap-2.5">
-              <span className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider px-1">
-                UI kits
-              </span>
+            {/* SECTION 2: Ready-to-Use Auto-Layout Components Catalog */}
+            {(() => {
+              const allCategories = ReadyComponentsCatalog.getCategories();
+              const totalCatalogCount = ReadyComponentsCatalog.getAllComponents().length;
+              const q = assetsSearchQuery.trim().toLowerCase();
+              const isSearching = q.length > 0;
 
-              {/* Kit Card 1: iOS and iPadOS 27 UI Kit */}
-              {(() => {
-                const iosKit = UIKitsLibrary.getIOSKit();
-                const isSearching = assetsSearchQuery.trim().length > 0;
-                const isExpanded = expandedKitId === 'uikit_ios' || (isSearching && iosKit.name.toLowerCase().includes(assetsSearchQuery.toLowerCase()));
-                const filteredItems = isSearching
-                  ? iosKit.components.filter((c) => c.name.toLowerCase().includes(assetsSearchQuery.toLowerCase()) || c.tags.some((t) => t.includes(assetsSearchQuery.toLowerCase())))
-                  : iosKit.components;
+              const visibleCategories = allCategories
+                .filter((cat) => selectedCategoryId === 'all' || cat.id === selectedCategoryId)
+                .map((cat) => {
+                  const catMatches =
+                    isSearching &&
+                    (cat.name.toLowerCase().includes(q) ||
+                      cat.shortName.toLowerCase().includes(q) ||
+                      cat.description.toLowerCase().includes(q));
+                  const filteredItems = isSearching
+                    ? catMatches
+                      ? cat.components
+                      : cat.components.filter(
+                          (c) =>
+                            c.name.toLowerCase().includes(q) ||
+                            c.description.toLowerCase().includes(q) ||
+                            c.tags.some((t) => t.toLowerCase().includes(q))
+                        )
+                    : cat.components;
+                  return { cat, filteredItems, catMatches };
+                })
+                .filter(({ filteredItems }) => filteredItems.length > 0);
 
-                return (
-                  <div className="flex flex-col gap-1.5">
-                    <div
-                      onClick={() => setExpandedKitId(expandedKitId === 'uikit_ios' ? null : 'uikit_ios')}
-                      className="group cursor-pointer rounded-xl border border-zinc-800 bg-[#161619] hover:border-amber-600/60 transition-all p-2 flex flex-col gap-2"
-                    >
-                      {/* Banner Image matching Figma iOS 27 Kit */}
-                      <div className="h-28 w-full rounded-lg relative overflow-hidden bg-gradient-to-br from-[#ebd3be] via-[#a3795b] to-[#2c221e] p-3 flex flex-col justify-between shadow-inner group-hover:scale-[1.01] transition-transform">
-                        <svg className="absolute inset-0 w-full h-full opacity-35 mix-blend-overlay pointer-events-none" viewBox="0 0 200 120" preserveAspectRatio="none">
-                          <path d="M0,40 C50,90 120,0 200,60 L200,120 L0,120 Z" fill="#ffffff" />
-                        </svg>
-                        <div className="relative z-10">
-                          <div className="text-white font-black text-sm drop-shadow-md leading-tight tracking-tight">
-                            iOS and iPadOS 27<br />UI Kit
-                          </div>
-                        </div>
-                        <div className="relative z-10 flex items-center gap-1 text-[9px] text-white/90 font-medium drop-shadow-sm">
-                          <span> Apple Design Resources</span>
-                        </div>
-                      </div>
-
-                      {/* Kit Meta Info */}
-                      <div className="flex items-center justify-between px-1">
-                        <div>
-                          <div className="text-xs font-semibold text-zinc-200 group-hover:text-amber-300 transition-colors flex items-center gap-1.5">
-                            <span>iOS and iPadOS 27</span>
-                            <span className="text-[10px] text-zinc-400">⬡</span>
-                          </div>
-                          <div className="text-[11px] text-zinc-400">
-                            {iosKit.componentsCount} components
-                          </div>
-                        </div>
-                        <div className="text-zinc-500 group-hover:text-zinc-300 transition-colors">
-                          {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Expanded Kit Items */}
-                    {isExpanded && (
-                      <div className="pl-1 pr-1 flex flex-col gap-1.5 animate-in fade-in duration-100">
-                        {filteredItems.slice(0, 8).map((comp) => (
-                          <div
-                            key={comp.id}
-                            draggable={true}
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData(
-                                'application/canvasforge-ui-kit',
-                                JSON.stringify({ kitId: iosKit.id, componentId: comp.id })
-                              );
-                              e.dataTransfer.effectAllowed = 'copy';
-                            }}
-                            className="flex items-center justify-between bg-[#1a1a1e] border border-zinc-800 hover:border-amber-500/70 rounded-lg px-2.5 py-1.5 group cursor-grab active:cursor-grabbing transition-all shadow-xs"
-                            title="Drag to canvas or click + to add"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="text-[11px] text-amber-400 shrink-0"></span>
-                              <span className="truncate text-zinc-200 text-[11px] font-medium">
-                                {comp.name}
-                              </span>
-                            </div>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const centerX = -viewport.panX / viewport.zoom + 300;
-                                const centerY = -viewport.panY / viewport.zoom + 200;
-                                const node = comp.createNode(Math.round(centerX), Math.round(centerY));
-                                addNode(node);
-                                setSelectedIds([node.id]);
-                              }}
-                              title="Add to canvas"
-                              className="text-[10px] bg-zinc-800 hover:bg-amber-600 hover:text-white px-2 py-0.5 rounded text-zinc-300 transition-colors shrink-0 font-medium"
-                            >
-                              + Add
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+              return (
+                <div className="flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">
+                      Components
+                    </span>
+                    <span className="text-[10px] font-mono text-zinc-400 bg-zinc-800/80 border border-zinc-700/60 px-1.5 py-0.5 rounded">
+                      {totalCatalogCount} AL
+                    </span>
                   </div>
-                );
-              })()}
 
-              {/* Kit Card 2: Material 3 Design Kit */}
-              {(() => {
-                const m3Kit = UIKitsLibrary.getMaterial3Kit();
-                const isSearching = assetsSearchQuery.trim().length > 0;
-                const isExpanded = expandedKitId === 'uikit_m3' || (isSearching && m3Kit.name.toLowerCase().includes(assetsSearchQuery.toLowerCase()));
-                const filteredItems = isSearching
-                  ? m3Kit.components.filter((c) => c.name.toLowerCase().includes(assetsSearchQuery.toLowerCase()) || c.tags.some((t) => t.includes(assetsSearchQuery.toLowerCase())))
-                  : m3Kit.components;
-
-                return (
-                  <div className="flex flex-col gap-1.5">
-                    <div
-                      onClick={() => setExpandedKitId(expandedKitId === 'uikit_m3' ? null : 'uikit_m3')}
-                      className="group cursor-pointer rounded-xl border border-zinc-800 bg-[#161619] hover:border-purple-500/60 transition-all p-2 flex flex-col gap-2"
+                  {/* Horizontal Scrollable Category Filter Chips */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                    <button
+                      onClick={() => setSelectedCategoryId('all')}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border transition-colors shrink-0 ${
+                        selectedCategoryId === 'all'
+                          ? 'bg-purple-600 text-white border-purple-500 shadow-xs'
+                          : 'bg-[#1a1a1e] text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
+                      }`}
                     >
-                      {/* Banner Image matching Figma M3 Scalloped Kit */}
-                      <div className="h-28 w-full rounded-lg relative overflow-hidden bg-gradient-to-r from-[#d8b4fe] via-[#c084fc] to-[#a855f7] p-3 flex flex-col justify-center items-center shadow-inner group-hover:scale-[1.01] transition-transform">
-                        {/* Playful scalloped cloud overlay */}
-                        <div className="absolute inset-0 flex items-center justify-around opacity-30 pointer-events-none">
-                          <div className="w-16 h-28 bg-purple-900 rounded-full blur-[1px]" />
-                          <div className="w-20 h-32 bg-purple-800 rounded-full blur-[1px]" />
-                          <div className="w-14 h-24 bg-purple-950 rounded-full blur-[1px]" />
-                        </div>
-                        <div className="relative z-10 text-center">
-                          <div className="text-zinc-950 font-black text-sm tracking-tight drop-shadow-xs">
-                            Material 3<br />Design Kit
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Kit Meta Info */}
-                      <div className="flex items-center justify-between px-1">
-                        <div>
-                          <div className="text-xs font-semibold text-zinc-200 group-hover:text-purple-300 transition-colors flex items-center gap-1.5">
-                            <span>Material 3 Design Kit</span>
-                            <span className="text-[10px] text-zinc-400">⬡</span>
-                          </div>
-                          <div className="text-[11px] text-zinc-400">
-                            {m3Kit.componentsCount} components
-                          </div>
-                        </div>
-                        <div className="text-zinc-500 group-hover:text-zinc-300 transition-colors">
-                          {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Expanded Kit Items */}
-                    {isExpanded && (
-                      <div className="pl-1 pr-1 flex flex-col gap-1.5 animate-in fade-in duration-100">
-                        {filteredItems.slice(0, 8).map((comp) => (
-                          <div
-                            key={comp.id}
-                            draggable={true}
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData(
-                                'application/canvasforge-ui-kit',
-                                JSON.stringify({ kitId: m3Kit.id, componentId: comp.id })
-                              );
-                              e.dataTransfer.effectAllowed = 'copy';
-                            }}
-                            className="flex items-center justify-between bg-[#1a1a1e] border border-zinc-800 hover:border-purple-500/70 rounded-lg px-2.5 py-1.5 group cursor-grab active:cursor-grabbing transition-all shadow-xs"
-                            title="Drag to canvas or click + to add"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="w-2 h-2 rounded-full bg-purple-400 shrink-0" />
-                              <span className="truncate text-zinc-200 text-[11px] font-medium">
-                                {comp.name}
-                              </span>
-                            </div>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const centerX = -viewport.panX / viewport.zoom + 300;
-                                const centerY = -viewport.panY / viewport.zoom + 200;
-                                const node = comp.createNode(Math.round(centerX), Math.round(centerY));
-                                addNode(node);
-                                setSelectedIds([node.id]);
-                              }}
-                              title="Add to canvas"
-                              className="text-[10px] bg-zinc-800 hover:bg-purple-600 hover:text-white px-2 py-0.5 rounded text-zinc-300 transition-colors shrink-0 font-medium"
-                            >
-                              + Add
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                      All
+                    </button>
+                    {allCategories.map((cat) => (
+                      <button
+                        key={cat.id}
+                        onClick={() => {
+                          setSelectedCategoryId(cat.id);
+                          setExpandedCategories((prev) => ({ ...prev, [cat.id]: true }));
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap border transition-colors shrink-0 ${
+                          selectedCategoryId === cat.id
+                            ? 'bg-purple-600 text-white border-purple-500 shadow-xs'
+                            : 'bg-[#1a1a1e] text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
+                        }`}
+                      >
+                        {cat.shortName}
+                      </button>
+                    ))}
                   </div>
-                );
-              })()}
 
-              {/* Kit Card 3: Simple Design System */}
-              {(() => {
-                const sdsKit = UIKitsLibrary.getSimpleDesignSystemKit();
-                const isSearching = assetsSearchQuery.trim().length > 0;
-                const isExpanded = expandedKitId === 'uikit_sds' || (isSearching && sdsKit.name.toLowerCase().includes(assetsSearchQuery.toLowerCase()));
-                const filteredItems = isSearching
-                  ? sdsKit.components.filter((c) => c.name.toLowerCase().includes(assetsSearchQuery.toLowerCase()) || c.tags.some((t) => t.includes(assetsSearchQuery.toLowerCase())))
-                  : sdsKit.components;
-
-                return (
-                  <div className="flex flex-col gap-1.5">
-                    <div
-                      onClick={() => setExpandedKitId(expandedKitId === 'uikit_sds' ? null : 'uikit_sds')}
-                      className="group cursor-pointer rounded-xl border border-zinc-800 bg-[#161619] hover:border-blue-500/60 transition-all p-2 flex flex-col gap-2"
-                    >
-                      {/* Banner Image matching Figma Simple Design System Banner */}
-                      <div className="h-28 w-full rounded-lg relative overflow-hidden bg-black border border-white/10 p-3 flex flex-col justify-center items-center shadow-inner group-hover:scale-[1.01] transition-transform">
-                        <div className="flex items-center gap-2 mb-2">
-                          <div className="flex flex-col gap-0.5">
-                            <div className="flex gap-0.5">
-                              <span className="w-2.5 h-2.5 rounded-l-full bg-red-500" />
-                              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                            </div>
-                            <div className="flex gap-0.5">
-                              <span className="w-2.5 h-2.5 rounded-l-full bg-purple-500" />
-                              <span className="w-2.5 h-2.5 rounded-full bg-blue-400" />
-                            </div>
-                          </div>
-                          <span className="border border-sky-400 text-sky-300 px-2.5 py-0.5 rounded-full text-xs font-semibold">
-                            Simple
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="bg-blue-600 text-white px-2.5 py-0.5 rounded-full text-xs font-semibold">
-                            Design
-                          </span>
-                          <span className="bg-white text-zinc-950 px-2.5 py-0.5 rounded-sm text-xs font-bold">
-                            System
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Kit Meta Info */}
-                      <div className="flex items-center justify-between px-1">
-                        <div>
-                          <div className="text-xs font-semibold text-zinc-200 group-hover:text-blue-300 transition-colors flex items-center gap-1.5">
-                            <span>Simple Design System</span>
-                            <span className="text-[10px] text-zinc-400">⬡</span>
-                          </div>
-                          <div className="text-[11px] text-zinc-400">
-                            {sdsKit.componentsCount} components
-                          </div>
-                        </div>
-                        <div className="text-zinc-500 group-hover:text-zinc-300 transition-colors">
-                          {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                        </div>
-                      </div>
+                  {/* Expandable Category Accordions */}
+                  {visibleCategories.length === 0 ? (
+                    <div className="py-5 px-3 text-center text-zinc-400 text-[11px] bg-zinc-900/60 border border-zinc-800 rounded-xl">
+                      <Search className="w-5 h-5 mx-auto mb-1.5 text-zinc-500" />
+                      <p className="font-medium text-zinc-300">No matching components</p>
+                      <p className="mt-0.5 text-[10px] text-zinc-500">
+                        Try another keyword or switch category filter to All.
+                      </p>
                     </div>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      {visibleCategories.map(({ cat, filteredItems }) => {
+                        const isExpanded =
+                          Boolean(expandedCategories[cat.id]) ||
+                          selectedCategoryId === cat.id ||
+                          isSearching;
 
-                    {/* Expanded Kit Items */}
-                    {isExpanded && (
-                      <div className="pl-1 pr-1 flex flex-col gap-1.5 animate-in fade-in duration-100">
-                        {filteredItems.slice(0, 8).map((comp) => (
+                        return (
                           <div
-                            key={comp.id}
-                            draggable={true}
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData(
-                                'application/canvasforge-ui-kit',
-                                JSON.stringify({ kitId: sdsKit.id, componentId: comp.id })
-                              );
-                              e.dataTransfer.effectAllowed = 'copy';
-                            }}
-                            className="flex items-center justify-between bg-[#1a1a1e] border border-zinc-800 hover:border-blue-500/70 rounded-lg px-2.5 py-1.5 group cursor-grab active:cursor-grabbing transition-all shadow-xs"
-                            title="Drag to canvas or click + to add"
+                            key={cat.id}
+                            className="rounded-xl border border-ui-border bg-ui-bg/70 overflow-hidden transition-colors shadow-sm"
                           >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="w-2 h-2 rounded-sm bg-blue-400 shrink-0" />
-                              <span className="truncate text-zinc-200 text-[11px] font-medium">
-                                {comp.name}
-                              </span>
-                            </div>
                             <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const centerX = -viewport.panX / viewport.zoom + 300;
-                                const centerY = -viewport.panY / viewport.zoom + 200;
-                                const node = comp.createNode(Math.round(centerX), Math.round(centerY));
-                                addNode(node);
-                                setSelectedIds([node.id]);
-                              }}
-                              title="Add to canvas"
-                              className="text-[10px] bg-zinc-800 hover:bg-blue-600 hover:text-white px-2 py-0.5 rounded text-zinc-300 transition-colors shrink-0 font-medium"
+                              type="button"
+                              onClick={() => toggleCategory(cat.id)}
+                              className="w-full px-2.5 py-2 flex items-center justify-between hover:bg-ui-hover/60 transition-colors text-left"
                             >
-                              + Add
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="w-6 h-6 rounded-lg bg-ui-panel border border-ui-border flex items-center justify-center shrink-0">
+                                  {getCategoryIcon(cat.id)}
+                                </span>
+                                <span className="text-xs font-semibold text-ui-text truncate">
+                                  {cat.name}
+                                </span>
+                                <span className="text-[10px] font-mono tabular-nums text-ui-muted shrink-0">
+                                  ({filteredItems.length})
+                                </span>
+                              </div>
+                              <span className="text-ui-muted shrink-0">
+                                {isExpanded ? (
+                                  <ChevronDown className="w-3.5 h-3.5" />
+                                ) : (
+                                  <ChevronRight className="w-3.5 h-3.5" />
+                                )}
+                              </span>
                             </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
 
-            {/* Bottom Button matching Figma Reference: "Add more libraries" */}
+                            {isExpanded && (
+                              <div className="px-2 pb-2 pt-0.5 flex flex-col gap-1.5">
+                                {filteredItems.map((comp) => (
+                                  <div
+                                    key={comp.id}
+                                    draggable={true}
+                                    onDragStart={(e) => {
+                                      e.dataTransfer.setData(
+                                        'application/canvasforge-ready-component',
+                                        comp.id
+                                      );
+                                      e.dataTransfer.effectAllowed = 'copy';
+                                    }}
+                                    className="flex items-center justify-between gap-2 bg-ui-panel/80 border border-ui-border hover:border-ui-accent/60 rounded-lg px-2.5 py-1.5 group cursor-grab active:cursor-grabbing transition-all duration-150 shadow-xs"
+                                    title={`${comp.description} — Drag to canvas or click + Add`}
+                                  >
+                                    <div className="flex flex-col min-w-0">
+                                      <span className="truncate text-ui-text text-[11px] font-medium transition-colors">
+                                        {comp.name}
+                                      </span>
+                                      <span className="text-[9px] font-mono tabular-nums text-ui-muted flex items-center gap-1">
+                                        <span className="text-purple-400/90 font-semibold">
+                                          AL · {comp.width}×{comp.height}
+                                        </span>
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        const centerX = -viewport.panX / viewport.zoom + 300;
+                                        const centerY = -viewport.panY / viewport.zoom + 200;
+                                        const node = comp.createNode(
+                                          Math.round(centerX),
+                                          Math.round(centerY)
+                                        );
+                                        addNode(node);
+                                        setSelectedIds([node.id]);
+                                      }}
+                                      title="Add to canvas"
+                                      className="text-[10px] bg-ui-bg hover:bg-ui-accent hover:text-white border border-ui-border hover:border-transparent px-2 py-0.5 rounded-md text-ui-muted transition-colors shrink-0 font-medium"
+                                    >
+                                      + Add
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             <div className="pt-2 flex flex-col gap-2">
-              <button
-                onClick={() => setIsUIKitsOpen(true)}
-                className="w-full py-2 px-3 rounded-lg border border-zinc-700/80 bg-zinc-800/40 hover:bg-zinc-700/60 text-zinc-200 text-xs font-medium flex items-center justify-center gap-2 transition-colors shadow-xs"
-              >
-                <Plus className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Add more libraries</span>
-              </button>
 
               {/* Design System Engine Quick Entry */}
               <div
@@ -1007,7 +1190,8 @@ export const LeftSidebar: React.FC = () => {
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {activeTab === 'mcp' && (
           <div className="flex flex-col gap-3">
@@ -1038,7 +1222,7 @@ export const LeftSidebar: React.FC = () => {
 
               <button
                 onClick={openMcp}
-                className="mt-1 w-full py-1.5 bg-ui-accent hover:bg-ui-accent-hover text-white rounded font-medium flex items-center justify-center gap-1.5 text-xs transition-colors shadow-sm"
+                className="mt-1 w-full py-1.5 studio-btn-primary rounded-lg font-medium flex items-center justify-center gap-1.5 text-xs"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>Open Command Center</span>
@@ -1152,11 +1336,6 @@ export const LeftSidebar: React.FC = () => {
         />
       )}
 
-      {/* Free UI Kits & Online Libraries Browser Dialog */}
-      <UIKitsBrowserDialog
-        isOpen={isUIKitsOpen}
-        onClose={() => setIsUIKitsOpen(false)}
-      />
     </aside>
   );
 };

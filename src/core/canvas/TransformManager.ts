@@ -91,10 +91,31 @@ export class TransformManager {
     const handleWorldRadius = (handleSizePx / zoom) * 1.2;
     const handles = this.getHandles(bounds, zoom);
 
+    // 1. Check 8 resize handles + top rotation handle (with slightly larger radius for 'rot')
     for (const handle of handles) {
       const dist = Math.hypot(testX - handle.x, testY - handle.y);
-      if (dist <= handleWorldRadius) {
+      const radius = handle.type === 'rot' ? Math.max(handleWorldRadius, 12 / zoom) : handleWorldRadius;
+      if (dist <= radius) {
         return handle.type;
+      }
+    }
+
+    // 2. Figma-style corner rotation zones: just outside any of the 4 corners (nw, ne, sw, se)
+    const { x, y, width, height } = bounds;
+    const cornerZoneOuter = 26 / zoom;
+    const isOutsideBox = testX < x || testX > x + width || testY < y || testY > y + height;
+    if (isOutsideBox) {
+      const corners = [
+        { x, y },
+        { x: x + width, y },
+        { x, y: y + height },
+        { x: x + width, y: y + height },
+      ];
+      for (const c of corners) {
+        const dist = Math.hypot(testX - c.x, testY - c.y);
+        if (dist > handleWorldRadius && dist <= cornerZoneOuter) {
+          return 'rot';
+        }
       }
     }
     return null;
@@ -276,7 +297,9 @@ export class TransformManager {
       case 'e':
         return 'ew-resize';
       case 'rot':
-        return 'crosshair';
+        return `url("data:image/svg+xml;utf8,${encodeURIComponent(
+          `<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M21 12a9 9 0 1 1-3-6.7L21 8' stroke='black' stroke-width='4'/><path d='M21 3v5h-5' stroke='black' stroke-width='4'/><path d='M21 12a9 9 0 1 1-3-6.7L21 8' stroke='white' stroke-width='2'/><path d='M21 3v5h-5' stroke='white' stroke-width='2'/></svg>`
+        )}") 11 11, grab`;
       default:
         return 'default';
     }

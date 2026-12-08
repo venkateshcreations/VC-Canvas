@@ -15,7 +15,7 @@ export const BUILTIN_PLUGINS: PluginManifest[] = [
     name: 'Material & Feather Vector Icons',
     version: '1.0.0',
     description: 'Insert crisp vector SVG icons into your active frame or canvas',
-    author: 'CanvasForge Community',
+    author: 'VC-Canvas Community',
     permissions: ['canvas:read', 'canvas:write'],
     commands: [
       { id: 'insert_user_icon', label: 'Insert User Avatar Icon' },
@@ -48,7 +48,7 @@ export const BUILTIN_PLUGINS: PluginManifest[] = [
     name: 'Lorem Ipsum Copywriter',
     version: '1.1.0',
     description: 'Populate selected text layers or generate instant placeholder copy',
-    author: 'CanvasForge Lab',
+    author: 'VC-Canvas Lab',
     permissions: ['canvas:read', 'canvas:write'],
     commands: [
       { id: 'fill_headline', label: 'Insert Headline' },
@@ -59,7 +59,7 @@ export const BUILTIN_PLUGINS: PluginManifest[] = [
       const cmd = canvasforge.command;
       const samples = {
         fill_headline: 'Accelerate Your Local Digital Design Workflows',
-        fill_paragraph: 'CanvasForge Studio empowers creators to craft pixel-perfect interfaces, design systems, and responsive prototypes without cloud lock-in.',
+        fill_paragraph: 'VC-Canvas Studio empowers creators to craft pixel-perfect interfaces, design systems, and responsive prototypes without cloud lock-in.',
         fill_sentence: 'Streamline team velocity with intelligent design tools.'
       };
       const text = samples[cmd] || samples.fill_sentence;
@@ -202,7 +202,7 @@ export class PluginManager {
     const plugin = this.plugins.get(pluginId);
     if (!plugin) return;
     if (plugin.isBuiltin) {
-      throw new Error('Cannot uninstall a built-in CanvasForge core plugin. You may disable it instead.');
+      throw new Error('Cannot uninstall a built-in VC-Canvas Studio core plugin. You may disable it instead.');
     }
 
     if (this.activeUI?.pluginId === pluginId) {

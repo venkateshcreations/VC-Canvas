@@ -1,0 +1,4783 @@
+{
+  "version": "1.0.0",
+  "id": "nova-commerce-settings",
+  "name": "NovaCommerce — Admin Dashboard",
+  "createdAt": 1796087721069,
+  "updatedAt": 1796087721069,
+  "activePageId": "page-screens",
+  "startingFrameId": "07-settings-2dm",
+  "pages": [
+    {
+      "id": "page-screens",
+      "name": "Screens",
+      "backgroundColor": "#070A11",
+      "nodes": [
+        {
+          "id": "07-settings-2dm",
+          "name": "07 · Settings",
+          "type": "frame",
+          "x": 3120,
+          "y": 1144,
+          "width": 1440,
+          "height": 1024,
+          "rotation": 0,
+          "opacity": 1,
+          "visible": true,
+          "locked": false,
+          "fills": [
+            {
+              "id": "fill-2dn",
+              "type": "solid",
+              "color": "#0B0F19",
+              "opacity": 1,
+              "visible": true
+            }
+          ],
+          "strokes": [
+            {
+              "id": "stroke-2dp",
+              "color": "transparent",
+              "width": 0,
+              "align": "inside",
+              "style": "solid",
+              "opacity": 1,
+              "visible": false
+            }
+          ],
+          "effects": [],
+          "backgroundColor": "#0B0F19",
+          "clipContent": true,
+          "cornerRadius": 0,
+          "children": [
+            {
+              "id": "glow-emerald-2dr",
+              "name": "Glow Emerald",
+              "type": "ellipse",
+              "x": 3980,
+              "y": 804,
+              "width": 980,
+              "height": 980,
+              "rotation": 0,
+              "opacity": 1,
+              "visible": true,
+              "locked": false,
+              "fills": [
+                {
+                  "id": "radial-2dq",
+                  "type": "gradient-radial",
+                  "opacity": 1,
+                  "visible": true,
+                  "stops": [
+                    {
+                      "position": 0,
+                      "color": "rgba(52,211,153,0.10)"
+                    },
+                    {
+                      "position": 0.55,
+                      "color": "rgba(52,211,153,0.03)"
+                    },
+                    {
+                      "position": 1,
+                      "color": "rgba(52,211,153,0)"
+                    }
+                  ]
+                }
+              ],
+              "strokes": [],
+              "effects": [],
+              "parentId": "07-settings-2dm"
+            },
+            {
+              "id": "glow-indigo-2dt",
+              "name": "Glow Indigo",
+              "type": "ellipse",
+              "x": 2760,
+              "y": 1704,
+              "width": 820,
+              "height": 820,
+              "rotation": 0,
+              "opacity": 1,
+              "visible": true,
+              "locked": false,
+              "fills": [
+                {
+                  "id": "radial-2ds",
+                  "type": "gradient-radial",
+                  "opacity": 1,
+                  "visible": true,
+                  "stops": [
+                    {
+                      "position": 0,
+                      "color": "rgba(129,140,248,0.08)"
+                    },
+                    {
+                      "position": 1,
+                      "color": "rgba(129,140,248,0)"
+                    }
+                  ]
+                }
+              ],
+              "strokes": [],
+              "effects": [],
+              "parentId": "07-settings-2dm"
+            },
+            {
+              "id": "chrome-2du",
+              "name": "Chrome",
+              "type": "group",
+              "x": 3120,
+              "y": 1144,
+              "width": 1440,
+              "height": 1024,
+              "rotation": 0,
+              "opacity": 1,
+              "visible": true,
+              "locked": false,
+              "fills": [],
+              "strokes": [],
+              "effects": [],
+              "children": [
+                {
+                  "id": "sidebar-2dv",
+                  "name": "Sidebar",
+                  "type": "frame",
+                  "x": 3120,
+                  "y": 1144,
+                  "width": 248,
+                  "height": 1024,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2dw",
+                      "type": "solid",
+                      "color": "#0C1220",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [
+                    {
+                      "id": "stroke-2dx",
+                      "color": "transparent",
+                      "width": 0,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": false
+                    }
+                  ],
+                  "effects": [],
+                  "backgroundColor": "#0C1220",
+                  "clipContent": false,
+                  "cornerRadius": 0,
+                  "children": [
+                    {
+                      "id": "sidebar-edge-2dy",
+                      "name": "Sidebar Edge",
+                      "type": "rectangle",
+                      "x": 3367,
+                      "y": 1144,
+                      "width": 1,
+                      "height": 1024,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2dz",
+                          "type": "solid",
+                          "color": "#172033",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "cornerRadius": 0,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "logo-mark-2e1",
+                      "name": "Logo Mark",
+                      "type": "rectangle",
+                      "x": 3144,
+                      "y": 1170,
+                      "width": 36,
+                      "height": 36,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "gradient-2e0",
+                          "type": "gradient-linear",
+                          "opacity": 1,
+                          "visible": true,
+                          "stops": [
+                            {
+                              "position": 0,
+                              "color": "#6EE7B7"
+                            },
+                            {
+                              "position": 1,
+                              "color": "#059669"
+                            }
+                          ],
+                          "angle": 135
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "cornerRadius": 10,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "logo-spark-2e2",
+                      "name": "Logo Spark",
+                      "type": "path",
+                      "x": 3152,
+                      "y": 1178,
+                      "width": 20,
+                      "height": 20,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2e3",
+                          "type": "solid",
+                          "color": "#FFFFFF",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "pathData": "M10 2.5l1.9 5.1 5.1 1.9-5.1 1.9L10 16.5l-1.9-5.1L3 9.5l5.1-1.9L10 2.5Z",
+                      "isClosed": false,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "wordmark-2e4",
+                      "name": "Wordmark",
+                      "type": "text",
+                      "x": 3192,
+                      "y": 1173,
+                      "width": 160,
+                      "height": 21,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2e5",
+                          "type": "solid",
+                          "color": "#F8FAFC",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "NovaCommerce",
+                      "fontSize": 14.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 600,
+                      "textAlign": "left",
+                      "letterSpacing": -0.2,
+                      "lineHeight": 20,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "wordmark-sub-2e6",
+                      "name": "Wordmark Sub",
+                      "type": "text",
+                      "x": 3193,
+                      "y": 1193,
+                      "width": 150,
+                      "height": 12,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2e7",
+                          "type": "solid",
+                          "color": "#64748B",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "SELLER SUITE",
+                      "fontSize": 8,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 600,
+                      "textAlign": "left",
+                      "letterSpacing": 1.6,
+                      "lineHeight": 11,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "section-workspace-2e8",
+                      "name": "Section Workspace",
+                      "type": "text",
+                      "x": 3144,
+                      "y": 1240,
+                      "width": 120,
+                      "height": 14,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2e9",
+                          "type": "solid",
+                          "color": "#55647D",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "WORKSPACE",
+                      "fontSize": 9.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 600,
+                      "textAlign": "left",
+                      "letterSpacing": 1.5,
+                      "lineHeight": 13,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-grid-00-2ea",
+                      "name": "Nav Grid 00",
+                      "type": "rectangle",
+                      "x": 3153,
+                      "y": 1277,
+                      "width": 6,
+                      "height": 6,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2eb",
+                          "color": "#64748B",
+                          "width": 1.5,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "cornerRadius": 1.5,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-grid-01-2ec",
+                      "name": "Nav Grid 01",
+                      "type": "rectangle",
+                      "x": 3161,
+                      "y": 1277,
+                      "width": 6,
+                      "height": 6,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2ed",
+                          "color": "#64748B",
+                          "width": 1.5,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "cornerRadius": 1.5,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-grid-10-2ee",
+                      "name": "Nav Grid 10",
+                      "type": "rectangle",
+                      "x": 3153,
+                      "y": 1285,
+                      "width": 6,
+                      "height": 6,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2ef",
+                          "color": "#64748B",
+                          "width": 1.5,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "cornerRadius": 1.5,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-grid-11-2eg",
+                      "name": "Nav Grid 11",
+                      "type": "rectangle",
+                      "x": 3161,
+                      "y": 1285,
+                      "width": 6,
+                      "height": 6,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2eh",
+                          "color": "#64748B",
+                          "width": 1.5,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "cornerRadius": 1.5,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-overview-label-2ei",
+                      "name": "Nav Overview Label",
+                      "type": "text",
+                      "x": 3180,
+                      "y": 1277.25,
+                      "width": 150,
+                      "height": 18,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2ej",
+                          "type": "solid",
+                          "color": "#A3B1C6",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Overview",
+                      "fontSize": 12.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 500,
+                      "textAlign": "left",
+                      "letterSpacing": 0,
+                      "lineHeight": 17,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-orders-2ek",
+                      "name": "Nav Orders",
+                      "type": "path",
+                      "x": 3151,
+                      "y": 1318,
+                      "width": 20,
+                      "height": 20,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2el",
+                          "color": "#64748B",
+                          "width": 1.6,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "pathData": "M4 6h12l-1 11H5L4 6Z M7 6a3 3 0 0 1 6 0",
+                      "isClosed": false,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-orders-label-2em",
+                      "name": "Nav Orders Label",
+                      "type": "text",
+                      "x": 3180,
+                      "y": 1321.25,
+                      "width": 150,
+                      "height": 18,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2en",
+                          "type": "solid",
+                          "color": "#A3B1C6",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Orders",
+                      "fontSize": 12.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 500,
+                      "textAlign": "left",
+                      "letterSpacing": 0,
+                      "lineHeight": 17,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-orders-badge-bg-2eo",
+                      "name": "Nav Orders Badge BG",
+                      "type": "rectangle",
+                      "x": 3310,
+                      "y": 1319,
+                      "width": 24,
+                      "height": 18,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2ep",
+                          "type": "solid",
+                          "color": "rgba(251,113,133,0.14)",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "cornerRadius": 9,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-orders-badge-2eq",
+                      "name": "Nav Orders Badge",
+                      "type": "text",
+                      "x": 3310,
+                      "y": 1322.75,
+                      "width": 24,
+                      "height": 14,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2er",
+                          "type": "solid",
+                          "color": "#FB7185",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "18",
+                      "fontSize": 9.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 600,
+                      "textAlign": "center",
+                      "letterSpacing": 0,
+                      "lineHeight": 13,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-products-2es",
+                      "name": "Nav Products",
+                      "type": "path",
+                      "x": 3151,
+                      "y": 1362,
+                      "width": 20,
+                      "height": 20,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2et",
+                          "color": "#64748B",
+                          "width": 1.6,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "pathData": "M10 2.5 17 6v8l-7 3.5L3 14V6l7-3.5Z M3 6l7 3.5L17 6 M10 9.5v8",
+                      "isClosed": false,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-products-label-2eu",
+                      "name": "Nav Products Label",
+                      "type": "text",
+                      "x": 3180,
+                      "y": 1365.25,
+                      "width": 150,
+                      "height": 18,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2ev",
+                          "type": "solid",
+                          "color": "#A3B1C6",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Products",
+                      "fontSize": 12.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 500,
+                      "textAlign": "left",
+                      "letterSpacing": 0,
+                      "lineHeight": 17,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-customers-2ew",
+                      "name": "Nav Customers",
+                      "type": "path",
+                      "x": 3151,
+                      "y": 1406,
+                      "width": 20,
+                      "height": 20,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2ex",
+                          "color": "#64748B",
+                          "width": 1.6,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "pathData": "M7 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z M2.5 16c0-2.2 2-4 4.5-4s4.5 1.8 4.5 4 M13.5 4.5a2.2 2.2 0 1 1 0 4.4 M14.5 12c2 .3 3.5 1.9 3.5 4",
+                      "isClosed": false,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-customers-label-2ey",
+                      "name": "Nav Customers Label",
+                      "type": "text",
+                      "x": 3180,
+                      "y": 1409.25,
+                      "width": 150,
+                      "height": 18,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2ez",
+                          "type": "solid",
+                          "color": "#A3B1C6",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Customers",
+                      "fontSize": 12.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 500,
+                      "textAlign": "left",
+                      "letterSpacing": 0,
+                      "lineHeight": 17,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-analytics-2f0",
+                      "name": "Nav Analytics",
+                      "type": "path",
+                      "x": 3151,
+                      "y": 1450,
+                      "width": 20,
+                      "height": 20,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2f1",
+                          "color": "#64748B",
+                          "width": 1.6,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "pathData": "M4 16V11 M8 16V7 M12 16V9 M16 16V4",
+                      "isClosed": false,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-analytics-label-2f2",
+                      "name": "Nav Analytics Label",
+                      "type": "text",
+                      "x": 3180,
+                      "y": 1453.25,
+                      "width": 150,
+                      "height": 18,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2f3",
+                          "type": "solid",
+                          "color": "#A3B1C6",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Analytics",
+                      "fontSize": 12.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 500,
+                      "textAlign": "left",
+                      "letterSpacing": 0,
+                      "lineHeight": 17,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-marketing-2f4",
+                      "name": "Nav Marketing",
+                      "type": "path",
+                      "x": 3151,
+                      "y": 1494,
+                      "width": 20,
+                      "height": 20,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2f5",
+                          "color": "#64748B",
+                          "width": 1.6,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "pathData": "M3 11V8.5L13 4v11L3 11Z M6 11.5V15 M15 7.5c1.2.4 2 1.4 2 2.5s-.8 2.1-2 2.5",
+                      "isClosed": false,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-marketing-label-2f6",
+                      "name": "Nav Marketing Label",
+                      "type": "text",
+                      "x": 3180,
+                      "y": 1497.25,
+                      "width": 150,
+                      "height": 18,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2f7",
+                          "type": "solid",
+                          "color": "#A3B1C6",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Marketing",
+                      "fontSize": 12.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 500,
+                      "textAlign": "left",
+                      "letterSpacing": 0,
+                      "lineHeight": 17,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "section-manage-2f8",
+                      "name": "Section Manage",
+                      "type": "text",
+                      "x": 3144,
+                      "y": 1548,
+                      "width": 120,
+                      "height": 14,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2f9",
+                          "type": "solid",
+                          "color": "#55647D",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "MANAGE",
+                      "fontSize": 9.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 600,
+                      "textAlign": "left",
+                      "letterSpacing": 1.5,
+                      "lineHeight": 13,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "active-item-bg-2fa",
+                      "name": "Active Item BG",
+                      "type": "rectangle",
+                      "x": 3136,
+                      "y": 1572,
+                      "width": 216,
+                      "height": 40,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2fb",
+                          "type": "solid",
+                          "color": "rgba(52,211,153,0.10)",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "cornerRadius": 10,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "active-accent-2fc",
+                      "name": "Active Accent",
+                      "type": "rectangle",
+                      "x": 3136,
+                      "y": 1582,
+                      "width": 3,
+                      "height": 20,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2fd",
+                          "type": "solid",
+                          "color": "#34D399",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "cornerRadius": 2,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-settings-2fe",
+                      "name": "Nav Settings",
+                      "type": "path",
+                      "x": 3151,
+                      "y": 1582,
+                      "width": 20,
+                      "height": 20,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2ff",
+                          "color": "#34D399",
+                          "width": 1.6,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "pathData": "M3 6h14 M3 14h14",
+                      "isClosed": false,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-settings-label-2fg",
+                      "name": "Nav Settings Label",
+                      "type": "text",
+                      "x": 3180,
+                      "y": 1585.25,
+                      "width": 150,
+                      "height": 18,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2fh",
+                          "type": "solid",
+                          "color": "#F8FAFC",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Settings",
+                      "fontSize": 12.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 600,
+                      "textAlign": "left",
+                      "letterSpacing": 0,
+                      "lineHeight": 17,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-integrations-2fi",
+                      "name": "Nav Integrations",
+                      "type": "path",
+                      "x": 3151,
+                      "y": 1626,
+                      "width": 20,
+                      "height": 20,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2fj",
+                          "color": "#64748B",
+                          "width": 1.6,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "pathData": "M11 4h5v5 M16 4l-7 7 M14 12v4H4V6h4",
+                      "isClosed": false,
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "nav-integrations-label-2fk",
+                      "name": "Nav Integrations Label",
+                      "type": "text",
+                      "x": 3180,
+                      "y": 1629.25,
+                      "width": 150,
+                      "height": 18,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2fl",
+                          "type": "solid",
+                          "color": "#A3B1C6",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Integrations",
+                      "fontSize": 12.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 500,
+                      "textAlign": "left",
+                      "letterSpacing": 0,
+                      "lineHeight": 17,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "pro-promo-2fm",
+                      "name": "Pro Promo",
+                      "type": "group",
+                      "x": 3136,
+                      "y": 1936,
+                      "width": 216,
+                      "height": 122,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [],
+                      "effects": [],
+                      "children": [
+                        {
+                          "id": "pro-promo-bg-2fo",
+                          "name": "Pro Promo BG",
+                          "type": "rectangle",
+                          "x": 3136,
+                          "y": 1936,
+                          "width": 216,
+                          "height": 122,
+                          "rotation": 0,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "fills": [
+                            {
+                              "id": "gradient-2fn",
+                              "type": "gradient-linear",
+                              "opacity": 1,
+                              "visible": true,
+                              "stops": [
+                                {
+                                  "position": 0,
+                                  "color": "#102A24"
+                                },
+                                {
+                                  "position": 1,
+                                  "color": "#0A1A18"
+                                }
+                              ],
+                              "angle": 135
+                            }
+                          ],
+                          "strokes": [],
+                          "effects": [],
+                          "cornerRadius": 14,
+                          "parentId": "pro-promo-2fm"
+                        },
+                        {
+                          "id": "pro-promo-border-2fp",
+                          "name": "Pro Promo Border",
+                          "type": "rectangle",
+                          "x": 3136,
+                          "y": 1936,
+                          "width": 216,
+                          "height": 122,
+                          "rotation": 0,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "fills": [],
+                          "strokes": [
+                            {
+                              "id": "stroke-2fq",
+                              "color": "rgba(52,211,153,0.28)",
+                              "width": 1,
+                              "align": "inside",
+                              "style": "solid",
+                              "opacity": 1,
+                              "visible": true
+                            }
+                          ],
+                          "effects": [],
+                          "cornerRadius": 14,
+                          "parentId": "pro-promo-2fm"
+                        },
+                        {
+                          "id": "pro-spark-2fr",
+                          "name": "Pro Spark",
+                          "type": "path",
+                          "x": 3150,
+                          "y": 1950,
+                          "width": 18,
+                          "height": 18,
+                          "rotation": 0,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "fills": [
+                            {
+                              "id": "fill-2fs",
+                              "type": "solid",
+                              "color": "#34D399",
+                              "opacity": 1,
+                              "visible": true
+                            }
+                          ],
+                          "strokes": [],
+                          "effects": [],
+                          "pathData": "M10 2.5l1.9 5.1 5.1 1.9-5.1 1.9L10 16.5l-1.9-5.1L3 9.5l5.1-1.9L10 2.5Z",
+                          "isClosed": false,
+                          "parentId": "pro-promo-2fm"
+                        },
+                        {
+                          "id": "pro-title-2ft",
+                          "name": "Pro Title",
+                          "type": "text",
+                          "x": 3150,
+                          "y": 1974,
+                          "width": 180,
+                          "height": 18,
+                          "rotation": 0,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "fills": [
+                            {
+                              "id": "fill-2fu",
+                              "type": "solid",
+                              "color": "#F8FAFC",
+                              "opacity": 1,
+                              "visible": true
+                            }
+                          ],
+                          "strokes": [],
+                          "effects": [],
+                          "text": "Unlock Nova Pro",
+                          "fontSize": 12.5,
+                          "fontFamily": "Inter, sans-serif",
+                          "fontWeight": 600,
+                          "textAlign": "left",
+                          "letterSpacing": 0,
+                          "lineHeight": 17,
+                          "textDecoration": "none",
+                          "autoResize": "fixed",
+                          "parentId": "pro-promo-2fm"
+                        },
+                        {
+                          "id": "pro-body-2fv",
+                          "name": "Pro Body",
+                          "type": "text",
+                          "x": 3150,
+                          "y": 1992,
+                          "width": 180,
+                          "height": 14,
+                          "rotation": 0,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "fills": [
+                            {
+                              "id": "fill-2fw",
+                              "type": "solid",
+                              "color": "#A3B1C6",
+                              "opacity": 1,
+                              "visible": true
+                            }
+                          ],
+                          "strokes": [],
+                          "effects": [],
+                          "text": "Advanced analytics & automation",
+                          "fontSize": 9.5,
+                          "fontFamily": "Inter, sans-serif",
+                          "fontWeight": 400,
+                          "textAlign": "left",
+                          "letterSpacing": 0,
+                          "lineHeight": 13,
+                          "textDecoration": "none",
+                          "autoResize": "fixed",
+                          "parentId": "pro-promo-2fm"
+                        },
+                        {
+                          "id": "upgrade-button-2fx",
+                          "name": "Upgrade Button",
+                          "type": "rectangle",
+                          "x": 3150,
+                          "y": 2018,
+                          "width": 116,
+                          "height": 26,
+                          "rotation": 0,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "fills": [
+                            {
+                              "id": "fill-2fy",
+                              "type": "solid",
+                              "color": "#34D399",
+                              "opacity": 1,
+                              "visible": true
+                            }
+                          ],
+                          "strokes": [],
+                          "effects": [],
+                          "cornerRadius": 7,
+                          "parentId": "pro-promo-2fm"
+                        },
+                        {
+                          "id": "upgrade-label-2fz",
+                          "name": "Upgrade Label",
+                          "type": "text",
+                          "x": 3150,
+                          "y": 2025.25,
+                          "width": 116,
+                          "height": 15,
+                          "rotation": 0,
+                          "opacity": 1,
+                          "visible": true,
+                          "locked": false,
+                          "fills": [
+                            {
+                              "id": "fill-2g0",
+                              "type": "solid",
+                              "color": "#052E22",
+                              "opacity": 1,
+                              "visible": true
+                            }
+                          ],
+                          "strokes": [],
+                          "effects": [],
+                          "text": "Upgrade plan",
+                          "fontSize": 10.5,
+                          "fontFamily": "Inter, sans-serif",
+                          "fontWeight": 600,
+                          "textAlign": "center",
+                          "letterSpacing": 0,
+                          "lineHeight": 14,
+                          "textDecoration": "none",
+                          "autoResize": "fixed",
+                          "parentId": "pro-promo-2fm"
+                        }
+                      ],
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "user-avatar-2g2",
+                      "name": "User Avatar",
+                      "type": "ellipse",
+                      "x": 3144,
+                      "y": 2094,
+                      "width": 32,
+                      "height": 32,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "gradient-2g1",
+                          "type": "gradient-linear",
+                          "opacity": 1,
+                          "visible": true,
+                          "stops": [
+                            {
+                              "position": 0,
+                              "color": "#818CF8"
+                            },
+                            {
+                              "position": 1,
+                              "color": "#A78BFA"
+                            }
+                          ],
+                          "angle": 135
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "user-avatar-initials-2g3",
+                      "name": "User Avatar Initials",
+                      "type": "text",
+                      "x": 3144,
+                      "y": 2104.5,
+                      "width": 32,
+                      "height": 14,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2g4",
+                          "type": "solid",
+                          "color": "#FFFFFF",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "AC",
+                      "fontSize": 10,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 600,
+                      "textAlign": "center",
+                      "letterSpacing": 0,
+                      "lineHeight": 14,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "user-name-2g5",
+                      "name": "User Name",
+                      "type": "text",
+                      "x": 3186,
+                      "y": 2095,
+                      "width": 130,
+                      "height": 17,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2g6",
+                          "type": "solid",
+                          "color": "#F8FAFC",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Ava Chen",
+                      "fontSize": 12,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 600,
+                      "textAlign": "left",
+                      "letterSpacing": 0,
+                      "lineHeight": 16,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "user-role-2g7",
+                      "name": "User Role",
+                      "type": "text",
+                      "x": 3186,
+                      "y": 2112,
+                      "width": 130,
+                      "height": 14,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2g8",
+                          "type": "solid",
+                          "color": "#64748B",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Store owner",
+                      "fontSize": 10,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 400,
+                      "textAlign": "left",
+                      "letterSpacing": 0,
+                      "lineHeight": 14,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "sidebar-2dv"
+                    },
+                    {
+                      "id": "user-chevron-2g9",
+                      "name": "User Chevron",
+                      "type": "path",
+                      "x": 3334,
+                      "y": 2102,
+                      "width": 14,
+                      "height": 14,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2ga",
+                          "color": "#64748B",
+                          "width": 1.5,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "pathData": "M4 7l6 6 6-6",
+                      "isClosed": false,
+                      "parentId": "sidebar-2dv"
+                    }
+                  ],
+                  "layoutMode": "none",
+                  "isArtboard": false,
+                  "parentId": "chrome-2du"
+                },
+                {
+                  "id": "topbar-2gb",
+                  "name": "Topbar",
+                  "type": "frame",
+                  "x": 3368,
+                  "y": 1144,
+                  "width": 1192,
+                  "height": 72,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2gc",
+                      "type": "solid",
+                      "color": "#0B0F19",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [
+                    {
+                      "id": "stroke-2gd",
+                      "color": "transparent",
+                      "width": 0,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": false
+                    }
+                  ],
+                  "effects": [],
+                  "backgroundColor": "#0B0F19",
+                  "clipContent": false,
+                  "cornerRadius": 0,
+                  "children": [
+                    {
+                      "id": "topbar-divider-2ge",
+                      "name": "Topbar Divider",
+                      "type": "rectangle",
+                      "x": 3368,
+                      "y": 1215,
+                      "width": 1192,
+                      "height": 1,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2gf",
+                          "type": "solid",
+                          "color": "#172033",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "cornerRadius": 0,
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "page-title-2gg",
+                      "name": "Page Title",
+                      "type": "text",
+                      "x": 3400,
+                      "y": 1162,
+                      "width": 480,
+                      "height": 28,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2gh",
+                          "type": "solid",
+                          "color": "#F8FAFC",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Settings",
+                      "fontSize": 20,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 600,
+                      "textAlign": "left",
+                      "letterSpacing": -0.3,
+                      "lineHeight": 27,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "page-subtitle-2gi",
+                      "name": "Page Subtitle",
+                      "type": "text",
+                      "x": 3400,
+                      "y": 1188,
+                      "width": 520,
+                      "height": 17,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2gj",
+                          "type": "solid",
+                          "color": "#64748B",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Manage your store profile and preferences",
+                      "fontSize": 11.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 400,
+                      "textAlign": "left",
+                      "letterSpacing": 0,
+                      "lineHeight": 16,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "search-box-2gk",
+                      "name": "Search Box",
+                      "type": "rectangle",
+                      "x": 3932,
+                      "y": 1160,
+                      "width": 256,
+                      "height": 40,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2gl",
+                          "type": "solid",
+                          "color": "#0B1220",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [
+                        {
+                          "id": "stroke-2gm",
+                          "color": "#1E293B",
+                          "width": 1,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "cornerRadius": 10,
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "search-icon-2gn",
+                      "name": "Search Icon",
+                      "type": "path",
+                      "x": 3948,
+                      "y": 1170,
+                      "width": 20,
+                      "height": 20,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2go",
+                          "color": "#64748B",
+                          "width": 1.6,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "pathData": "M8.5 3.5a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z M12.5 12.5 17 17",
+                      "isClosed": false,
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "search-placeholder-2gp",
+                      "name": "Search Placeholder",
+                      "type": "text",
+                      "x": 3976,
+                      "y": 1171,
+                      "width": 160,
+                      "height": 17,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2gq",
+                          "type": "solid",
+                          "color": "#64748B",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Search anything...",
+                      "fontSize": 11.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 400,
+                      "textAlign": "left",
+                      "letterSpacing": 0,
+                      "lineHeight": 16,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "search-kbd-2gr",
+                      "name": "Search Kbd",
+                      "type": "rectangle",
+                      "x": 4138,
+                      "y": 1170,
+                      "width": 36,
+                      "height": 20,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2gs",
+                          "type": "solid",
+                          "color": "#162033",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "cornerRadius": 5,
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "search-kbd-label-2gt",
+                      "name": "Search Kbd Label",
+                      "type": "text",
+                      "x": 4138,
+                      "y": 1174.75,
+                      "width": 36,
+                      "height": 14,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2gu",
+                          "type": "solid",
+                          "color": "#64748B",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "⌘K",
+                      "fontSize": 9.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 500,
+                      "textAlign": "center",
+                      "letterSpacing": 0,
+                      "lineHeight": 13,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "notifications-button-2gv",
+                      "name": "Notifications Button",
+                      "type": "rectangle",
+                      "x": 4204,
+                      "y": 1160,
+                      "width": 40,
+                      "height": 40,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2gw",
+                          "type": "solid",
+                          "color": "#0B1220",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [
+                        {
+                          "id": "stroke-2gx",
+                          "color": "#1E293B",
+                          "width": 1,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "cornerRadius": 10,
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "notifications-icon-2gy",
+                      "name": "Notifications Icon",
+                      "type": "path",
+                      "x": 4214,
+                      "y": 1170,
+                      "width": 20,
+                      "height": 20,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2gz",
+                          "color": "#A3B1C6",
+                          "width": 1.6,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "pathData": "M5.5 14h9l-1.2-1.8V8.5a3.3 3.3 0 0 0-6.6 0v3.7L5.5 14Z M8.5 16a1.5 1.5 0 0 0 3 0",
+                      "isClosed": false,
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "notifications-dot-2h0",
+                      "name": "Notifications Dot",
+                      "type": "ellipse",
+                      "x": 4232,
+                      "y": 1166,
+                      "width": 7,
+                      "height": 7,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2h1",
+                          "type": "solid",
+                          "color": "#FB7185",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "help-button-2h2",
+                      "name": "Help Button",
+                      "type": "rectangle",
+                      "x": 4254,
+                      "y": 1160,
+                      "width": 40,
+                      "height": 40,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2h3",
+                          "type": "solid",
+                          "color": "#0B1220",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [
+                        {
+                          "id": "stroke-2h4",
+                          "color": "#1E293B",
+                          "width": 1,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "cornerRadius": 10,
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "help-icon-2h5",
+                      "name": "Help Icon",
+                      "type": "path",
+                      "x": 4264,
+                      "y": 1170,
+                      "width": 20,
+                      "height": 20,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2h6",
+                          "color": "#A3B1C6",
+                          "width": 1.6,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "pathData": "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z M8 8a2 2 0 1 1 2.6 1.9c-.6.3-.6.9-.6 1.6 M10 14.5h.01",
+                      "isClosed": false,
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "topbar-divider-vertical-2h7",
+                      "name": "Topbar Divider Vertical",
+                      "type": "rectangle",
+                      "x": 4314,
+                      "y": 1162,
+                      "width": 1,
+                      "height": 36,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2h8",
+                          "type": "solid",
+                          "color": "#172033",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "cornerRadius": 0,
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "topbar-avatar-2ha",
+                      "name": "Topbar Avatar",
+                      "type": "ellipse",
+                      "x": 4332,
+                      "y": 1162,
+                      "width": 36,
+                      "height": 36,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "gradient-2h9",
+                          "type": "gradient-linear",
+                          "opacity": 1,
+                          "visible": true,
+                          "stops": [
+                            {
+                              "position": 0,
+                              "color": "#818CF8"
+                            },
+                            {
+                              "position": 1,
+                              "color": "#A78BFA"
+                            }
+                          ],
+                          "angle": 135
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "topbar-avatar-initials-2hb",
+                      "name": "Topbar Avatar Initials",
+                      "type": "text",
+                      "x": 4332,
+                      "y": 1173.5,
+                      "width": 36,
+                      "height": 17,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2hc",
+                          "type": "solid",
+                          "color": "#FFFFFF",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "AC",
+                      "fontSize": 12,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 600,
+                      "textAlign": "center",
+                      "letterSpacing": 0,
+                      "lineHeight": 16,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "topbar-user-name-2hd",
+                      "name": "Topbar User Name",
+                      "type": "text",
+                      "x": 4378,
+                      "y": 1166,
+                      "width": 130,
+                      "height": 18,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2he",
+                          "type": "solid",
+                          "color": "#F8FAFC",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Ava Chen",
+                      "fontSize": 12.5,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 600,
+                      "textAlign": "left",
+                      "letterSpacing": 0,
+                      "lineHeight": 17,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "topbar-user-role-2hf",
+                      "name": "Topbar User Role",
+                      "type": "text",
+                      "x": 4378,
+                      "y": 1183,
+                      "width": 130,
+                      "height": 14,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [
+                        {
+                          "id": "fill-2hg",
+                          "type": "solid",
+                          "color": "#64748B",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "strokes": [],
+                      "effects": [],
+                      "text": "Administrator",
+                      "fontSize": 10,
+                      "fontFamily": "Inter, sans-serif",
+                      "fontWeight": 400,
+                      "textAlign": "left",
+                      "letterSpacing": 0,
+                      "lineHeight": 14,
+                      "textDecoration": "none",
+                      "autoResize": "fixed",
+                      "parentId": "topbar-2gb"
+                    },
+                    {
+                      "id": "topbar-user-chevron-2hh",
+                      "name": "Topbar User Chevron",
+                      "type": "path",
+                      "x": 4512,
+                      "y": 1174,
+                      "width": 14,
+                      "height": 14,
+                      "rotation": 0,
+                      "opacity": 1,
+                      "visible": true,
+                      "locked": false,
+                      "fills": [],
+                      "strokes": [
+                        {
+                          "id": "stroke-2hi",
+                          "color": "#64748B",
+                          "width": 1.5,
+                          "align": "inside",
+                          "style": "solid",
+                          "opacity": 1,
+                          "visible": true
+                        }
+                      ],
+                      "effects": [],
+                      "pathData": "M4 7l6 6 6-6",
+                      "isClosed": false,
+                      "parentId": "topbar-2gb"
+                    }
+                  ],
+                  "layoutMode": "none",
+                  "isArtboard": false,
+                  "parentId": "chrome-2du"
+                }
+              ],
+              "parentId": "07-settings-2dm"
+            },
+            {
+              "id": "settings-nav-2hj",
+              "name": "Settings Nav",
+              "type": "group",
+              "x": 3400,
+              "y": 1240,
+              "width": 248,
+              "height": 464,
+              "rotation": 0,
+              "opacity": 1,
+              "visible": true,
+              "locked": false,
+              "fills": [],
+              "strokes": [],
+              "effects": [],
+              "children": [
+                {
+                  "id": "settings-nav-bg-2hk",
+                  "name": "Settings Nav BG",
+                  "type": "rectangle",
+                  "x": 3400,
+                  "y": 1240,
+                  "width": 248,
+                  "height": 464,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2hl",
+                      "type": "solid",
+                      "color": "#101827",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 16,
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-border-2hm",
+                  "name": "Settings Nav Border",
+                  "type": "rectangle",
+                  "x": 3400,
+                  "y": 1240,
+                  "width": 248,
+                  "height": 464,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [],
+                  "strokes": [
+                    {
+                      "id": "stroke-2hn",
+                      "color": "#1E293B",
+                      "width": 1,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "cornerRadius": 16,
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-label-2ho",
+                  "name": "Settings Nav Label",
+                  "type": "text",
+                  "x": 3424,
+                  "y": 1264,
+                  "width": 200,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2hp",
+                      "type": "solid",
+                      "color": "#55647D",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "STORE SETTINGS",
+                  "fontSize": 9.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 600,
+                  "textAlign": "left",
+                  "letterSpacing": 1.5,
+                  "lineHeight": 13,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-active-bg-2hq",
+                  "name": "Settings Nav Active BG",
+                  "type": "rectangle",
+                  "x": 3416,
+                  "y": 1288,
+                  "width": 216,
+                  "height": 40,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2hr",
+                      "type": "solid",
+                      "color": "rgba(52,211,153,0.10)",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 10,
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-active-accent-2hs",
+                  "name": "Settings Nav Active Accent",
+                  "type": "rectangle",
+                  "x": 3416,
+                  "y": 1298,
+                  "width": 3,
+                  "height": 20,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2ht",
+                      "type": "solid",
+                      "color": "#34D399",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 2,
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-icon-store-profile-2hu",
+                  "name": "Settings Nav Icon Store profile",
+                  "type": "path",
+                  "x": 3431,
+                  "y": 1298,
+                  "width": 20,
+                  "height": 20,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [],
+                  "strokes": [
+                    {
+                      "id": "stroke-2hv",
+                      "color": "#34D399",
+                      "width": 1.6,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "pathData": "M3 10.5V4h6.5L17 11.5 11.5 17 3 10.5Z M6.5 7.5h.01",
+                  "isClosed": false,
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-text-store-profile-2hw",
+                  "name": "Settings Nav Text Store profile",
+                  "type": "text",
+                  "x": 3460,
+                  "y": 1301,
+                  "width": 160,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2hx",
+                      "type": "solid",
+                      "color": "#F8FAFC",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Store profile",
+                  "fontSize": 12.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 600,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 17,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-icon-branding-2hy",
+                  "name": "Settings Nav Icon Branding",
+                  "type": "path",
+                  "x": 3431,
+                  "y": 1342,
+                  "width": 20,
+                  "height": 20,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [],
+                  "strokes": [
+                    {
+                      "id": "stroke-2hz",
+                      "color": "#64748B",
+                      "width": 1.6,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "pathData": "M4 16h3l9-9-3-3-9 9v3Z M11.5 5.5l3 3",
+                  "isClosed": false,
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-text-branding-2i0",
+                  "name": "Settings Nav Text Branding",
+                  "type": "text",
+                  "x": 3460,
+                  "y": 1345,
+                  "width": 160,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2i1",
+                      "type": "solid",
+                      "color": "#A3B1C6",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Branding",
+                  "fontSize": 12.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 17,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-icon-notifications-2i2",
+                  "name": "Settings Nav Icon Notifications",
+                  "type": "path",
+                  "x": 3431,
+                  "y": 1386,
+                  "width": 20,
+                  "height": 20,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [],
+                  "strokes": [
+                    {
+                      "id": "stroke-2i3",
+                      "color": "#64748B",
+                      "width": 1.6,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "pathData": "M5.5 14h9l-1.2-1.8V8.5a3.3 3.3 0 0 0-6.6 0v3.7L5.5 14Z M8.5 16a1.5 1.5 0 0 0 3 0",
+                  "isClosed": false,
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-text-notifications-2i4",
+                  "name": "Settings Nav Text Notifications",
+                  "type": "text",
+                  "x": 3460,
+                  "y": 1389,
+                  "width": 160,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2i5",
+                      "type": "solid",
+                      "color": "#A3B1C6",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Notifications",
+                  "fontSize": 12.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 17,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-icon-payments-2i6",
+                  "name": "Settings Nav Icon Payments",
+                  "type": "path",
+                  "x": 3431,
+                  "y": 1430,
+                  "width": 20,
+                  "height": 20,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [],
+                  "strokes": [
+                    {
+                      "id": "stroke-2i7",
+                      "color": "#64748B",
+                      "width": 1.6,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "pathData": "M2.5 5.5h15v9h-15Z M2.5 8.5h15",
+                  "isClosed": false,
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-text-payments-2i8",
+                  "name": "Settings Nav Text Payments",
+                  "type": "text",
+                  "x": 3460,
+                  "y": 1433,
+                  "width": 160,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2i9",
+                      "type": "solid",
+                      "color": "#A3B1C6",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Payments",
+                  "fontSize": 12.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 17,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-icon-shipping-2ia",
+                  "name": "Settings Nav Icon Shipping",
+                  "type": "path",
+                  "x": 3431,
+                  "y": 1474,
+                  "width": 20,
+                  "height": 20,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [],
+                  "strokes": [
+                    {
+                      "id": "stroke-2ib",
+                      "color": "#64748B",
+                      "width": 1.6,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "pathData": "M2 5h10v9H2Z M12 8h3l3 3v3h-6 M5 14a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z M15 14a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z",
+                  "isClosed": false,
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-text-shipping-2ic",
+                  "name": "Settings Nav Text Shipping",
+                  "type": "text",
+                  "x": 3460,
+                  "y": 1477,
+                  "width": 160,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2id",
+                      "type": "solid",
+                      "color": "#A3B1C6",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Shipping",
+                  "fontSize": 12.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 17,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-icon-team-2ie",
+                  "name": "Settings Nav Icon Team",
+                  "type": "path",
+                  "x": 3431,
+                  "y": 1518,
+                  "width": 20,
+                  "height": 20,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [],
+                  "strokes": [
+                    {
+                      "id": "stroke-2if",
+                      "color": "#64748B",
+                      "width": 1.6,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "pathData": "M7 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z M2.5 16c0-2.2 2-4 4.5-4s4.5 1.8 4.5 4 M13.5 4.5a2.2 2.2 0 1 1 0 4.4 M14.5 12c2 .3 3.5 1.9 3.5 4",
+                  "isClosed": false,
+                  "parentId": "settings-nav-2hj"
+                },
+                {
+                  "id": "settings-nav-text-team-2ig",
+                  "name": "Settings Nav Text Team",
+                  "type": "text",
+                  "x": 3460,
+                  "y": 1521,
+                  "width": 160,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2ih",
+                      "type": "solid",
+                      "color": "#A3B1C6",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Team",
+                  "fontSize": 12.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 17,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-nav-2hj"
+                }
+              ],
+              "parentId": "07-settings-2dm"
+            },
+            {
+              "id": "settings-profile-card-2ii",
+              "name": "Settings Profile Card",
+              "type": "group",
+              "x": 3664,
+              "y": 1240,
+              "width": 864,
+              "height": 324,
+              "rotation": 0,
+              "opacity": 1,
+              "visible": true,
+              "locked": false,
+              "fills": [],
+              "strokes": [],
+              "effects": [],
+              "children": [
+                {
+                  "id": "settings-profile-card-bg-2ij",
+                  "name": "Settings Profile Card BG",
+                  "type": "rectangle",
+                  "x": 3664,
+                  "y": 1240,
+                  "width": 864,
+                  "height": 324,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2ik",
+                      "type": "solid",
+                      "color": "#101827",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 16,
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-profile-card-border-2il",
+                  "name": "Settings Profile Card Border",
+                  "type": "rectangle",
+                  "x": 3664,
+                  "y": 1240,
+                  "width": 864,
+                  "height": 324,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [],
+                  "strokes": [
+                    {
+                      "id": "stroke-2im",
+                      "color": "#1E293B",
+                      "width": 1,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "cornerRadius": 16,
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-profile-title-2in",
+                  "name": "Settings Profile Title",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1264,
+                  "width": 300,
+                  "height": 21,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2io",
+                      "type": "solid",
+                      "color": "#F8FAFC",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Store profile",
+                  "fontSize": 15,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 600,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 20,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-profile-subtitle-2ip",
+                  "name": "Settings Profile Subtitle",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1288,
+                  "width": 400,
+                  "height": 16,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2iq",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Basic information about your storefront",
+                  "fontSize": 11,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 15,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-label-store-name-2ir",
+                  "name": "Settings Field Label Store name",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1312,
+                  "width": 200,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2is",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Store name",
+                  "fontSize": 10,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 14,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-store-name-field-2it",
+                  "name": "Settings Field Store name Field",
+                  "type": "rectangle",
+                  "x": 3688,
+                  "y": 1328,
+                  "width": 396,
+                  "height": 36,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2iu",
+                      "type": "solid",
+                      "color": "#0B1220",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [
+                    {
+                      "id": "stroke-2iv",
+                      "color": "#1E293B",
+                      "width": 1,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "cornerRadius": 10,
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-store-name-value-2iw",
+                  "name": "Settings Field Store name Value",
+                  "type": "text",
+                  "x": 3700,
+                  "y": 1339.25,
+                  "width": 372,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2ix",
+                      "type": "solid",
+                      "color": "#A3B1C6",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "NovaCommerce",
+                  "fontSize": 12.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 17,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-label-store-url-2iy",
+                  "name": "Settings Field Label Store URL",
+                  "type": "text",
+                  "x": 4108,
+                  "y": 1312,
+                  "width": 200,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2iz",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Store URL",
+                  "fontSize": 10,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 14,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-store-url-field-2j0",
+                  "name": "Settings Field Store URL Field",
+                  "type": "rectangle",
+                  "x": 4108,
+                  "y": 1328,
+                  "width": 396,
+                  "height": 36,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2j1",
+                      "type": "solid",
+                      "color": "#0B1220",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [
+                    {
+                      "id": "stroke-2j2",
+                      "color": "#1E293B",
+                      "width": 1,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "cornerRadius": 10,
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-store-url-value-2j3",
+                  "name": "Settings Field Store URL Value",
+                  "type": "text",
+                  "x": 4120,
+                  "y": 1339.25,
+                  "width": 372,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2j4",
+                      "type": "solid",
+                      "color": "#A3B1C6",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "novacommerce.store",
+                  "fontSize": 12.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 17,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-label-support-email-2j5",
+                  "name": "Settings Field Label Support email",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1376,
+                  "width": 200,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2j6",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Support email",
+                  "fontSize": 10,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 14,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-support-email-field-2j7",
+                  "name": "Settings Field Support email Field",
+                  "type": "rectangle",
+                  "x": 3688,
+                  "y": 1392,
+                  "width": 396,
+                  "height": 36,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2j8",
+                      "type": "solid",
+                      "color": "#0B1220",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [
+                    {
+                      "id": "stroke-2j9",
+                      "color": "#1E293B",
+                      "width": 1,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "cornerRadius": 10,
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-support-email-value-2ja",
+                  "name": "Settings Field Support email Value",
+                  "type": "text",
+                  "x": 3700,
+                  "y": 1403.25,
+                  "width": 372,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2jb",
+                      "type": "solid",
+                      "color": "#A3B1C6",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "support@novacommerce.store",
+                  "fontSize": 12.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 17,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-label-phone-2jc",
+                  "name": "Settings Field Label Phone",
+                  "type": "text",
+                  "x": 4108,
+                  "y": 1376,
+                  "width": 200,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2jd",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Phone",
+                  "fontSize": 10,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 14,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-phone-field-2je",
+                  "name": "Settings Field Phone Field",
+                  "type": "rectangle",
+                  "x": 4108,
+                  "y": 1392,
+                  "width": 396,
+                  "height": 36,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2jf",
+                      "type": "solid",
+                      "color": "#0B1220",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [
+                    {
+                      "id": "stroke-2jg",
+                      "color": "#1E293B",
+                      "width": 1,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "cornerRadius": 10,
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-phone-value-2jh",
+                  "name": "Settings Field Phone Value",
+                  "type": "text",
+                  "x": 4120,
+                  "y": 1403.25,
+                  "width": 372,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2ji",
+                      "type": "solid",
+                      "color": "#A3B1C6",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "+1 (415) 555-0132",
+                  "fontSize": 12.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 17,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-label-country-2jj",
+                  "name": "Settings Field Label Country",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1440,
+                  "width": 200,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2jk",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Country",
+                  "fontSize": 10,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 14,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-country-field-2jl",
+                  "name": "Settings Field Country Field",
+                  "type": "rectangle",
+                  "x": 3688,
+                  "y": 1456,
+                  "width": 396,
+                  "height": 36,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2jm",
+                      "type": "solid",
+                      "color": "#0B1220",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [
+                    {
+                      "id": "stroke-2jn",
+                      "color": "#1E293B",
+                      "width": 1,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "cornerRadius": 10,
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-country-value-2jo",
+                  "name": "Settings Field Country Value",
+                  "type": "text",
+                  "x": 3700,
+                  "y": 1467.25,
+                  "width": 372,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2jp",
+                      "type": "solid",
+                      "color": "#A3B1C6",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "United States",
+                  "fontSize": 12.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 17,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-label-currency-2jq",
+                  "name": "Settings Field Label Currency",
+                  "type": "text",
+                  "x": 4108,
+                  "y": 1440,
+                  "width": 200,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2jr",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Currency",
+                  "fontSize": 10,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 14,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-currency-field-2js",
+                  "name": "Settings Field Currency Field",
+                  "type": "rectangle",
+                  "x": 4108,
+                  "y": 1456,
+                  "width": 396,
+                  "height": 36,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2jt",
+                      "type": "solid",
+                      "color": "#0B1220",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [
+                    {
+                      "id": "stroke-2ju",
+                      "color": "#1E293B",
+                      "width": 1,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "cornerRadius": 10,
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-field-currency-value-2jv",
+                  "name": "Settings Field Currency Value",
+                  "type": "text",
+                  "x": 4120,
+                  "y": 1467.25,
+                  "width": 372,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2jw",
+                      "type": "solid",
+                      "color": "#A3B1C6",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "USD - US Dollar",
+                  "fontSize": 12.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 17,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-profile-divider-2jx",
+                  "name": "Settings Profile Divider",
+                  "type": "rectangle",
+                  "x": 3688,
+                  "y": 1504,
+                  "width": 816,
+                  "height": 1,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2jy",
+                      "type": "solid",
+                      "color": "#172033",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 0,
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-profile-hint-2jz",
+                  "name": "Settings Profile Hint",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1518,
+                  "width": 400,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2k0",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Changes save automatically",
+                  "fontSize": 10,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 14,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-save-button-2k1",
+                  "name": "Settings Save Button",
+                  "type": "rectangle",
+                  "x": 4394,
+                  "y": 1512,
+                  "width": 110,
+                  "height": 32,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2k2",
+                      "type": "solid",
+                      "color": "#34D399",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 8,
+                  "parentId": "settings-profile-card-2ii"
+                },
+                {
+                  "id": "settings-save-label-2k3",
+                  "name": "Settings Save Label",
+                  "type": "text",
+                  "x": 4394,
+                  "y": 1522.25,
+                  "width": 110,
+                  "height": 15,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2k4",
+                      "type": "solid",
+                      "color": "#052E22",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Save changes",
+                  "fontSize": 10.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 600,
+                  "textAlign": "center",
+                  "letterSpacing": 0,
+                  "lineHeight": 14,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-profile-card-2ii"
+                }
+              ],
+              "parentId": "07-settings-2dm"
+            },
+            {
+              "id": "settings-branding-card-2k5",
+              "name": "Settings Branding Card",
+              "type": "group",
+              "x": 3664,
+              "y": 1588,
+              "width": 864,
+              "height": 268,
+              "rotation": 0,
+              "opacity": 1,
+              "visible": true,
+              "locked": false,
+              "fills": [],
+              "strokes": [],
+              "effects": [],
+              "children": [
+                {
+                  "id": "settings-branding-card-bg-2k6",
+                  "name": "Settings Branding Card BG",
+                  "type": "rectangle",
+                  "x": 3664,
+                  "y": 1588,
+                  "width": 864,
+                  "height": 268,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2k7",
+                      "type": "solid",
+                      "color": "#101827",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 16,
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-branding-card-border-2k8",
+                  "name": "Settings Branding Card Border",
+                  "type": "rectangle",
+                  "x": 3664,
+                  "y": 1588,
+                  "width": 864,
+                  "height": 268,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [],
+                  "strokes": [
+                    {
+                      "id": "stroke-2k9",
+                      "color": "#1E293B",
+                      "width": 1,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "cornerRadius": 16,
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-branding-title-2ka",
+                  "name": "Settings Branding Title",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1612,
+                  "width": 300,
+                  "height": 21,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2kb",
+                      "type": "solid",
+                      "color": "#F8FAFC",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Branding",
+                  "fontSize": 15,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 600,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 20,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-branding-subtitle-2kc",
+                  "name": "Settings Branding Subtitle",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1636,
+                  "width": 400,
+                  "height": 16,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2kd",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Logo, color, and storefront identity",
+                  "fontSize": 11,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 15,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-logo-preview-2kf",
+                  "name": "Settings Logo Preview",
+                  "type": "rectangle",
+                  "x": 3688,
+                  "y": 1656,
+                  "width": 56,
+                  "height": 56,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "gradient-2ke",
+                      "type": "gradient-linear",
+                      "opacity": 1,
+                      "visible": true,
+                      "stops": [
+                        {
+                          "position": 0,
+                          "color": "#34D399"
+                        },
+                        {
+                          "position": 1,
+                          "color": "#059669"
+                        }
+                      ],
+                      "angle": 135
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 13,
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-logo-preview-sheen-2kg",
+                  "name": "Settings Logo Preview Sheen",
+                  "type": "ellipse",
+                  "x": 3716,
+                  "y": 1642,
+                  "width": 44.800000000000004,
+                  "height": 44.800000000000004,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2kh",
+                      "type": "solid",
+                      "color": "rgba(255,255,255,0.10)",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-logo-preview-label-2ki",
+                  "name": "Settings Logo Preview Label",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1675,
+                  "width": 56,
+                  "height": 24,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2kj",
+                      "type": "solid",
+                      "color": "rgba(255,255,255,0.92)",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "NC",
+                  "fontSize": 17,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 700,
+                  "textAlign": "center",
+                  "letterSpacing": 0.4,
+                  "lineHeight": 23,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-logo-button-2kk",
+                  "name": "Settings Logo Button",
+                  "type": "rectangle",
+                  "x": 3756,
+                  "y": 1664,
+                  "width": 104,
+                  "height": 30,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2kl",
+                      "type": "solid",
+                      "color": "#0B1220",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [
+                    {
+                      "id": "stroke-2km",
+                      "color": "#1E293B",
+                      "width": 1,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "cornerRadius": 8,
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-logo-button-label-2kn",
+                  "name": "Settings Logo Button Label",
+                  "type": "text",
+                  "x": 3756,
+                  "y": 1673.5,
+                  "width": 104,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2ko",
+                      "type": "solid",
+                      "color": "#A3B1C6",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Change logo",
+                  "fontSize": 10,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 600,
+                  "textAlign": "center",
+                  "letterSpacing": 0,
+                  "lineHeight": 14,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-logo-remove-2kp",
+                  "name": "Settings Logo Remove",
+                  "type": "text",
+                  "x": 3872,
+                  "y": 1672,
+                  "width": 80,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2kq",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Remove",
+                  "fontSize": 10,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 14,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-brand-color-label-2kr",
+                  "name": "Settings Brand Color Label",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1728,
+                  "width": 160,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2ks",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Brand color",
+                  "fontSize": 10,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 14,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-brand-color-swatch-2kt",
+                  "name": "Settings Brand Color Swatch",
+                  "type": "rectangle",
+                  "x": 3688,
+                  "y": 1744,
+                  "width": 24,
+                  "height": 24,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2ku",
+                      "type": "solid",
+                      "color": "#34D399",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 6,
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-brand-color-hex-2kv",
+                  "name": "Settings Brand Color Hex",
+                  "type": "text",
+                  "x": 3720,
+                  "y": 1748,
+                  "width": 100,
+                  "height": 16,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2kw",
+                      "type": "solid",
+                      "color": "#A3B1C6",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "#34D399",
+                  "fontSize": 11,
+                  "fontFamily": "JetBrains Mono, monospace",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 15,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-swatch-0-2kx",
+                  "name": "Settings Swatch 0",
+                  "type": "rectangle",
+                  "x": 4020,
+                  "y": 1744,
+                  "width": 24,
+                  "height": 24,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2ky",
+                      "type": "solid",
+                      "color": "#34D399",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [
+                    {
+                      "id": "stroke-2kz",
+                      "color": "#FFFFFF",
+                      "width": 1.5,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "cornerRadius": 7,
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-swatch-1-2l0",
+                  "name": "Settings Swatch 1",
+                  "type": "rectangle",
+                  "x": 4054,
+                  "y": 1744,
+                  "width": 24,
+                  "height": 24,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2l1",
+                      "type": "solid",
+                      "color": "#818CF8",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 7,
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-swatch-2-2l2",
+                  "name": "Settings Swatch 2",
+                  "type": "rectangle",
+                  "x": 4088,
+                  "y": 1744,
+                  "width": 24,
+                  "height": 24,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2l3",
+                      "type": "solid",
+                      "color": "#38BDF8",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 7,
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-swatch-3-2l4",
+                  "name": "Settings Swatch 3",
+                  "type": "rectangle",
+                  "x": 4122,
+                  "y": 1744,
+                  "width": 24,
+                  "height": 24,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2l5",
+                      "type": "solid",
+                      "color": "#FBBF24",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 7,
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-swatch-4-2l6",
+                  "name": "Settings Swatch 4",
+                  "type": "rectangle",
+                  "x": 4156,
+                  "y": 1744,
+                  "width": 24,
+                  "height": 24,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2l7",
+                      "type": "solid",
+                      "color": "#FB7185",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 7,
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-tagline-label-2l8",
+                  "name": "Settings Tagline Label",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1784,
+                  "width": 160,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2l9",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Tagline",
+                  "fontSize": 10,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 14,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-tagline-field-2la",
+                  "name": "Settings Tagline Field",
+                  "type": "rectangle",
+                  "x": 3688,
+                  "y": 1800,
+                  "width": 816,
+                  "height": 36,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2lb",
+                      "type": "solid",
+                      "color": "#0B1220",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [
+                    {
+                      "id": "stroke-2lc",
+                      "color": "#1E293B",
+                      "width": 1,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "cornerRadius": 10,
+                  "parentId": "settings-branding-card-2k5"
+                },
+                {
+                  "id": "settings-tagline-value-2ld",
+                  "name": "Settings Tagline Value",
+                  "type": "text",
+                  "x": 3700,
+                  "y": 1811.25,
+                  "width": 792,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2le",
+                      "type": "solid",
+                      "color": "#A3B1C6",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Modern essentials for everyday movement",
+                  "fontSize": 12.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 17,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-branding-card-2k5"
+                }
+              ],
+              "parentId": "07-settings-2dm"
+            },
+            {
+              "id": "settings-notifications-card-2lf",
+              "name": "Settings Notifications Card",
+              "type": "group",
+              "x": 3664,
+              "y": 1880,
+              "width": 864,
+              "height": 224,
+              "rotation": 0,
+              "opacity": 1,
+              "visible": true,
+              "locked": false,
+              "fills": [],
+              "strokes": [],
+              "effects": [],
+              "children": [
+                {
+                  "id": "settings-notifications-card-bg-2lg",
+                  "name": "Settings Notifications Card BG",
+                  "type": "rectangle",
+                  "x": 3664,
+                  "y": 1880,
+                  "width": 864,
+                  "height": 224,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2lh",
+                      "type": "solid",
+                      "color": "#101827",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 16,
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notifications-card-border-2li",
+                  "name": "Settings Notifications Card Border",
+                  "type": "rectangle",
+                  "x": 3664,
+                  "y": 1880,
+                  "width": 864,
+                  "height": 224,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [],
+                  "strokes": [
+                    {
+                      "id": "stroke-2lj",
+                      "color": "#1E293B",
+                      "width": 1,
+                      "align": "inside",
+                      "style": "solid",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "effects": [],
+                  "cornerRadius": 16,
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notifications-title-2lk",
+                  "name": "Settings Notifications Title",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1904,
+                  "width": 300,
+                  "height": 21,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2ll",
+                      "type": "solid",
+                      "color": "#F8FAFC",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Notifications",
+                  "fontSize": 15,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 600,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 20,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notification-label-order-update-2lm",
+                  "name": "Settings Notification Label Order updates",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1936,
+                  "width": 300,
+                  "height": 17,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2ln",
+                      "type": "solid",
+                      "color": "#F8FAFC",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Order updates",
+                  "fontSize": 11.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 16,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notification-desc-order-updates-2lo",
+                  "name": "Settings Notification Desc Order updates",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1953,
+                  "width": 400,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2lp",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Get notified for every new order",
+                  "fontSize": 9.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 13,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notification-toggle-order-updat-2lq",
+                  "name": "Settings Notification Toggle Order updates Track",
+                  "type": "rectangle",
+                  "x": 4466,
+                  "y": 1940,
+                  "width": 38,
+                  "height": 22,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2lr",
+                      "type": "solid",
+                      "color": "#34D399",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 11,
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notification-toggle-order-updat-2ls",
+                  "name": "Settings Notification Toggle Order updates Knob",
+                  "type": "ellipse",
+                  "x": 4484,
+                  "y": 1942,
+                  "width": 18,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2lt",
+                      "type": "solid",
+                      "color": "#FFFFFF",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notification-divider-0-2lu",
+                  "name": "Settings Notification Divider 0",
+                  "type": "rectangle",
+                  "x": 3688,
+                  "y": 1980,
+                  "width": 816,
+                  "height": 1,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2lv",
+                      "type": "solid",
+                      "color": "#172033",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 0,
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notification-label-low-stock-al-2lw",
+                  "name": "Settings Notification Label Low stock alerts",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 1988,
+                  "width": 300,
+                  "height": 17,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2lx",
+                      "type": "solid",
+                      "color": "#F8FAFC",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Low stock alerts",
+                  "fontSize": 11.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 16,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notification-desc-low-stock-ale-2ly",
+                  "name": "Settings Notification Desc Low stock alerts",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 2005,
+                  "width": 400,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2lz",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "When inventory drops below 10 units",
+                  "fontSize": 9.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 13,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notification-toggle-low-stock-a-2m0",
+                  "name": "Settings Notification Toggle Low stock alerts Track",
+                  "type": "rectangle",
+                  "x": 4466,
+                  "y": 1992,
+                  "width": 38,
+                  "height": 22,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2m1",
+                      "type": "solid",
+                      "color": "#34D399",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 11,
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notification-toggle-low-stock-a-2m2",
+                  "name": "Settings Notification Toggle Low stock alerts Knob",
+                  "type": "ellipse",
+                  "x": 4484,
+                  "y": 1994,
+                  "width": 18,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2m3",
+                      "type": "solid",
+                      "color": "#FFFFFF",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notification-divider-1-2m4",
+                  "name": "Settings Notification Divider 1",
+                  "type": "rectangle",
+                  "x": 3688,
+                  "y": 2032,
+                  "width": 816,
+                  "height": 1,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2m5",
+                      "type": "solid",
+                      "color": "#172033",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 0,
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notification-label-weekly-summa-2m6",
+                  "name": "Settings Notification Label Weekly summary",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 2040,
+                  "width": 300,
+                  "height": 17,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2m7",
+                      "type": "solid",
+                      "color": "#F8FAFC",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Weekly summary",
+                  "fontSize": 11.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 500,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 16,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notification-desc-weekly-summar-2m8",
+                  "name": "Settings Notification Desc Weekly summary",
+                  "type": "text",
+                  "x": 3688,
+                  "y": 2057,
+                  "width": 400,
+                  "height": 14,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2m9",
+                      "type": "solid",
+                      "color": "#64748B",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "text": "Performance digest every Monday",
+                  "fontSize": 9.5,
+                  "fontFamily": "Inter, sans-serif",
+                  "fontWeight": 400,
+                  "textAlign": "left",
+                  "letterSpacing": 0,
+                  "lineHeight": 13,
+                  "textDecoration": "none",
+                  "autoResize": "fixed",
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notification-toggle-weekly-summ-2ma",
+                  "name": "Settings Notification Toggle Weekly summary Track",
+                  "type": "rectangle",
+                  "x": 4466,
+                  "y": 2044,
+                  "width": 38,
+                  "height": 22,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2mb",
+                      "type": "solid",
+                      "color": "#334155",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "cornerRadius": 11,
+                  "parentId": "settings-notifications-card-2lf"
+                },
+                {
+                  "id": "settings-notification-toggle-weekly-summ-2mc",
+                  "name": "Settings Notification Toggle Weekly summary Knob",
+                  "type": "ellipse",
+                  "x": 4468,
+                  "y": 2046,
+                  "width": 18,
+                  "height": 18,
+                  "rotation": 0,
+                  "opacity": 1,
+                  "visible": true,
+                  "locked": false,
+                  "fills": [
+                    {
+                      "id": "fill-2md",
+                      "type": "solid",
+                      "color": "#FFFFFF",
+                      "opacity": 1,
+                      "visible": true
+                    }
+                  ],
+                  "strokes": [],
+                  "effects": [],
+                  "parentId": "settings-notifications-card-2lf"
+                }
+              ],
+              "parentId": "07-settings-2dm"
+            }
+          ],
+          "layoutMode": "none",
+          "isArtboard": true
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "author": "NovaCommerce Design",
+    "description": "E-commerce admin dashboard — 7 screens, dark emerald design system.",
+    "canvasforgeVersion": "1.0.0"
+  }
+}

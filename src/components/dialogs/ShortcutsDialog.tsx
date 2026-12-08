@@ -44,8 +44,8 @@ export const ShortcutsDialog: React.FC<ShortcutsDialogProps> = ({ isOpen, onClos
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-lg bg-ui-panel border border-ui-border rounded-lg shadow-2xl overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 backdrop-blur-md bg-black/60 flex items-center justify-center p-4">
+      <div className="w-full max-w-lg glass-floating animate-vc-pop rounded-2xl overflow-hidden flex flex-col">
         <div className="flex items-center justify-between px-4 py-3 border-b border-ui-border">
           <h3 className="font-semibold text-sm text-ui-text">Keyboard & Interaction Shortcuts</h3>
           <button onClick={onClose} className="p-1 rounded hover:bg-ui-hover text-ui-muted hover:text-ui-text">
@@ -65,7 +65,7 @@ export const ShortcutsDialog: React.FC<ShortcutsDialogProps> = ({ isOpen, onClos
         <div className="px-4 py-3 border-t border-ui-border flex justify-end">
           <button
             onClick={onClose}
-            className="px-3 py-1.5 bg-ui-accent hover:bg-ui-accent-hover text-white rounded text-xs font-medium"
+            className="px-3 py-1.5 studio-btn-primary rounded-lg text-xs font-medium"
           >
             Close
           </button>

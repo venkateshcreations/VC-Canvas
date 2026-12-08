@@ -7,6 +7,7 @@ import { BottomStatusBar } from './BottomStatusBar';
 import { InfiniteCanvas } from '../canvas/InfiniteCanvas';
 import { ShortcutsDialog } from '../dialogs/ShortcutsDialog';
 import { SettingsDialog } from '../dialogs/SettingsDialog';
+import { AboutDialog } from '../dialogs/AboutDialog';
 import { ExportDialog } from '../dialogs/ExportDialog';
 import { PrototypePlayer } from '../prototype/PrototypePlayer';
 import { FloatingPreview } from '../prototype/FloatingPreview';
@@ -16,6 +17,7 @@ import { IconsLibraryDialog } from '../dialogs/IconsLibraryDialog';
 import { DesignSystemDialog } from '../dialogs/DesignSystemDialog';
 import { PluginManagerDialog } from '../plugins/PluginManagerDialog';
 import { PluginPanelModal } from '../plugins/PluginPanelModal';
+import { QuickActionsPalette } from '../dialogs/QuickActionsPalette';
 import { useDocumentStore } from '../../core/document/DocumentStore';
 import { SceneNode, FrameNode } from '../../core/document/types';
 import { TransformManager } from '../../core/canvas/TransformManager';
@@ -23,6 +25,8 @@ import { TransformManager } from '../../core/canvas/TransformManager';
 export const AppLayout: React.FC = () => {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
 
   const {
     document: doc,
@@ -71,7 +75,26 @@ export const AppLayout: React.FC = () => {
     closeDesignSystem,
     isPluginsOpen,
     closePlugins,
+    showLeftSidebar,
+    showRightInspector,
+    restoreAutosaveDraft,
   } = useDocumentStore();
+
+  // Restore autosave draft on startup & expose programmatic API for scripting/QA
+  useEffect(() => {
+    restoreAutosaveDraft();
+    (window as any).__vcCanvas = {
+      getState: () => useDocumentStore.getState(),
+      loadProject: (docData: any, path?: string) => useDocumentStore.getState().loadProject(docData, path),
+      getDocument: () => useDocumentStore.getState().document,
+      setViewport: (vp: any) => useDocumentStore.getState().setViewport(vp),
+      selectNodes: (ids: string[]) => useDocumentStore.getState().setSelectedIds(ids),
+      togglePanels: () => useDocumentStore.getState().togglePanels(),
+    };
+    return () => {
+      delete (window as any).__vcCanvas;
+    };
+  }, [restoreAutosaveDraft]);
 
   // Global Keyboard Shortcuts (Figma-standard)
   useEffect(() => {
@@ -104,15 +127,46 @@ export const AppLayout: React.FC = () => {
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 's') {
         e.preventDefault();
         store.saveProjectLocally(e.shiftKey);
+      } else if (isCmdOrCtrl && !e.shiftKey && !e.altKey && (e.key === '/' || e.key.toLowerCase() === 'k')) {
+        e.preventDefault();
+        setQuickActionsOpen((prev) => !prev);
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'd') {
         e.preventDefault();
         store.duplicateSelected();
-      } else if (isCmdOrCtrl && e.altKey && e.key.toLowerCase() === 'c') {
+      } else if (isCmdOrCtrl && (e.altKey || e.shiftKey) && e.key.toLowerCase() === 'c') {
         e.preventDefault();
         store.copyProperties();
-      } else if (isCmdOrCtrl && e.altKey && e.key.toLowerCase() === 'v') {
+      } else if (isCmdOrCtrl && (e.altKey || e.shiftKey) && e.key.toLowerCase() === 'v') {
         e.preventDefault();
         store.pasteProperties();
+      } else if (isCmdOrCtrl && e.altKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        store.detachSelectedInstance();
+      } else if (isCmdOrCtrl && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'm') {
+        // Ctrl+M: Toggle MCP Command Center
+        e.preventDefault();
+        if (store.isMcpOpen) store.closeMcp();
+        else store.openMcp();
+      } else if (isCmdOrCtrl && !e.altKey && e.key === '\\') {
+        // Ctrl+\: Toggle Left Sidebar & Right Inspector visibility (Figma standard)
+        e.preventDefault();
+        store.togglePanels();
+      } else if (isCmdOrCtrl && e.altKey && !e.shiftKey && (e.key.toLowerCase() === 'o' || e.code === 'KeyO')) {
+        // Ctrl+Alt+O: Outline Stroke
+        e.preventDefault();
+        store.outlineStrokeSelected();
+      } else if (isCmdOrCtrl && e.shiftKey && !e.altKey && (e.key.toLowerCase() === 'o' || e.code === 'KeyO')) {
+        // Ctrl+Shift+O: Toggle Outlines View
+        e.preventDefault();
+        store.toggleOutlines();
+      } else if (isCmdOrCtrl && e.shiftKey && !e.altKey && (e.code === 'Quote' || e.key === '"' || e.key === "'")) {
+        // Ctrl+Shift+': Toggle Snap to Pixel Grid
+        e.preventDefault();
+        store.toggleSnapToPixelGrid();
+      } else if (!isCmdOrCtrl && !e.altKey && e.shiftKey && (e.code === 'Quote' || e.key === '"' || e.key === "'")) {
+        // Shift+': Toggle Pixel Grid
+        e.preventDefault();
+        store.togglePixelGrid();
       } else if (isCmdOrCtrl && e.altKey && e.key.toLowerCase() === 'm') {
         e.preventDefault();
         store.maskSelected();
@@ -166,11 +220,41 @@ export const AppLayout: React.FC = () => {
         e.preventDefault();
         store.pasteToReplace();
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'v') {
-        e.preventDefault();
-        store.paste();
+        const activeEl = document.activeElement;
+        const isInput =
+          activeEl &&
+          (activeEl.tagName === 'INPUT' ||
+            activeEl.tagName === 'TEXTAREA' ||
+            (activeEl as HTMLElement).isContentEditable);
+        if (isInput) return;
+
+        // Let native browser 'paste' event fire into InfiniteCanvas handlePaste so system clipboard images,
+        // screenshots, files, and HTML img tags paste with 100% reliability.
+        // InfiniteCanvas handlePaste falls back to store.pasteAt() when clipboard contains internal nodes.
+        return;
       } else if (isCmdOrCtrl && e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         store.createComponentFromSelection();
+      } else if (isCmdOrCtrl && e.altKey && e.shiftKey && e.key.toLowerCase() === 't') {
+        e.preventDefault();
+        store.tidyUpSelected();
+      } else if (!isCmdOrCtrl && e.altKey && !e.shiftKey && ['a', 'h', 'd', 'w', 'v', 's'].includes(e.key.toLowerCase())) {
+        const alignMap: Record<string, 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom'> = {
+          a: 'left',
+          h: 'hcenter',
+          d: 'right',
+          w: 'top',
+          v: 'vcenter',
+          s: 'bottom',
+        };
+        e.preventDefault();
+        store.alignSelected(alignMap[e.key.toLowerCase()]);
+      } else if (!isCmdOrCtrl && !e.altKey && e.shiftKey && e.key.toUpperCase() === 'E') {
+        e.preventDefault();
+        store.setActiveInspectorTab(store.activeInspectorTab === 'prototype' ? 'design' : 'prototype');
+      } else if (!isCmdOrCtrl && !e.altKey && (e.key === 'PageDown' || e.key === 'PageUp')) {
+        e.preventDefault();
+        store.navigatePage(e.key === 'PageDown' ? 'next' : 'prev');
       } else if ((isCmdOrCtrl && e.key.toLowerCase() === 'e') || (e.altKey && e.shiftKey && e.key.toUpperCase() === 'F')) {
         e.preventDefault();
         store.flattenSelected();
@@ -215,6 +299,55 @@ export const AppLayout: React.FC = () => {
       } else if (!isCmdOrCtrl && e.shiftKey && e.key.toUpperCase() === 'V') {
         e.preventDefault();
         store.flipVerticalSelected();
+      } else if (!isCmdOrCtrl && !e.altKey && e.shiftKey && e.key.toUpperCase() === 'R') {
+        e.preventDefault();
+        store.toggleRulers();
+      } else if (!isCmdOrCtrl && !e.altKey && e.shiftKey && (e.code === 'Digit0' || e.key === '0' || e.key === ')')) {
+        e.preventDefault();
+        store.resetViewport();
+      } else if (!isCmdOrCtrl && !e.altKey && e.shiftKey && (e.code === 'Digit1' || e.key === '1' || e.key === '!')) {
+        // Shift+1: Zoom to Fit all nodes on page (panel-aware Figma standard)
+        e.preventDefault();
+        if (activePage.nodes.length > 0) {
+          const bounds = TransformManager.getCollectiveBounds(activePage.nodes);
+          if (bounds) {
+            const leftW = store.showLeftSidebar ? 246 : 0;
+            const rightW = store.showRightInspector ? 280 : 0;
+            const canvasW = Math.max(200, window.innerWidth - leftW - rightW);
+            const canvasH = Math.max(200, window.innerHeight - 90);
+            const zoomX = canvasW / Math.max(1, bounds.width);
+            const zoomY = canvasH / Math.max(1, bounds.height);
+            const newZoom = Math.min(2, Math.max(0.1, Math.min(zoomX, zoomY) * 0.85));
+            store.setViewport({
+              zoom: newZoom,
+              panX: (canvasW / 2) - (bounds.x + bounds.width / 2) * newZoom,
+              panY: (canvasH / 2) - (bounds.y + bounds.height / 2) * newZoom,
+            });
+          }
+        }
+      } else if (!isCmdOrCtrl && !e.altKey && e.shiftKey && (e.code === 'Digit2' || e.key === '2' || e.key === '@')) {
+        // Shift+2: Zoom to Selection (panel-aware Figma standard)
+        e.preventDefault();
+        const nodesToFit = currentSelectedIds
+          .map((id) => store.findNode(id))
+          .filter((n): n is SceneNode => n !== null);
+        if (nodesToFit.length > 0) {
+          const bounds = TransformManager.getCollectiveBounds(nodesToFit);
+          if (bounds) {
+            const leftW = store.showLeftSidebar ? 246 : 0;
+            const rightW = store.showRightInspector ? 280 : 0;
+            const canvasW = Math.max(200, window.innerWidth - leftW - rightW);
+            const canvasH = Math.max(200, window.innerHeight - 90);
+            const zoomX = canvasW / Math.max(1, bounds.width);
+            const zoomY = canvasH / Math.max(1, bounds.height);
+            const newZoom = Math.min(2, Math.max(0.1, Math.min(zoomX, zoomY) * 0.85));
+            store.setViewport({
+              zoom: newZoom,
+              panX: (canvasW / 2) - (bounds.x + bounds.width / 2) * newZoom,
+              panY: (canvasH / 2) - (bounds.y + bounds.height / 2) * newZoom,
+            });
+          }
+        }
       } else if (isCmdOrCtrl && e.key.toLowerCase() === 'r') {
         e.preventDefault();
         store.toggleRulers();
@@ -226,7 +359,7 @@ export const AppLayout: React.FC = () => {
         e.preventDefault();
         store.resetViewport();
       } else if (isCmdOrCtrl && e.key === '1') {
-        // Zoom to fit selection or canvas (Figma standard)
+        // Zoom to fit selection or canvas (panel-aware Figma standard)
         e.preventDefault();
         const nodesToFit = currentSelectedIds.length > 0
           ? currentSelectedIds.map((id) => store.findNode(id)).filter((n): n is SceneNode => n !== null)
@@ -234,15 +367,17 @@ export const AppLayout: React.FC = () => {
         if (nodesToFit.length > 0) {
           const bounds = TransformManager.getCollectiveBounds(nodesToFit);
           if (bounds) {
-            const screenW = window.innerWidth - 300;
-            const screenH = window.innerHeight - 100;
-            const zoomX = screenW / Math.max(1, bounds.width);
-            const zoomY = screenH / Math.max(1, bounds.height);
+            const leftW = store.showLeftSidebar ? 246 : 0;
+            const rightW = store.showRightInspector ? 280 : 0;
+            const canvasW = Math.max(200, window.innerWidth - leftW - rightW);
+            const canvasH = Math.max(200, window.innerHeight - 90);
+            const zoomX = canvasW / Math.max(1, bounds.width);
+            const zoomY = canvasH / Math.max(1, bounds.height);
             const newZoom = Math.min(2, Math.max(0.1, Math.min(zoomX, zoomY) * 0.85));
             store.setViewport({
               zoom: newZoom,
-              panX: (window.innerWidth / 2) - (bounds.x + bounds.width / 2) * newZoom,
-              panY: (window.innerHeight / 2) - (bounds.y + bounds.height / 2) * newZoom,
+              panX: (canvasW / 2) - (bounds.x + bounds.width / 2) * newZoom,
+              panY: (canvasH / 2) - (bounds.y + bounds.height / 2) * newZoom,
             });
           }
         }
@@ -258,17 +393,7 @@ export const AppLayout: React.FC = () => {
       } else if (!isCmdOrCtrl && e.shiftKey && e.key.toUpperCase() === 'A') {
         // Figma Shift+A: Add Auto Layout
         e.preventDefault();
-        if (currentSelectedIds.length === 1) {
-          const target = store.findNode(currentSelectedIds[0]);
-          if (target && target.type === 'frame') {
-            const cur = (target as FrameNode).layoutMode;
-            store.updateAutoLayout(target.id, { layoutMode: cur && cur !== 'none' ? 'none' : 'vertical' });
-          } else {
-            store.frameSelected();
-          }
-        } else if (currentSelectedIds.length > 1) {
-          store.frameSelected();
-        }
+        store.addAutoLayoutToSelection();
       } else if (e.altKey && e.shiftKey && e.key.toUpperCase() === 'A') {
         // Figma Alt+Shift+A: Remove Auto Layout
         e.preventDefault();
@@ -345,6 +470,10 @@ export const AppLayout: React.FC = () => {
           store.closePrototype();
           return;
         }
+        if (store.editingPathNodeId) {
+          store.setEditingPathNodeId(null);
+          return;
+        }
         if (store.activeTool !== 'select') {
           store.setActiveTool('select');
           return;
@@ -369,6 +498,11 @@ export const AppLayout: React.FC = () => {
           }
         } else if (e.shiftKey && e.key.toUpperCase() === 'P') store.setActiveTool('pencil');
         else if (e.shiftKey && e.key.toUpperCase() === 'S') store.setActiveTool('section');
+        else if (e.shiftKey && e.key.toUpperCase() === 'L') store.setActiveTool('arrow');
+        else if (e.key.toLowerCase() === 'n') {
+          e.preventDefault();
+          store.navigateFrame(e.shiftKey ? 'prev' : 'next');
+        }
         else if (e.key.toLowerCase() === 'v') store.setActiveTool('select');
         else if (e.key.toLowerCase() === 'k') store.setActiveTool('scale');
         else if (e.key.toLowerCase() === 's') store.setActiveTool('slice');
@@ -391,12 +525,13 @@ export const AppLayout: React.FC = () => {
       <AppHeader
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenAbout={() => setAboutOpen(true)}
       />
       <div className="flex-1 flex overflow-hidden relative">
-        <LeftSidebar />
+        {showLeftSidebar && <LeftSidebar />}
         <InfiniteCanvas />
         <FloatingToolbar />
-        <RightInspector />
+        {showRightInspector && <RightInspector />}
       </div>
       <BottomStatusBar />
 
@@ -412,6 +547,8 @@ export const AppLayout: React.FC = () => {
       <PluginPanelModal />
       <ShortcutsDialog isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <SettingsDialog isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <AboutDialog isOpen={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <QuickActionsPalette isOpen={quickActionsOpen} onClose={() => setQuickActionsOpen(false)} />
     </div>
   );
 };

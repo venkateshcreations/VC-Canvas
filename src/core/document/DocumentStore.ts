@@ -12,12 +12,14 @@ import {
   PathNode,
   SectionNode,
   SliceNode,
+  TextNode,
   ComponentProperty,
   DesignTokenLibrary,
   PrototypeInteraction,
   PaintStyle,
   StrokeStyle,
   EffectStyle,
+  MaskType,
 } from './types';
 import { createDefaultProject } from './defaultProject';
 import { HistoryManager } from '../history/HistoryManager';
@@ -26,11 +28,15 @@ import { SnapGuide } from '../canvas/SnappingEngine';
 import { TransformManager } from '../canvas/TransformManager';
 import { CoordinateTransform } from '../canvas/CoordinateTransform';
 import { AutoLayoutEngine } from '../layout/AutoLayoutEngine';
+import { AlignArrangeEngine } from '../layout/AlignArrangeEngine';
 import { FramePreset } from '../layout/framePresets';
-import { ComponentEngine } from '../components/ComponentEngine';
+import { ComponentEngine, ComponentPropertyInput } from '../components/ComponentEngine';
 import { DEFAULT_DESIGN_TOKENS } from '../tokens/TokenManager';
 import { DocumentRecovery } from '../recovery/DocumentRecovery';
 import { VectorShapeRenderer } from '../canvas/VectorShapeRenderer';
+import { PrototypeEngine } from '../prototype/PrototypeEngine';
+import { BooleanEngine, BooleanOpType } from '../svg/BooleanEngine';
+import { VectorPathOps } from '../svg/VectorPathOps';
 
 interface DocumentState {
   // Document State
@@ -52,6 +58,10 @@ interface DocumentState {
   activeGuides: SnapGuide[];
   showRulers: boolean;
   snapToObjects: boolean;
+  showOutlines: boolean;
+  showPixelGrid: boolean;
+  snapToPixelGrid: boolean;
+  editingPathNodeId: string | null;
 
   // Theme & App State
   isDarkTheme: boolean;
@@ -78,6 +88,10 @@ interface DocumentState {
   setActiveGuides: (guides: SnapGuide[]) => void;
   toggleRulers: () => void;
   toggleSnapToObjects: () => void;
+  toggleOutlines: () => void;
+  togglePixelGrid: () => void;
+  toggleSnapToPixelGrid: () => void;
+  setEditingPathNodeId: (id: string | null) => void;
 
   // Scene Graph Mutations
   addNode: (node: SceneNode, parentFrameId?: string) => void;
@@ -87,17 +101,25 @@ interface DocumentState {
   deleteSelected: () => void;
   createFrameFromPreset: (preset: FramePreset, pos?: { x: number; y: number }) => void;
   updateAutoLayout: (frameId: string, updates: Partial<FrameNode>) => void;
+  addAutoLayoutToSelection: () => void;
   moveNodeToParent: (nodeId: string, targetParentId: string | null) => void;
 
   // Components & Design Systems
   createComponentFromSelection: () => void;
+  createMultipleComponentsFromSelection: () => void;
   insertComponentInstance: (componentId: string, pos?: { x: number; y: number }) => void;
   detachSelectedInstance: () => void;
   updateComponentProperty: (componentId: string, prop: ComponentProperty) => void;
+  addComponentProperty: (componentId: string, prop: ComponentPropertyInput) => void;
+  deleteComponentProperty: (componentId: string, propName: string) => void;
   setInstanceOverride: (instanceId: string, targetNodeId: string, updates: Partial<SceneNode>) => void;
   setInstanceVariant: (instanceId: string, variantProps: Record<string, string>) => void;
   createComponentSetFromSelection: () => void;
   addVariantToSelected: () => void;
+  duplicateVariant: (variantId: string) => void;
+  deleteVariant: (variantId: string) => void;
+  renameVariantProperty: (componentSetId: string, oldKey: string, newKey: string) => void;
+  removeVariantProperty: (componentSetId: string, propKey: string) => void;
   updateVariantProperties: (componentId: string, properties: Record<string, string>) => void;
   swapInstanceVariant: (instanceId: string, targetVariantComponentId: string) => void;
   updateDesignTokens: (tokens: DesignTokenLibrary) => void;
@@ -116,8 +138,8 @@ interface DocumentState {
   updateInteraction: (nodeId: string, interactionId: string, updates: Partial<PrototypeInteraction>) => void;
   removeInteraction: (nodeId: string, interactionId: string) => void;
   setStartingFrame: (frameId: string) => void;
-  activeInspectorTab: 'design' | 'prototype' | 'code' | 'a11y';
-  setActiveInspectorTab: (tab: 'design' | 'prototype' | 'code' | 'a11y') => void;
+  activeInspectorTab: 'design' | 'prototype' | 'a11y';
+  setActiveInspectorTab: (tab: 'design' | 'prototype' | 'a11y') => void;
   activeInteractionModal: {
     sourceNodeId: string;
     interactionId: string;
@@ -164,10 +186,43 @@ interface DocumentState {
 
   // Grouping & Organization
   reorderNode: (draggedId: string, targetId: string, position: 'before' | 'after' | 'inside', duplicate?: boolean) => void;
+  reparentNode: (nodeId: string, newParentId: string | null, index?: number) => void;
   groupSelected: () => void;
   ungroupSelected: () => void;
   flattenSelected: () => void;
   frameSelected: () => void;
+  wrapSelectedInSection: () => void;
+  selectChildren: () => void;
+  selectParent: () => void;
+  hideOtherLayers: () => void;
+  lockOtherLayers: () => void;
+
+  // Boolean Operations, Component A-to-Z & Deep Object Operations
+  booleanOperation: (op: BooleanOpType) => void;
+  simplifySelectedPath: () => void;
+  reverseSelectedPath: () => void;
+  outlineStrokeSelected: () => void;
+  resetSelectedInstanceOverrides: () => void;
+  resetInstanceOverrides: () => void;
+  pushSelectedOverridesToMain: () => void;
+  pushChangesToMain: () => void;
+  goToMainComponent: () => void;
+  swapSelectedInstanceComponent: (targetComponentId: string) => void;
+  selectSameFill: () => void;
+  selectSameType: () => void;
+  selectSameFont: () => void;
+  tidyUpSelection: (gap?: number) => void;
+  pasteOverSelection: () => void;
+
+  // FigCraft-Parity Alignment, Arrangement & Navigation
+  alignSelected: (alignment: 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom') => void;
+  distributeSelected: (axis: 'horizontal' | 'vertical') => void;
+  tidyUpSelected: () => void;
+  roundToPixelsSelected: () => void;
+  swapFrameOrientation: () => void;
+  navigateFrame: (direction: 'next' | 'prev') => void;
+  navigatePage: (direction: 'next' | 'prev') => void;
+  replaceSelectionColor: (oldHex: string, newHex: string) => void;
 
   // Duplication & Clipboard
   duplicateSelected: (offset?: number) => string[];
@@ -186,6 +241,14 @@ interface DocumentState {
   copyProperties: () => void;
   pasteProperties: () => void;
   maskSelected: () => void;
+  setMaskType: (nodeId: string, maskType: MaskType) => void;
+
+  // Panel Visibility
+  showLeftSidebar: boolean;
+  showRightInspector: boolean;
+  togglePanels: () => void;
+  setShowLeftSidebar: (show: boolean) => void;
+  setShowRightInspector: (show: boolean) => void;
 
   // Transform & Quick Edit
   flipHorizontalSelected: () => void;
@@ -210,9 +273,166 @@ interface DocumentState {
 
   // Autosave
   triggerAutosave: () => Promise<void>;
+  restoreAutosaveDraft: () => Promise<boolean>;
 }
 
 const history = new HistoryManager<CanvasForgeDocument>(80);
+
+function shiftNodeSubtree(node: SceneNode, dx: number, dy: number): SceneNode {
+  if (dx === 0 && dy === 0) return node;
+
+  const shiftedChildren = node.children
+    ? node.children.map((c) => shiftNodeSubtree(c, dx, dy))
+    : undefined;
+
+  if (node.type === 'path') {
+    const pn = node as PathNode;
+    const pts = pn.points ? VectorShapeRenderer.translatePoints(pn.points, dx, dy) : undefined;
+    const pData = pn.pathData
+      ? pts && pts.length > 0
+        ? VectorShapeRenderer.pointsToSvgPath(pts, pn.isClosed)
+        : VectorShapeRenderer.translateSvgPath(pn.pathData, dx, dy)
+      : pn.pathData;
+    return {
+      ...pn,
+      x: pn.x + dx,
+      y: pn.y + dy,
+      points: pts,
+      pathData: pData,
+      ...(shiftedChildren !== undefined ? { children: shiftedChildren } : {}),
+    } as PathNode;
+  }
+
+  return {
+    ...node,
+    x: node.x + dx,
+    y: node.y + dy,
+    ...(shiftedChildren !== undefined ? { children: shiftedChildren } : {}),
+  } as SceneNode;
+}
+
+function applyPositionMapToNodes(
+  nodes: SceneNode[],
+  posMap: Map<string, { x: number; y: number }>
+): SceneNode[] {
+  return nodes.map((n) => {
+    const pos = posMap.get(n.id);
+    if (pos) {
+      return shiftNodeSubtree(n, pos.x - n.x, pos.y - n.y);
+    }
+    if (n.children && n.children.length > 0) {
+      return { ...n, children: applyPositionMapToNodes(n.children, posMap) };
+    }
+    return n;
+  });
+}
+
+function replaceColorInNodeSubtree(
+  node: SceneNode,
+  oldHexLower: string,
+  newHex: string
+): { node: SceneNode; changed: boolean } {
+  let changed = false;
+
+  const nextFills = node.fills.map((paint) => {
+    let paintChanged = false;
+    let nextColor = paint.color;
+    if (nextColor && nextColor.trim().toLowerCase() === oldHexLower) {
+      nextColor = newHex;
+      paintChanged = true;
+    }
+    let nextStops = paint.stops;
+    if (nextStops) {
+      nextStops = nextStops.map((stop) => {
+        if (stop.color.trim().toLowerCase() === oldHexLower) {
+          paintChanged = true;
+          return { ...stop, color: newHex };
+        }
+        return stop;
+      });
+    }
+    if (paintChanged) {
+      changed = true;
+      return { ...paint, color: nextColor, ...(nextStops ? { stops: nextStops } : {}) };
+    }
+    return paint;
+  });
+
+  const nextStrokes = node.strokes.map((stroke) => {
+    if (stroke.color.trim().toLowerCase() === oldHexLower) {
+      changed = true;
+      return { ...stroke, color: newHex };
+    }
+    return stroke;
+  });
+
+  let nextBg: string | undefined;
+  if (node.type === 'frame') {
+    const frame = node as FrameNode;
+    if (frame.backgroundColor && frame.backgroundColor.trim().toLowerCase() === oldHexLower) {
+      nextBg = newHex;
+      changed = true;
+    }
+  }
+
+  let nextChildren = node.children;
+  if (node.children && node.children.length > 0) {
+    let childrenChanged = false;
+    nextChildren = node.children.map((child) => {
+      const res = replaceColorInNodeSubtree(child, oldHexLower, newHex);
+      if (res.changed) childrenChanged = true;
+      return res.node;
+    });
+    if (childrenChanged) changed = true;
+  }
+
+  if (!changed) return { node, changed: false };
+
+  return {
+    node: {
+      ...node,
+      fills: nextFills,
+      strokes: nextStrokes,
+      ...(nextBg !== undefined ? { backgroundColor: nextBg } : {}),
+      ...(nextChildren !== undefined ? { children: nextChildren } : {}),
+    } as SceneNode,
+    changed: true,
+  };
+}
+
+function updateSelectedPathNodes(
+  document: CanvasForgeDocument,
+  targetIds: string[],
+  transform: (node: PathNode) => PathNode | null
+): CanvasForgeDocument['pages'] | null {
+  if (targetIds.length === 0) return null;
+
+  const targetSet = new Set(targetIds);
+  const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+  let changed = false;
+
+  const mapNodes = (nodes: SceneNode[]): SceneNode[] =>
+    nodes.map((n) => {
+      if (targetSet.has(n.id) && n.type === 'path') {
+        const nextNode = transform(n as PathNode);
+        if (nextNode) {
+          changed = true;
+          return nextNode;
+        }
+      }
+      if (n.children && n.children.length > 0) {
+        return { ...n, children: mapNodes(n.children) };
+      }
+      return n;
+    });
+
+  const updatedNodes = mapNodes(activePage.nodes);
+  if (!changed) return null;
+
+  return document.pages.map((p) =>
+    p.id === activePage.id ? { ...p, nodes: updatedNodes } : p
+  );
+}
 
 export const useDocumentStore = create<DocumentState>((set, get) => ({
   document: createDefaultProject(),
@@ -235,6 +455,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   activeGuides: [],
   showRulers: true,
   snapToObjects: true,
+  showOutlines: false,
+  showPixelGrid: false,
+  snapToPixelGrid: false,
+  editingPathNodeId: null,
   isPrototypeOpen: false,
   isPreviewOpen: false,
   presentationMode: 'present',
@@ -249,6 +473,15 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isPluginsOpen: false,
 
   isDarkTheme: true,
+  showLeftSidebar: true,
+  showRightInspector: true,
+  togglePanels: () =>
+    set((state) => {
+      const next = !(state.showLeftSidebar || state.showRightInspector);
+      return { showLeftSidebar: next, showRightInspector: next };
+    }),
+  setShowLeftSidebar: (show) => set({ showLeftSidebar: show }),
+  setShowRightInspector: (show) => set({ showRightInspector: show }),
   autosaveStatus: 'idle',
   lastAutosaveTime: null,
 
@@ -346,7 +579,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         const url = URL.createObjectURL(blob);
         const a = window.document.createElement('a');
         a.href = url;
-        a.download = `${docData.name || 'project'}.canvasforge`;
+        a.download = `${docData.name || 'project'}.vccanvas`;
         a.click();
         URL.revokeObjectURL(url);
         set({ isDirty: false, autosaveStatus: 'saved', lastAutosaveTime: Date.now() });
@@ -370,7 +603,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
             get().loadProject(parseResult.document, result.filePath);
             return true;
           } else {
-            alert(`Could not parse CanvasForge project: ${parseResult.error}`);
+            alert(`Could not parse VC-Canvas Studio project: ${parseResult.error}`);
             return false;
           }
         }
@@ -383,7 +616,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       return new Promise<boolean>((resolve) => {
         const input = window.document.createElement('input');
         input.type = 'file';
-        input.accept = '.canvasforge,.cf,.json';
+        input.accept = '.vccanvas,.canvasforge,.cf,.json';
         input.onchange = async (e) => {
           const file = (e.target as HTMLInputElement).files?.[0];
           if (!file) {
@@ -448,6 +681,14 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   toggleSnapToObjects: () => set((state) => ({ snapToObjects: !state.snapToObjects })),
 
+  toggleOutlines: () => set((state) => ({ showOutlines: !state.showOutlines })),
+
+  togglePixelGrid: () => set((state) => ({ showPixelGrid: !state.showPixelGrid })),
+
+  toggleSnapToPixelGrid: () => set((state) => ({ snapToPixelGrid: !state.snapToPixelGrid })),
+
+  setEditingPathNodeId: (id: string | null) => set({ editingPathNodeId: id }),
+
   commitHistory: () => {
     const { document } = get();
     history.push(document);
@@ -461,14 +702,15 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
     const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
 
+    const targetParent = parentFrameId || node.parentId;
     let pageNodes = activePage.nodes;
-    if (parentFrameId) {
+    if (targetParent) {
       const addToParent = (list: SceneNode[]): SceneNode[] => {
         return list.map((item) => {
-          if (item.id === parentFrameId) {
+          if (item.id === targetParent) {
             return {
               ...item,
-              children: [...(item.children || []), { ...node, parentId: parentFrameId }],
+              children: [...(item.children || []), { ...node, parentId: targetParent }],
             };
           }
           if (item.children) {
@@ -795,13 +1037,118 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     get().updateNode(frameId, updates);
   },
 
+  addAutoLayoutToSelection: () => {
+    const { document, selectedIds, updateAutoLayout } = get();
+    if (selectedIds.length === 0) return;
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const findNodesRecursive = (nodes: SceneNode[], ids: string[]): SceneNode[] => {
+      const res: SceneNode[] = [];
+      for (const n of nodes) {
+        if (ids.includes(n.id)) res.push(n);
+        if (n.children) res.push(...findNodesRecursive(n.children, ids));
+      }
+      return res;
+    };
+
+    const selectedNodes = findNodesRecursive(activePage.nodes, selectedIds);
+    if (selectedNodes.length === 0) return;
+
+    if (selectedNodes.length === 1 && selectedNodes[0].type === 'frame') {
+      const frame = selectedNodes[0] as FrameNode;
+      const currentMode = frame.layoutMode;
+      const nextMode = currentMode && currentMode !== 'none' ? 'none' : 'vertical';
+      updateAutoLayout(frame.id, {
+        layoutMode: nextMode,
+        itemSpacing: frame.itemSpacing ?? 8,
+        padding: frame.padding ?? 8,
+        layoutSizingHorizontal: frame.layoutSizingHorizontal ?? 'hug',
+        layoutSizingVertical: frame.layoutSizingVertical ?? 'hug',
+      });
+      return;
+    }
+
+    history.push(document);
+    const bounds = TransformManager.getCollectiveBounds(selectedNodes);
+    if (!bounds) return;
+
+    const frameId = `autolayout_${Date.now()}`;
+    const autoLayoutFrame: FrameNode = {
+      id: frameId,
+      name: `Frame ${activePage.nodes.filter((n) => n.type === 'frame').length + 1}`,
+      type: 'frame',
+      x: bounds.x,
+      y: bounds.y,
+      width: Math.max(20, bounds.width),
+      height: Math.max(20, bounds.height),
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      backgroundColor: 'transparent',
+      clipContent: false,
+      isArtboard: false,
+      layoutMode: 'vertical',
+      itemSpacing: 8,
+      padding: 8,
+      primaryAxisAlign: 'start',
+      counterAxisAlign: 'start',
+      layoutSizingHorizontal: 'hug',
+      layoutSizingVertical: 'hug',
+      fills: [],
+      strokes: [],
+      effects: [],
+      children: selectedNodes.map((n) => ({
+        ...n,
+        parentId: frameId,
+      })),
+    };
+
+    const computedFrame = AutoLayoutEngine.calculateLayout(autoLayoutFrame);
+
+    let inserted = false;
+    const processList = (nodes: SceneNode[]): SceneNode[] => {
+      const directMatches = nodes.filter((n) => selectedIds.includes(n.id));
+      if (directMatches.length > 0 && !inserted) {
+        inserted = true;
+        const firstIdx = nodes.findIndex((n) => selectedIds.includes(n.id));
+        const filtered = nodes.filter((n) => !selectedIds.includes(n.id));
+        filtered.splice(firstIdx, 0, computedFrame);
+        return filtered.map((n) => (n.children ? { ...n, children: processList(n.children) } : n));
+      }
+      return nodes.map((n) => (n.children ? { ...n, children: processList(n.children) } : n));
+    };
+
+    const newNodes = processList(activePage.nodes);
+    const updatedPages = document.pages.map((page) => {
+      if (page.id === activePage.id) {
+        return { ...page, nodes: AutoLayoutEngine.runPageLayoutPass(newNodes) };
+      }
+      return page;
+    });
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      selectedIds: [frameId],
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
   moveNodeToParent: (nodeId: string, targetParentId: string | null) => {
-    if (targetParentId === nodeId) return;
+    get().reparentNode(nodeId, targetParentId);
+  },
+
+  reparentNode: (nodeId: string, newParentId: string | null, index?: number) => {
+    if (newParentId === nodeId) return;
 
     const { document } = get();
     const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
 
-    // Helper to check circular descendant references
     const isDescendant = (parent: SceneNode, searchId: string): boolean => {
       if (!parent.children) return false;
       for (const child of parent.children) {
@@ -810,10 +1157,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       return false;
     };
 
-    if (targetParentId) {
+    if (newParentId) {
       const sourceNode = get().findNode(nodeId);
-      if (sourceNode && isDescendant(sourceNode, targetParentId)) {
-        // Prevent circular reference (e.g. moving a parent frame into one of its children)
+      if (sourceNode && isDescendant(sourceNode, newParentId)) {
         return;
       }
     }
@@ -842,16 +1188,27 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
     const movedNode: SceneNode = {
       ...(targetNode as SceneNode),
-      parentId: targetParentId || undefined,
+      parentId: newParentId || undefined,
     };
 
-    if (targetParentId) {
+    const insertAt = (list: SceneNode[], item: SceneNode, insertIdx?: number): SceneNode[] => {
+      const copy = [...list];
+      if (insertIdx === undefined) {
+        copy.push(item);
+      } else {
+        const clamped = Math.max(0, Math.min(copy.length, insertIdx));
+        copy.splice(clamped, 0, item);
+      }
+      return copy;
+    };
+
+    if (newParentId) {
       const insertIntoParent = (list: SceneNode[]): SceneNode[] => {
         return list.map((item) => {
-          if (item.id === targetParentId) {
+          if (item.id === newParentId) {
             return {
               ...item,
-              children: [...(item.children || []), movedNode],
+              children: insertAt(item.children || [], movedNode, index),
             };
           }
           if (item.children) {
@@ -862,7 +1219,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       };
       cleanedNodes = insertIntoParent(cleanedNodes);
     } else {
-      cleanedNodes.push(movedNode);
+      cleanedNodes = insertAt(cleanedNodes, movedNode, index);
     }
 
     const processedNodes = AutoLayoutEngine.runPageLayoutPass(cleanedNodes);
@@ -943,9 +1300,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
     let extractedNode: SceneNode | null = null;
     if (duplicate) {
-      const clone = JSON.parse(JSON.stringify(draggedNode));
-      extractedNode = updateIdsDeep(clone);
-      extractedNode.name = `${draggedNode.name} Copy`;
+      if (draggedNode.type === 'component') {
+        extractedNode = ComponentEngine.createInstance(draggedNode as ComponentNode);
+      } else {
+        const clone = JSON.parse(JSON.stringify(draggedNode));
+        extractedNode = updateIdsDeep(clone);
+        extractedNode.name = `${draggedNode.name} Copy`;
+      }
     }
 
     const removeNodeRecursive = (list: SceneNode[]): SceneNode[] => {
@@ -1109,6 +1470,52 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     get().triggerAutosave();
   },
 
+  createMultipleComponentsFromSelection: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const selectedSet = new Set(selectedIds);
+    const createdIds: string[] = [];
+
+    const convertMultipleInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (selectedSet.has(n.id)) {
+          if (n.type === 'component') {
+            createdIds.push(n.id);
+            return n;
+          }
+          const comp = ComponentEngine.createMasterComponent(n);
+          createdIds.push(comp.id);
+          return comp;
+        }
+        if (n.children && n.children.length > 0) {
+          return { ...n, children: convertMultipleInList(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const updatedNodes = convertMultipleInList(activePage.nodes);
+    if (createdIds.length === 0) return;
+
+    history.push(document);
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: updatedNodes } : p
+    );
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      selectedIds: createdIds,
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
   insertComponentInstance: (componentId: string, pos?: { x: number; y: number }) => {
     const { document, viewport } = get();
     history.push(document);
@@ -1117,7 +1524,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     let master: ComponentNode | null = null;
     const findMaster = (list: SceneNode[]): ComponentNode | null => {
       for (const n of list) {
-        if (n.type === 'component' && (n as ComponentNode).componentId === componentId) {
+        if (
+          n.type === 'component' &&
+          ((n as ComponentNode).componentId === componentId || n.id === componentId)
+        ) {
           return n as ComponentNode;
         }
         if (n.children) {
@@ -1207,7 +1617,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
     const updateCompInList = (nodes: SceneNode[]): SceneNode[] => {
       return nodes.map((n) => {
-        if (n.type === 'component' && (n as ComponentNode).componentId === componentId) {
+        if (
+          n.type === 'component' &&
+          ((n as ComponentNode).componentId === componentId || n.id === componentId)
+        ) {
           const comp = n as ComponentNode;
           const existingProps = comp.properties || [];
           const idx = existingProps.findIndex((p) => p.id === prop.id);
@@ -1226,6 +1639,98 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       ...p,
       nodes: updateCompInList(p.nodes),
     }));
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  addComponentProperty: (componentId: string, prop: ComponentPropertyInput) => {
+    const { document } = get();
+    history.push(document);
+
+    let updatedMaster: ComponentNode | null = null;
+    const updateInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (
+          (n.type === 'component' && ((n as ComponentNode).componentId === componentId || n.id === componentId)) ||
+          (n.type === 'component-set' && ((n as ComponentSetNode).componentSetId === componentId || n.id === componentId))
+        ) {
+          const updated = ComponentEngine.addComponentProperty(
+            n as ComponentNode | ComponentSetNode,
+            prop
+          );
+          if (updated.type === 'component') {
+            updatedMaster = updated as ComponentNode;
+          }
+          return updated;
+        }
+        if (n.children) {
+          return { ...n, children: updateInList(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const updatedPages = document.pages.map((p) => {
+      const nextNodes = updateInList(p.nodes);
+      return {
+        ...p,
+        nodes: updatedMaster ? ComponentEngine.syncAllInstances(nextNodes, updatedMaster) : nextNodes,
+      };
+    });
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  deleteComponentProperty: (componentId: string, propName: string) => {
+    const { document } = get();
+    history.push(document);
+
+    let updatedMaster: ComponentNode | null = null;
+    const updateInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (
+          (n.type === 'component' && ((n as ComponentNode).componentId === componentId || n.id === componentId)) ||
+          (n.type === 'component-set' && ((n as ComponentSetNode).componentSetId === componentId || n.id === componentId))
+        ) {
+          const updated = ComponentEngine.deleteComponentProperty(
+            n as ComponentNode | ComponentSetNode,
+            propName
+          );
+          if (updated.type === 'component') {
+            updatedMaster = updated as ComponentNode;
+          }
+          return updated;
+        }
+        if (n.children) {
+          return { ...n, children: updateInList(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const updatedPages = document.pages.map((p) => {
+      const nextNodes = updateInList(p.nodes);
+      return {
+        ...p,
+        nodes: updatedMaster ? ComponentEngine.syncAllInstances(nextNodes, updatedMaster) : nextNodes,
+      };
+    });
 
     set({
       document: {
@@ -1459,6 +1964,243 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     }
   },
 
+  duplicateVariant: (variantId: string) => {
+    const { document } = get();
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+
+    let duplicatedId: string | null = null;
+    const updateInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (n.type === 'component-set') {
+          const cs = n as ComponentSetNode;
+          if (cs.children.some((c) => c.id === variantId)) {
+            const res = ComponentEngine.duplicateVariantInSet(cs, variantId);
+            if (res) {
+              duplicatedId = res.newVariant.id;
+              return res.updatedSet;
+            }
+          }
+        }
+        if (n.children) {
+          return { ...n, children: updateInList(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const nextNodes = updateInList(activePage.nodes);
+    if (!duplicatedId) return;
+
+    history.push(document);
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: nextNodes } : p
+    );
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      selectedIds: [duplicatedId],
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  deleteVariant: (variantId: string) => {
+    const { document, selectedIds } = get();
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+
+    let deleted = false;
+    let fallbackSelectId: string | null = null;
+    const updateInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (n.type === 'component-set') {
+          const cs = n as ComponentSetNode;
+          if (cs.children.some((c) => c.id === variantId)) {
+            const updatedSet = ComponentEngine.deleteVariantFromSet(cs, variantId);
+            if (updatedSet) {
+              deleted = true;
+              fallbackSelectId = updatedSet.children[0]?.id || updatedSet.id;
+              return updatedSet;
+            }
+          }
+        }
+        if (n.children) {
+          return { ...n, children: updateInList(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const nextNodes = updateInList(activePage.nodes);
+    if (!deleted) return;
+
+    history.push(document);
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: nextNodes } : p
+    );
+
+    const nextSelectedIds = selectedIds.includes(variantId)
+      ? fallbackSelectId
+        ? [fallbackSelectId]
+        : []
+      : selectedIds;
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      selectedIds: nextSelectedIds,
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  renameVariantProperty: (componentSetId: string, oldKey: string, newKey: string) => {
+    const { document } = get();
+    const trimmedNew = newKey.trim();
+    if (!trimmedNew || oldKey === trimmedNew) return;
+
+    const variantComponentIds = new Set<string>();
+    let changed = false;
+
+    const updateSetInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (
+          n.type === 'component-set' &&
+          (n.id === componentSetId || (n as ComponentSetNode).componentSetId === componentSetId)
+        ) {
+          changed = true;
+          const updatedSet = ComponentEngine.renameVariantPropertyInSet(
+            n as ComponentSetNode,
+            oldKey,
+            trimmedNew
+          );
+          for (const child of updatedSet.children) {
+            if (child.type === 'component') {
+              variantComponentIds.add((child as ComponentNode).componentId);
+              variantComponentIds.add(child.id);
+            }
+          }
+          return updatedSet;
+        }
+        if (n.children) {
+          return { ...n, children: updateSetInList(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const syncInstancesInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        let current = n;
+        if (
+          current.type === 'instance' &&
+          variantComponentIds.has((current as InstanceNode).componentId)
+        ) {
+          const inst = current as InstanceNode;
+          const prevProps = inst.variantProperties || {};
+          if (oldKey in prevProps) {
+            const nextProps: Record<string, string> = {};
+            for (const [k, v] of Object.entries(prevProps)) {
+              nextProps[k === oldKey ? trimmedNew : k] = v;
+            }
+            current = { ...inst, variantProperties: nextProps };
+          }
+        }
+        if (current.children && current.children.length > 0) {
+          return { ...current, children: syncInstancesInList(current.children) };
+        }
+        return current;
+      });
+    };
+
+    const pagesWithUpdatedSet = document.pages.map((p) => ({
+      ...p,
+      nodes: updateSetInList(p.nodes),
+    }));
+    if (!changed) return;
+
+    history.push(document);
+    const updatedPages = pagesWithUpdatedSet.map((p) => ({
+      ...p,
+      nodes: syncInstancesInList(p.nodes),
+    }));
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  removeVariantProperty: (componentSetId: string, propKey: string) => {
+    const { document } = get();
+    const variantComponentIds = new Set<string>();
+    let changed = false;
+
+    const updateSetInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (
+          n.type === 'component-set' &&
+          (n.id === componentSetId || (n as ComponentSetNode).componentSetId === componentSetId)
+        ) {
+          changed = true;
+          const updatedSet = ComponentEngine.removeVariantPropertyFromSet(
+            n as ComponentSetNode,
+            propKey
+          );
+          for (const child of updatedSet.children) {
+            if (child.type === 'component') {
+              variantComponentIds.add((child as ComponentNode).componentId);
+              variantComponentIds.add(child.id);
+            }
+          }
+          return updatedSet;
+        }
+        if (n.children) {
+          return { ...n, children: updateSetInList(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const syncInstancesInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        let current = n;
+        if (
+          current.type === 'instance' &&
+          variantComponentIds.has((current as InstanceNode).componentId)
+        ) {
+          const inst = current as InstanceNode;
+          const nextProps = { ...(inst.variantProperties || {}) };
+          if (propKey in nextProps) {
+            delete nextProps[propKey];
+            current = { ...inst, variantProperties: nextProps };
+          }
+        }
+        if (current.children && current.children.length > 0) {
+          return { ...current, children: syncInstancesInList(current.children) };
+        }
+        return current;
+      });
+    };
+
+    const pagesWithUpdatedSet = document.pages.map((p) => ({
+      ...p,
+      nodes: updateSetInList(p.nodes),
+    }));
+    if (!changed) return;
+
+    history.push(document);
+    const updatedPages = pagesWithUpdatedSet.map((p) => ({
+      ...p,
+      nodes: syncInstancesInList(p.nodes),
+    }));
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
   updateVariantProperties: (componentId: string, properties: Record<string, string>) => {
     const { document } = get();
     history.push(document);
@@ -1501,20 +2243,40 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   swapInstanceVariant: (instanceId: string, targetVariantComponentId: string) => {
     const { document } = get();
-    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
 
-    const findNodeRecursive = (nodes: SceneNode[], id: string): SceneNode | null => {
-      for (const n of nodes) {
-        if (n.id === id || (n.type === 'component' && (n as ComponentNode).componentId === id)) return n;
-        if (n.children) {
-          const found = findNodeRecursive(n.children, id);
-          if (found) return found;
+    let targetVariant: ComponentNode | null = PrototypeEngine.findComponentMaster(document, targetVariantComponentId);
+
+    if (!targetVariant) {
+      const cleanSearch = targetVariantComponentId.replace(/^[❖◇\s]+/, '').trim().toLowerCase();
+      const findNodeRecursive = (nodes: SceneNode[]): SceneNode | null => {
+        for (const n of nodes) {
+          const nClean = (n.name || '').replace(/^[❖◇\s]+/, '').trim().toLowerCase();
+          if (
+            n.id === targetVariantComponentId ||
+            ((n as any).componentId && (n as any).componentId === targetVariantComponentId) ||
+            n.name === targetVariantComponentId ||
+            nClean === cleanSearch ||
+            nClean.endsWith(`=${cleanSearch}`)
+          ) {
+            return n;
+          }
+          if (n.children) {
+            const found = findNodeRecursive(n.children);
+            if (found) return found;
+          }
+        }
+        return null;
+      };
+
+      for (const p of document.pages) {
+        const found = findNodeRecursive(p.nodes) as ComponentNode | null;
+        if (found) {
+          targetVariant = found;
+          break;
         }
       }
-      return null;
-    };
+    }
 
-    const targetVariant = findNodeRecursive(activePage.nodes, targetVariantComponentId) as ComponentNode | null;
     if (!targetVariant) return;
 
     history.push(document);
@@ -1523,19 +2285,92 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       return nodes.map((node) => {
         if (node.id === instanceId && node.type === 'instance') {
           const inst = node as InstanceNode;
-          const clonedChildren: SceneNode[] = (targetVariant.children || []).map((child) => ({
-            ...JSON.parse(JSON.stringify(child)),
-            id: `inst_child_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-            parentId: inst.id,
-            x: inst.x + (child.x - targetVariant.x),
-            y: inst.y + (child.y - targetVariant.y),
-          }));
+
+          const currentMaster = inst.componentId ? PrototypeEngine.findComponentMaster(document, inst.componentId) : null;
+
+          const areFillsEqual = (fa?: any[], fb?: any[]): boolean => {
+            if (!fa && !fb) return true;
+            if (!fa || !fb || fa.length !== fb.length) return false;
+            return fa.every((f, i) => f.color === fb[i].color && f.type === fb[i].type && (f.opacity ?? 1) === (fb[i].opacity ?? 1));
+          };
+
+          const areStrokesEqual = (sa?: any[], sb?: any[]): boolean => {
+            if (!sa && !sb) return true;
+            if (!sa || !sb || sa.length !== sb.length) return false;
+            return sa.every((s, i) => s.color === sb[i].color && s.width === sb[i].width && s.style === sb[i].style);
+          };
+
+          const clonedChildren: SceneNode[] = (targetVariant.children || []).map((child, idx) => {
+            const cleanChildName = (child.name || `child_${idx}`).replace(/^[❖◇\s]+/, '').trim();
+            const childClone: any = {
+              ...JSON.parse(JSON.stringify(child)),
+              id: `${inst.id}__${cleanChildName}_${idx}`,
+              parentId: inst.id,
+              x: inst.x + (child.x - targetVariant.x),
+              y: inst.y + (child.y - targetVariant.y),
+            };
+
+            const masterChild = currentMaster?.children?.find(
+              (mc) => (mc.name || '').replace(/^[❖◇\s]+/, '').trim() === cleanChildName
+            );
+            const matchingInstChild = inst.children?.find(
+              (ic) => (ic.name || '').replace(/^[❖◇\s]+/, '').trim() === cleanChildName
+            );
+
+            // 1. Explicit instance overrides
+            if (inst.overrides) {
+              const o = inst.overrides[child.id] || inst.overrides[cleanChildName];
+              if (o) {
+                if ((o as any).text !== undefined && childClone.type === 'text') childClone.text = (o as any).text;
+                if (o.fills !== undefined) childClone.fills = o.fills;
+                if (o.strokes !== undefined) childClone.strokes = o.strokes;
+                if (o.opacity !== undefined) childClone.opacity = o.opacity;
+              }
+            }
+
+            // 2. Preserved custom user modifications on instance children (different from original master variant)
+            if (matchingInstChild) {
+              if (childClone.type === 'text' && (matchingInstChild as any).text !== undefined) {
+                if (!masterChild || (matchingInstChild as any).text !== (masterChild as any).text) {
+                  childClone.text = (matchingInstChild as any).text;
+                }
+              }
+              if (matchingInstChild.fills && matchingInstChild.fills.length > 0) {
+                if (masterChild?.fills && !areFillsEqual(matchingInstChild.fills, masterChild.fills)) {
+                  childClone.fills = JSON.parse(JSON.stringify(matchingInstChild.fills));
+                }
+              }
+              if (matchingInstChild.strokes && matchingInstChild.strokes.length > 0) {
+                if (masterChild?.strokes && !areStrokesEqual(matchingInstChild.strokes, masterChild.strokes)) {
+                  childClone.strokes = JSON.parse(JSON.stringify(matchingInstChild.strokes));
+                }
+              }
+            }
+
+            return childClone as SceneNode;
+          });
+
+          const cleanVariantName = targetVariant.name.replace(/^[❖◇]\s*/, '').replace(/\s*Instance$/, '');
 
           return {
             ...inst,
             componentId: targetVariant.componentId || targetVariant.id,
-            name: `${targetVariant.name} Instance`,
+            name: `◇ ${cleanVariantName} Instance`,
             variantProperties: { ...(targetVariant.variantProperties || {}) },
+            width: targetVariant.width,
+            height: targetVariant.height,
+            fills: targetVariant.fills ? JSON.parse(JSON.stringify(targetVariant.fills)) : inst.fills,
+            strokes: targetVariant.strokes ? JSON.parse(JSON.stringify(targetVariant.strokes)) : inst.strokes,
+            strokeWeight: (targetVariant as any).strokeWeight ?? (inst as any).strokeWeight,
+            strokeAlign: (targetVariant as any).strokeAlign ?? (inst as any).strokeAlign,
+            effects: targetVariant.effects ? JSON.parse(JSON.stringify(targetVariant.effects)) : inst.effects,
+            cornerRadius: (targetVariant as any).cornerRadius ?? (inst as any).cornerRadius,
+            opacity: targetVariant.opacity ?? inst.opacity,
+            layoutMode: (targetVariant as any).layoutMode ?? (inst as any).layoutMode,
+            primaryAxisAlign: (targetVariant as any).primaryAxisAlign ?? (inst as any).primaryAxisAlign,
+            counterAxisAlign: (targetVariant as any).counterAxisAlign ?? (inst as any).counterAxisAlign,
+            itemSpacing: (targetVariant as any).itemSpacing ?? (inst as any).itemSpacing,
+            padding: (targetVariant as any).padding ?? (inst as any).padding,
             children: clonedChildren,
           } as InstanceNode;
         }
@@ -1546,6 +2381,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       });
     };
 
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
     const updatedPages = document.pages.map((p) => {
       if (p.id === activePage.id) {
         return { ...p, nodes: updateInList(p.nodes) };
@@ -1686,7 +2522,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     get().triggerAutosave();
   },
 
-  setActiveInspectorTab: (tab: 'design' | 'prototype' | 'code' | 'a11y') => set({ activeInspectorTab: tab }),
+  setActiveInspectorTab: (tab: 'design' | 'prototype' | 'a11y') => set({ activeInspectorTab: tab }),
   setActiveInteractionModal: (modal) =>
     set({
       activeInteractionModal: modal,
@@ -2030,11 +2866,21 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
             : node
         );
         if (selectedIds.includes(node.id)) {
-          const clone: SceneNode = JSON.parse(JSON.stringify(node));
-          const updatedClone = updateIdsDeep(clone, pId);
-          updatedClone.name = `${node.name} Copy`;
-          updatedClone.x += offset;
-          updatedClone.y += offset;
+          let updatedClone: SceneNode;
+          // Figma Parity: Duplicating a Component Master/Variant creates an Instance
+          if (node.type === 'component') {
+            updatedClone = ComponentEngine.createInstance(node as ComponentNode, {
+              x: node.x + offset,
+              y: node.y + offset,
+            });
+            updatedClone.parentId = pId;
+          } else {
+            const clone: SceneNode = JSON.parse(JSON.stringify(node));
+            updatedClone = updateIdsDeep(clone, pId);
+            updatedClone.name = `${node.name} Copy`;
+            updatedClone.x += offset;
+            updatedClone.y += offset;
+          }
           result.push(updatedClone);
           newlySelectedIds.push(updatedClone.id);
         }
@@ -2148,6 +2994,221 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     get().triggerAutosave();
   },
 
+  wrapSelectedInSection: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const findNodesRecursive = (nodes: SceneNode[], ids: string[]): SceneNode[] => {
+      const res: SceneNode[] = [];
+      for (const n of nodes) {
+        if (ids.includes(n.id)) res.push(n);
+        if (n.children) res.push(...findNodesRecursive(n.children, ids));
+      }
+      return res;
+    };
+
+    const selectedNodes = findNodesRecursive(activePage.nodes, selectedIds);
+    if (selectedNodes.length === 0) return;
+
+    const bounds = TransformManager.getCollectiveBounds(selectedNodes);
+    if (!bounds) return;
+
+    history.push(document);
+
+    const padding = 24;
+    const sectionId = `section_${Date.now()}`;
+    const newSection: SectionNode = {
+      id: sectionId,
+      name: `Section ${activePage.nodes.filter((n) => n.type === 'section').length + 1}`,
+      type: 'section',
+      parentId: selectedNodes[0]?.parentId,
+      x: Math.round(bounds.x - padding),
+      y: Math.round(bounds.y - padding),
+      width: Math.max(80, Math.round(bounds.width + padding * 2)),
+      height: Math.max(80, Math.round(bounds.height + padding * 2)),
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      fills: [{ id: `f_sec_${Date.now()}`, type: 'solid', color: '#27272a', opacity: 0.35, visible: true }],
+      strokes: [{ id: `s_sec_${Date.now()}`, color: '#3f3f46', width: 1, align: 'inside', style: 'solid', opacity: 1, visible: true }],
+      effects: [],
+      children: selectedNodes.map((n) => ({ ...n, parentId: sectionId })),
+    };
+
+    let inserted = false;
+    const processList = (nodes: SceneNode[]): SceneNode[] => {
+      const directMatches = nodes.filter((n) => selectedIds.includes(n.id));
+      if (directMatches.length > 0 && !inserted) {
+        inserted = true;
+        const firstIdx = nodes.findIndex((n) => selectedIds.includes(n.id));
+        const filtered = nodes.filter((n) => !selectedIds.includes(n.id));
+        filtered.splice(firstIdx, 0, newSection);
+        return filtered.map((n) => (n.children ? { ...n, children: processList(n.children) } : n));
+      }
+      return nodes.map((n) => (n.children ? { ...n, children: processList(n.children) } : n));
+    };
+
+    const newNodes = processList(activePage.nodes);
+    const updatedPages = document.pages.map((page) =>
+      page.id === activePage.id ? { ...page, nodes: newNodes } : page
+    );
+
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: updatedPages,
+      },
+      selectedIds: [sectionId],
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  selectChildren: () => {
+    const { selectedIds, findNode } = get();
+    if (selectedIds.length === 0) return;
+
+    const childIds: string[] = [];
+    for (const id of selectedIds) {
+      const node = findNode(id);
+      if (node && node.children && node.children.length > 0) {
+        for (const child of node.children) {
+          childIds.push(child.id);
+        }
+      }
+    }
+    if (childIds.length > 0) {
+      set({ selectedIds: childIds });
+    }
+  },
+
+  selectParent: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const findParentId = (nodes: SceneNode[], targetId: string, parentId: string | null = null): string | null => {
+      for (const n of nodes) {
+        if (n.id === targetId) return parentId;
+        if (n.children && n.children.length > 0) {
+          const found = findParentId(n.children, targetId, n.id);
+          if (found !== null) return found;
+        }
+      }
+      return null;
+    };
+
+    const parentIds = Array.from(
+      new Set(
+        selectedIds
+          .map((id) => findParentId(activePage.nodes, id))
+          .filter((pid): pid is string => pid !== null)
+      )
+    );
+
+    if (parentIds.length > 0) {
+      set({ selectedIds: parentIds });
+    }
+  },
+
+  hideOtherLayers: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const selectedSet = new Set(selectedIds);
+    const ancestorIds = new Set<string>();
+
+    const collectAncestors = (nodes: SceneNode[], trail: string[]): void => {
+      for (const n of nodes) {
+        if (selectedSet.has(n.id)) {
+          for (const ancId of trail) ancestorIds.add(ancId);
+        }
+        if (n.children && n.children.length > 0) {
+          collectAncestors(n.children, [...trail, n.id]);
+        }
+      }
+    };
+    collectAncestors(activePage.nodes, []);
+
+    history.push(document);
+    const applySoloVisible = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (selectedSet.has(n.id)) {
+          return { ...n, visible: true } as SceneNode;
+        }
+        if (ancestorIds.has(n.id)) {
+          return {
+            ...n,
+            visible: true,
+            ...(n.children ? { children: applySoloVisible(n.children) } : {}),
+          } as SceneNode;
+        }
+        return { ...n, visible: false } as SceneNode;
+      });
+    };
+
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: applySoloVisible(p.nodes) } : p
+    );
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  lockOtherLayers: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const selectedSet = new Set(selectedIds);
+    const ancestorIds = new Set<string>();
+
+    const collectAncestors = (nodes: SceneNode[], trail: string[]): void => {
+      for (const n of nodes) {
+        if (selectedSet.has(n.id)) {
+          for (const ancId of trail) ancestorIds.add(ancId);
+        }
+        if (n.children && n.children.length > 0) {
+          collectAncestors(n.children, [...trail, n.id]);
+        }
+      }
+    };
+    collectAncestors(activePage.nodes, []);
+
+    history.push(document);
+    const applySoloLock = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (selectedSet.has(n.id)) {
+          return { ...n, locked: false } as SceneNode;
+        }
+        if (ancestorIds.has(n.id)) {
+          return {
+            ...n,
+            ...(n.children ? { children: applySoloLock(n.children) } : {}),
+          } as SceneNode;
+        }
+        return { ...n, locked: true } as SceneNode;
+      });
+    };
+
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: applySoloLock(p.nodes) } : p
+    );
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
   // Clipboard
   copySelected: () => {
     const { document, selectedIds } = get();
@@ -2209,14 +3270,18 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     const originY = firstItem.y;
 
     for (const node of clipboard) {
-      const clone: SceneNode = JSON.parse(JSON.stringify(node));
-      clone.id = `pasted_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-      if (worldX !== undefined && worldY !== undefined) {
-        clone.x = Math.round(worldX + (node.x - originX));
-        clone.y = Math.round(worldY + (node.y - originY));
+      let clone: SceneNode;
+      const targetX = worldX !== undefined ? Math.round(worldX + (node.x - originX)) : node.x + 20;
+      const targetY = worldY !== undefined ? Math.round(worldY + (node.y - originY)) : node.y + 20;
+
+      // Figma Parity: Pasting a Master Component or Component Variant automatically instantiates it as an Instance!
+      if (node.type === 'component') {
+        clone = ComponentEngine.createInstance(node as ComponentNode, { x: targetX, y: targetY });
       } else {
-        clone.x += 20;
-        clone.y += 20;
+        clone = JSON.parse(JSON.stringify(node));
+        clone.id = `pasted_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+        clone.x = targetX;
+        clone.y = targetY;
       }
       clone.parentId = targetParentId || undefined;
       newNodes.push(clone);
@@ -2331,13 +3396,112 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   },
 
   maskSelected: () => {
-    const { selectedIds, findNode, updateNode } = get();
-    for (const id of selectedIds) {
-      const n = findNode(id);
-      if (n) {
-        updateNode(id, { isMask: !(n as any).isMask } as any);
+    const { selectedIds, findNode, updateNode, document } = get();
+    if (selectedIds.length === 0) return;
+
+    if (selectedIds.length === 1) {
+      const n = findNode(selectedIds[0]);
+      if (!n) return;
+      // If a Mask Group is selected, toggle isMask on its mask child
+      if (n.type === 'group' && n.children && n.children.some((c) => c.isMask)) {
+        history.push(document);
+        for (const c of n.children) {
+          if (c.isMask) {
+            updateNode(c.id, { isMask: false } as Partial<SceneNode>, true);
+          }
+        }
+        get().triggerAutosave();
+        return;
       }
+      history.push(document);
+      const nextIsMask = !n.isMask;
+      updateNode(
+        n.id,
+        {
+          isMask: nextIsMask,
+          ...(nextIsMask && !n.maskType ? { maskType: 'vector' as MaskType } : {}),
+        } as Partial<SceneNode>,
+        true
+      );
+      get().triggerAutosave();
+      return;
     }
+
+    // Multiple layers selected: group them into a Mask group with the bottom-most layer as the mask (Figma standard)
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const collectOrdered = (nodes: SceneNode[]): SceneNode[] => {
+      const res: SceneNode[] = [];
+      for (const node of nodes) {
+        if (selectedIds.includes(node.id)) res.push(node);
+        if (node.children) res.push(...collectOrdered(node.children));
+      }
+      return res;
+    };
+
+    const ordered = collectOrdered(activePage.nodes);
+    if (ordered.length < 2) return;
+
+    const bounds = TransformManager.getCollectiveBounds(ordered);
+    if (!bounds) return;
+
+    history.push(document);
+
+    const groupId = `mask_group_${Date.now()}`;
+    const maskGroup: GroupNode = {
+      id: groupId,
+      name: 'Mask group',
+      type: 'group',
+      parentId: ordered[0]?.parentId,
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      fills: [],
+      strokes: [],
+      effects: [],
+      children: ordered.map((node, idx) => ({
+        ...node,
+        parentId: groupId,
+        isMask: idx === 0 ? true : node.isMask,
+        maskType: idx === 0 ? (node.maskType || 'vector') : node.maskType,
+      })),
+    };
+
+    let inserted = false;
+    const processList = (nodes: SceneNode[]): SceneNode[] => {
+      const hasDirect = nodes.some((n) => selectedIds.includes(n.id));
+      if (hasDirect && !inserted) {
+        inserted = true;
+        const firstIdx = nodes.findIndex((n) => selectedIds.includes(n.id));
+        const filtered = nodes.filter((n) => !selectedIds.includes(n.id));
+        filtered.splice(firstIdx, 0, maskGroup);
+        return filtered.map((n) => (n.children ? { ...n, children: processList(n.children) } : n));
+      }
+      return nodes.map((n) => (n.children ? { ...n, children: processList(n.children) } : n));
+    };
+
+    const newNodes = processList(activePage.nodes);
+    set({
+      document: {
+        ...document,
+        updatedAt: Date.now(),
+        pages: document.pages.map((p) => (p.id === activePage.id ? { ...p, nodes: newNodes } : p)),
+      },
+      selectedIds: [groupId],
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  setMaskType: (nodeId: string, maskType: MaskType) => {
+    const { updateNode, document } = get();
+    history.push(document);
+    updateNode(nodeId, { maskType, isMask: true } as Partial<SceneNode>, true);
+    get().triggerAutosave();
   },
 
   findNode: (id: string): SceneNode | null => {
@@ -2654,6 +3818,763 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   canUndo: () => history.canUndo(),
   canRedo: () => history.canRedo(),
 
+  booleanOperation: (op: BooleanOpType) => {
+    const { document, selectedIds, findNode } = get();
+    if (selectedIds.length < 2) return;
+
+    const selectedNodes = selectedIds
+      .map((id) => findNode(id))
+      .filter((n): n is SceneNode => n !== null);
+    if (selectedNodes.length < 2) return;
+
+    const resultNode = BooleanEngine.performBoolean(selectedNodes, op);
+    if (!resultNode) return;
+
+    history.push(document);
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const primaryId = selectedNodes[0].id;
+    const selectedSet = new Set(selectedIds);
+
+    let inserted = false;
+    const replaceAndRemove = (nodes: SceneNode[]): SceneNode[] => {
+      const next: SceneNode[] = [];
+      for (const n of nodes) {
+        if (n.id === primaryId && !inserted) {
+          next.push(resultNode);
+          inserted = true;
+          continue;
+        }
+        if (selectedSet.has(n.id)) {
+          continue;
+        }
+        if (n.children && n.children.length > 0) {
+          next.push({ ...n, children: replaceAndRemove(n.children) });
+        } else {
+          next.push(n);
+        }
+      }
+      return next;
+    };
+
+    let updatedNodes = replaceAndRemove(activePage.nodes);
+    if (!inserted) {
+      updatedNodes = [...updatedNodes, resultNode];
+    }
+
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: updatedNodes } : p
+    );
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      selectedIds: [resultNode.id],
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  simplifySelectedPath: () => {
+    const { document, selectedIds, editingPathNodeId } = get();
+    const targetIds = selectedIds.length > 0 ? selectedIds : editingPathNodeId ? [editingPathNodeId] : [];
+    const updatedPages = updateSelectedPathNodes(document, targetIds, (pathNode) => {
+      if (!pathNode.points || pathNode.points.length <= 2) return null;
+      const nextPoints = VectorPathOps.simplifyPoints(pathNode.points);
+      return {
+        ...pathNode,
+        points: nextPoints,
+        pathData: VectorPathOps.pointsToSvgPath(nextPoints, pathNode.isClosed),
+      };
+    });
+    if (!updatedPages) return;
+
+    history.push(document);
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  reverseSelectedPath: () => {
+    const { document, selectedIds, editingPathNodeId } = get();
+    const targetIds = selectedIds.length > 0 ? selectedIds : editingPathNodeId ? [editingPathNodeId] : [];
+    const updatedPages = updateSelectedPathNodes(document, targetIds, (pathNode) => {
+      if (!pathNode.points || pathNode.points.length === 0) return null;
+      const nextPoints = VectorPathOps.reversePoints(pathNode.points);
+      return {
+        ...pathNode,
+        points: nextPoints,
+        pathData: VectorPathOps.pointsToSvgPath(nextPoints, pathNode.isClosed),
+      };
+    });
+    if (!updatedPages) return;
+
+    history.push(document);
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  outlineStrokeSelected: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    const selectedSet = new Set(selectedIds);
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const newSelectedIds: string[] = [];
+    let changed = false;
+
+    const replaceOutlined = (nodes: SceneNode[]): SceneNode[] =>
+      nodes.map((n) => {
+        if (selectedSet.has(n.id)) {
+          const outlined = VectorPathOps.outlineStrokeToPath(n);
+          if (outlined) {
+            changed = true;
+            newSelectedIds.push(outlined.id);
+            return outlined;
+          }
+          newSelectedIds.push(n.id);
+          return n;
+        }
+        if (n.children && n.children.length > 0) {
+          return { ...n, children: replaceOutlined(n.children) };
+        }
+        return n;
+      });
+
+    const updatedNodes = replaceOutlined(activePage.nodes);
+    if (!changed) return;
+
+    history.push(document);
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: updatedNodes } : p
+    );
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      selectedIds: newSelectedIds,
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  resetSelectedInstanceOverrides: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    const selectedSet = new Set(selectedIds);
+    let changed = false;
+
+    const resetInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (selectedSet.has(n.id) && n.type === 'instance') {
+          const inst = n as InstanceNode;
+          const master = PrototypeEngine.findComponentMaster(document, inst.componentId);
+          if (master) {
+            changed = true;
+            return ComponentEngine.resetInstanceOverrides(inst, master);
+          }
+        }
+        if (n.children && n.children.length > 0) {
+          return { ...n, children: resetInList(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const nextNodes = resetInList(activePage.nodes);
+    if (!changed) return;
+
+    history.push(document);
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: nextNodes } : p
+    );
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  resetInstanceOverrides: () => {
+    get().resetSelectedInstanceOverrides();
+  },
+
+  pushSelectedOverridesToMain: () => {
+    const { document, selectedIds, findNode } = get();
+    if (selectedIds.length === 0) return;
+
+    const target = selectedIds
+      .map((id) => findNode(id))
+      .find((n): n is InstanceNode => n !== null && n.type === 'instance');
+    if (!target) return;
+
+    const master = PrototypeEngine.findComponentMaster(document, target.componentId);
+    if (!master) return;
+
+    history.push(document);
+    const updatedMaster = ComponentEngine.pushOverridesToMain(target, master);
+
+    const replaceMasterInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (
+          n.type === 'component' &&
+          (n.id === master.id || (n as ComponentNode).componentId === master.componentId)
+        ) {
+          return updatedMaster;
+        }
+        if (n.children && n.children.length > 0) {
+          return { ...n, children: replaceMasterInList(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const updatedPages = document.pages.map((p) => ({
+      ...p,
+      nodes: ComponentEngine.syncAllInstances(replaceMasterInList(p.nodes), updatedMaster),
+    }));
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  pushChangesToMain: () => {
+    get().pushSelectedOverridesToMain();
+  },
+
+  goToMainComponent: () => {
+    const { document, selectedIds, findNode, viewport, showLeftSidebar, showRightInspector } = get();
+    if (selectedIds.length === 0) return;
+
+    const target = selectedIds
+      .map((id) => findNode(id))
+      .find((n): n is InstanceNode => n !== null && n.type === 'instance');
+    if (!target) return;
+
+    const master = PrototypeEngine.findComponentMaster(document, target.componentId);
+    if (!master) return;
+
+    const containsNode = (nodes: SceneNode[], id: string): boolean => {
+      for (const n of nodes) {
+        if (n.id === id) return true;
+        if (n.children && containsNode(n.children, id)) return true;
+      }
+      return false;
+    };
+
+    const targetPage =
+      document.pages.find((p) => containsNode(p.nodes, master.id)) ||
+      document.pages.find((p) => p.id === document.activePageId) ||
+      document.pages[0];
+
+    const screenW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const screenH = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const leftOffset = showLeftSidebar ? 246 : 0;
+    const rightOffset = showRightInspector ? 280 : 0;
+    const visibleCenterX = leftOffset + (screenW - leftOffset - rightOffset) / 2;
+    const visibleCenterY = screenH / 2;
+    const cx = master.x + master.width / 2;
+    const cy = master.y + master.height / 2;
+
+    set({
+      document:
+        targetPage.id !== document.activePageId
+          ? { ...document, activePageId: targetPage.id }
+          : document,
+      selectedIds: [master.id],
+      viewport: {
+        ...viewport,
+        panX: visibleCenterX - cx * viewport.zoom,
+        panY: visibleCenterY - cy * viewport.zoom,
+      },
+    });
+  },
+
+  swapSelectedInstanceComponent: (targetComponentId: string) => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    const newMaster = PrototypeEngine.findComponentMaster(document, targetComponentId);
+    if (!newMaster) return;
+
+    const selectedSet = new Set(selectedIds);
+    let changed = false;
+
+    const swapInList = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((n) => {
+        if (selectedSet.has(n.id) && n.type === 'instance') {
+          changed = true;
+          return ComponentEngine.swapInstanceComponent(n as InstanceNode, newMaster);
+        }
+        if (n.children && n.children.length > 0) {
+          return { ...n, children: swapInList(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const nextNodes = swapInList(activePage.nodes);
+    if (!changed) return;
+
+    history.push(document);
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: nextNodes } : p
+    );
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  selectSameFill: () => {
+    const { document, selectedIds, findNode } = get();
+    if (selectedIds.length === 0) return;
+    const ref = findNode(selectedIds[0]);
+    if (!ref) return;
+
+    const getPrimaryColor = (node: SceneNode): string | null => {
+      const fill = node.fills?.find((f) => f.visible && f.color) || node.fills?.[0];
+      return fill?.color ? fill.color.toLowerCase() : null;
+    };
+
+    const targetColor = getPrimaryColor(ref);
+    if (!targetColor) return;
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const matching: string[] = [];
+
+    const collect = (nodes: SceneNode[]) => {
+      for (const n of nodes) {
+        if (getPrimaryColor(n) === targetColor) {
+          matching.push(n.id);
+        }
+        if (n.children && n.children.length > 0) {
+          collect(n.children);
+        }
+      }
+    };
+    collect(activePage.nodes);
+
+    if (matching.length > 0) {
+      set({ selectedIds: matching });
+    }
+  },
+
+  selectSameType: () => {
+    const { document, selectedIds, findNode } = get();
+    if (selectedIds.length === 0) return;
+    const ref = findNode(selectedIds[0]);
+    if (!ref) return;
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const matching: string[] = [];
+
+    const collect = (nodes: SceneNode[]) => {
+      for (const n of nodes) {
+        if (n.type === ref.type) {
+          matching.push(n.id);
+        }
+        if (n.children && n.children.length > 0) {
+          collect(n.children);
+        }
+      }
+    };
+    collect(activePage.nodes);
+
+    if (matching.length > 0) {
+      set({ selectedIds: matching });
+    }
+  },
+
+  selectSameFont: () => {
+    const { document, selectedIds, findNode } = get();
+    if (selectedIds.length === 0) return;
+
+    const refText = selectedIds
+      .map((id) => findNode(id))
+      .find((n): n is TextNode => n !== null && n.type === 'text');
+    if (!refText) return;
+
+    const targetFont = refText.fontFamily;
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const matching: string[] = [];
+
+    const collect = (nodes: SceneNode[]) => {
+      for (const n of nodes) {
+        if (n.type === 'text' && (n as TextNode).fontFamily === targetFont) {
+          matching.push(n.id);
+        }
+        if (n.children && n.children.length > 0) {
+          collect(n.children);
+        }
+      }
+    };
+    collect(activePage.nodes);
+
+    if (matching.length > 0) {
+      set({ selectedIds: matching });
+    }
+  },
+
+  tidyUpSelection: (gap = 16) => {
+    const { document, selectedIds, findNode } = get();
+    if (selectedIds.length < 2) return;
+
+    const nodes = selectedIds
+      .map((id) => findNode(id))
+      .filter((n): n is SceneNode => n !== null);
+    if (nodes.length < 2) return;
+
+    history.push(document);
+
+    const minX = Math.min(...nodes.map((n) => n.x));
+    const minY = Math.min(...nodes.map((n) => n.y));
+    const maxX = Math.max(...nodes.map((n) => n.x + n.width));
+    const maxY = Math.max(...nodes.map((n) => n.y + n.height));
+
+    const sorted = [...nodes].sort((a, b) => {
+      if (Math.abs(a.y - b.y) > 20) return a.y - b.y;
+      return a.x - b.x;
+    });
+
+    const cols =
+      sorted.length <= 3
+        ? maxX - minX >= maxY - minY
+          ? sorted.length
+          : 1
+        : Math.ceil(Math.sqrt(sorted.length));
+
+    const deltaMap = new Map<string, { dx: number; dy: number }>();
+    let curY = minY;
+
+    for (let rowStart = 0; rowStart < sorted.length; rowStart += cols) {
+      const rowItems = sorted.slice(rowStart, rowStart + cols);
+      let curX = minX;
+      let rowMaxH = 0;
+
+      for (const item of rowItems) {
+        const dx = Math.round(curX - item.x);
+        const dy = Math.round(curY - item.y);
+        deltaMap.set(item.id, { dx, dy });
+        curX += item.width + gap;
+        rowMaxH = Math.max(rowMaxH, item.height);
+      }
+
+      curY += rowMaxH + gap;
+    }
+
+    const shiftSubtree = (node: SceneNode, dx: number, dy: number): SceneNode =>
+      ({
+        ...node,
+        x: node.x + dx,
+        y: node.y + dy,
+        children: node.children
+          ? node.children.map((c) => shiftSubtree(c, dx, dy))
+          : undefined,
+      } as SceneNode);
+
+    const applyShifts = (list: SceneNode[]): SceneNode[] => {
+      return list.map((n) => {
+        const delta = deltaMap.get(n.id);
+        if (delta) {
+          return shiftSubtree(n, delta.dx, delta.dy);
+        }
+        if (n.children && n.children.length > 0) {
+          return { ...n, children: applyShifts(n.children) };
+        }
+        return n;
+      });
+    };
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: applyShifts(p.nodes) } : p
+    );
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  pasteOverSelection: () => {
+    const { clipboard, selectedIds, findNode, pasteAt } = get();
+    if (clipboard.length === 0 || selectedIds.length === 0) return;
+
+    const target = findNode(selectedIds[0]);
+    if (!target) return;
+
+    pasteAt(target.x, target.y, target.parentId);
+  },
+
+  alignSelected: (alignment) => {
+    const { document, selectedIds, findNode } = get();
+    if (selectedIds.length === 0) return;
+
+    const nodes = selectedIds
+      .map((id) => findNode(id))
+      .filter((n): n is SceneNode => n !== null);
+    if (nodes.length === 0) return;
+
+    const parentNode =
+      nodes.length === 1 && nodes[0].parentId ? findNode(nodes[0].parentId) : null;
+    const posMap = AlignArrangeEngine.alignNodes(nodes, alignment, parentNode);
+    if (posMap.size === 0) return;
+
+    history.push(document);
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const nextNodes = applyPositionMapToNodes(activePage.nodes, posMap);
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: nextNodes } : p
+    );
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  distributeSelected: (axis) => {
+    const { document, selectedIds, findNode } = get();
+    if (selectedIds.length < 3) return;
+
+    const nodes = selectedIds
+      .map((id) => findNode(id))
+      .filter((n): n is SceneNode => n !== null);
+    if (nodes.length < 3) return;
+
+    const posMap = AlignArrangeEngine.distributeNodes(nodes, axis);
+    if (posMap.size === 0) return;
+
+    history.push(document);
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const nextNodes = applyPositionMapToNodes(activePage.nodes, posMap);
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: nextNodes } : p
+    );
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  tidyUpSelected: () => {
+    const { document, selectedIds, findNode } = get();
+    if (selectedIds.length < 2) return;
+
+    const nodes = selectedIds
+      .map((id) => findNode(id))
+      .filter((n): n is SceneNode => n !== null);
+    if (nodes.length < 2) return;
+
+    const posMap = AlignArrangeEngine.tidyUpNodes(nodes);
+    if (posMap.size === 0) return;
+
+    history.push(document);
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const nextNodes = applyPositionMapToNodes(activePage.nodes, posMap);
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: nextNodes } : p
+    );
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  roundToPixelsSelected: () => {
+    const { document, selectedIds, findNode } = get();
+    if (selectedIds.length === 0) return;
+
+    const nodes = selectedIds
+      .map((id) => findNode(id))
+      .filter((n): n is SceneNode => n !== null);
+    if (nodes.length === 0) return;
+
+    const rectMap = AlignArrangeEngine.roundToPixels(nodes);
+    if (rectMap.size === 0) return;
+
+    history.push(document);
+    const applyRounded = (list: SceneNode[]): SceneNode[] =>
+      list.map((n) => {
+        const rect = rectMap.get(n.id);
+        if (rect) {
+          const shifted = shiftNodeSubtree(n, rect.x - n.x, rect.y - n.y);
+          return { ...shifted, width: rect.width, height: rect.height } as SceneNode;
+        }
+        if (n.children && n.children.length > 0) {
+          return { ...n, children: applyRounded(n.children) };
+        }
+        return n;
+      });
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const nextNodes = applyRounded(activePage.nodes);
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: nextNodes } : p
+    );
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  swapFrameOrientation: () => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    const selectedSet = new Set(selectedIds);
+    let swapped = false;
+
+    const swapInList = (list: SceneNode[]): SceneNode[] =>
+      list.map((n) => {
+        if (selectedSet.has(n.id) && n.type === 'frame') {
+          swapped = true;
+          return { ...n, width: n.height, height: n.width } as FrameNode;
+        }
+        if (n.children && n.children.length > 0) {
+          return { ...n, children: swapInList(n.children) };
+        }
+        return n;
+      });
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const nextNodes = swapInList(activePage.nodes);
+    if (!swapped) return;
+
+    history.push(document);
+    const processedNodes = AutoLayoutEngine.runPageLayoutPass(nextNodes);
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: processedNodes } : p
+    );
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  navigateFrame: (direction) => {
+    const { document, selectedIds, viewport, showLeftSidebar, showRightInspector } = get();
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const frames = activePage.nodes.filter((n) => n.type === 'frame');
+    if (frames.length === 0) return;
+
+    const currentIdx = frames.findIndex((f) => selectedIds.includes(f.id));
+    let targetIdx: number;
+    if (currentIdx === -1) {
+      targetIdx = direction === 'next' ? 0 : frames.length - 1;
+    } else {
+      targetIdx =
+        direction === 'next'
+          ? (currentIdx + 1) % frames.length
+          : (currentIdx - 1 + frames.length) % frames.length;
+    }
+
+    const targetFrame = frames[targetIdx];
+    const screenW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const screenH = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const leftOffset = showLeftSidebar ? 246 : 0;
+    const rightOffset = showRightInspector ? 280 : 0;
+    const visibleCenterX = leftOffset + (screenW - leftOffset - rightOffset) / 2;
+    const visibleCenterY = screenH / 2;
+
+    const cx = targetFrame.x + targetFrame.width / 2;
+    const cy = targetFrame.y + targetFrame.height / 2;
+
+    set({
+      selectedIds: [targetFrame.id],
+      viewport: {
+        ...viewport,
+        panX: visibleCenterX - cx * viewport.zoom,
+        panY: visibleCenterY - cy * viewport.zoom,
+      },
+    });
+  },
+
+  navigatePage: (direction) => {
+    const { document } = get();
+    if (document.pages.length <= 1) return;
+
+    const currentIdx = document.pages.findIndex((p) => p.id === document.activePageId);
+    const safeIdx = currentIdx === -1 ? 0 : currentIdx;
+    const nextIdx =
+      direction === 'next'
+        ? (safeIdx + 1) % document.pages.length
+        : (safeIdx - 1 + document.pages.length) % document.pages.length;
+    const nextPage = document.pages[nextIdx];
+    if (nextPage.id === document.activePageId) return;
+
+    history.push(document);
+    set({
+      document: {
+        ...document,
+        activePageId: nextPage.id,
+        updatedAt: Date.now(),
+      },
+      selectedIds: [],
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
+  replaceSelectionColor: (oldHex, newHex) => {
+    const { document, selectedIds } = get();
+    if (selectedIds.length === 0) return;
+
+    const oldHexLower = oldHex.trim().toLowerCase();
+    const selectedSet = new Set(selectedIds);
+    let anyChanged = false;
+
+    const replaceInList = (list: SceneNode[]): SceneNode[] =>
+      list.map((n) => {
+        if (selectedSet.has(n.id)) {
+          const res = replaceColorInNodeSubtree(n, oldHexLower, newHex);
+          if (res.changed) anyChanged = true;
+          return res.node;
+        }
+        if (n.children && n.children.length > 0) {
+          return { ...n, children: replaceInList(n.children) };
+        }
+        return n;
+      });
+
+    const activePage = document.pages.find((p) => p.id === document.activePageId) || document.pages[0];
+    const nextNodes = replaceInList(activePage.nodes);
+    if (!anyChanged) return;
+
+    history.push(document);
+    const updatedPages = document.pages.map((p) =>
+      p.id === activePage.id ? { ...p, nodes: nextNodes } : p
+    );
+
+    set({
+      document: { ...document, updatedAt: Date.now(), pages: updatedPages },
+      isDirty: true,
+    });
+    get().triggerAutosave();
+  },
+
   triggerAutosave: async () => {
     const { document: docData } = get();
     set({ autosaveStatus: 'saving' });
@@ -2673,5 +4594,39 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       console.warn('Autosave failed:', err);
       set({ autosaveStatus: 'error' });
     }
+  },
+
+  restoreAutosaveDraft: async () => {
+    try {
+      let draftDoc: CanvasForgeDocument | null = null;
+      if (typeof window !== 'undefined' && window.electronAPI?.getAutosaveDraft) {
+        const res = await window.electronAPI.getAutosaveDraft();
+        if (res?.success && res.data && DocumentRecovery.validateDocumentIntegrity(res.data).valid) {
+          draftDoc = res.data as CanvasForgeDocument;
+        }
+      }
+      if (!draftDoc && typeof localStorage !== 'undefined') {
+        const rawDraft = localStorage.getItem('canvasforge_autosave_draft');
+        if (rawDraft) {
+          const parsed = ProjectSerialization.deserialize(rawDraft);
+          if (parsed.success && parsed.document && DocumentRecovery.validateDocumentIntegrity(parsed.document).valid) {
+            draftDoc = parsed.document;
+          }
+        }
+      }
+      if (!draftDoc) {
+        const snapshots = DocumentRecovery.getSnapshots();
+        if (snapshots.length > 0) {
+          draftDoc = DocumentRecovery.restoreSnapshot(snapshots[0].id);
+        }
+      }
+      if (draftDoc) {
+        get().loadProject(draftDoc);
+        return true;
+      }
+    } catch (e) {
+      console.warn('Failed to restore autosave draft:', e);
+    }
+    return false;
   },
 }));

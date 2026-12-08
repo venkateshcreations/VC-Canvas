@@ -170,33 +170,59 @@ describe('Design System Engine, UI Kits, and Dynamic Layer Tree', () => {
   });
 
   describe('UIKitsLibrary: Pre-built Vector UI Kits', () => {
-    it('provides all 5 core UI kits with rich definitions and component counts', () => {
+    it('provides all 10 UI kits (including macOS, shadcn/ui, Fintech, E-Commerce, AI Workspace) with workable components', () => {
       const allKits = UIKitsLibrary.getAllKits();
-      expect(allKits.length).toBe(5);
+      expect(allKits.length).toBe(10);
+
+      const expectedIds = [
+        'uikit_ios',
+        'uikit_material3',
+        'uikit_simple_ds',
+        'uikit_web_saas',
+        'uikit_wireframe',
+        'uikit_macos',
+        'uikit_shadcn',
+        'uikit_fintech',
+        'uikit_ecommerce',
+        'uikit_ai',
+      ];
+      for (const kitId of expectedIds) {
+        const kit = UIKitsLibrary.getKitById(kitId);
+        expect(kit).toBeDefined();
+        expect(kit!.components.length).toBeGreaterThanOrEqual(8);
+        expect(kit!.componentsCount).toBe(kit!.components.length);
+        for (const comp of kit!.components) {
+          const n1 = comp.createNode(100, 150);
+          const n2 = UIKitsLibrary.cloneComponentNodes(comp.createNode(300, 350));
+          expect(n1.id).not.toBe(n2.id);
+          expect(n1.x).toBe(100);
+          expect(n1.y).toBe(150);
+          expect(n2.x).toBe(300);
+          expect(n1.width).toBeGreaterThan(0);
+          expect(n1.height).toBeGreaterThan(0);
+        }
+      }
+
+      const totalComponents = allKits.reduce((sum, kit) => sum + kit.components.length, 0);
+      expect(totalComponents).toBeGreaterThanOrEqual(85);
 
       const iosKit = UIKitsLibrary.getKitById('uikit_ios');
-      expect(iosKit).toBeDefined();
       expect(iosKit?.name).toBe('iOS and iPadOS 27 UI Kit');
       expect(iosKit?.author).toBe('Apple Design Resources');
-      expect(iosKit?.componentsCount).toBe(199);
+      expect(iosKit?.componentsCount).toBe(iosKit?.components.length);
+      expect(iosKit?.components.length).toBeGreaterThanOrEqual(8);
       expect(iosKit?.category).toBe('ios');
 
       const m3Kit = UIKitsLibrary.getKitById('uikit_material3');
-      expect(m3Kit).toBeDefined();
       expect(m3Kit?.name).toBe('Material 3 Design Kit');
-      expect(m3Kit?.componentsCount).toBe(357);
+      expect(m3Kit?.componentsCount).toBe(m3Kit?.components.length);
+      expect(m3Kit?.components.length).toBeGreaterThanOrEqual(8);
       expect(m3Kit?.category).toBe('android');
 
       const sdsKit = UIKitsLibrary.getKitById('uikit_simple_ds');
-      expect(sdsKit).toBeDefined();
       expect(sdsKit?.name).toBe('Simple Design System');
-      expect(sdsKit?.componentsCount).toBe(1844);
-
-      const saasKit = UIKitsLibrary.getKitById('uikit_web_saas');
-      expect(saasKit).toBeDefined();
-
-      const wireframeKit = UIKitsLibrary.getKitById('uikit_wireframe');
-      expect(wireframeKit).toBeDefined();
+      expect(sdsKit?.componentsCount).toBe(sdsKit?.components.length);
+      expect(sdsKit?.components.length).toBeGreaterThanOrEqual(8);
     });
 
     it('creates fully-formed vector scene nodes for UI kit components', () => {

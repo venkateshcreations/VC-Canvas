@@ -1,5 +1,6 @@
 import {
   SceneNode,
+  FrameNode,
   RectangleNode,
   EllipseNode,
   PolygonNode,
@@ -99,9 +100,7 @@ export class ExportEngine {
     ctx.scale(scale, scale);
     ctx.translate(-minX, -minY);
 
-    for (const node of nodes) {
-      this.renderNodeRecursive(ctx, node);
-    }
+    this.renderNodeList(ctx, nodes);
 
     ctx.restore();
     return canvas;
@@ -128,6 +127,232 @@ export class ExportEngine {
   }
 
   /**
+   * Render a sibling node list with Figma-accurate non-destructive Layer Masking.
+   * A sibling with `isMask: true` clips all subsequent visible siblings until the next `isMask` or end of list.
+   */
+  private static renderNodeList(ctx: CanvasRenderingContext2D, nodes: SceneNode[]): void {
+    let i = 0;
+    while (i < nodes.length) {
+      const node = nodes[i];
+      if (!node.visible) {
+        i++;
+        continue;
+      }
+
+      if (node.isMask) {
+        const maskedSiblings: SceneNode[] = [];
+        let j = i + 1;
+        while (j < nodes.length && !nodes[j].isMask) {
+          if (nodes[j].visible) {
+            maskedSiblings.push(nodes[j]);
+          }
+          j++;
+        }
+
+        if (maskedSiblings.length > 0 && typeof document !== 'undefined') {
+          this.renderMaskedScope(ctx, node, maskedSiblings);
+        } else if (node.maskType === 'alpha' || node.maskType === 'luminance') {
+          this.renderNodeRecursive(ctx, node);
+        }
+        i = j;
+        continue;
+      }
+
+      this.renderNodeRecursive(ctx, node);
+      i++;
+    }
+  }
+
+  /**
+   * Render a mask node + its masked siblings using offscreen compositing.
+   * Supports Vector, Alpha, and Luminance masks across all node types.
+   */
+  private static renderMaskedScope(
+    ctx: CanvasRenderingContext2D,
+    maskNode: SceneNode,
+    maskedSiblings: SceneNode[]
+  ): void {
+    const pixelW = ctx.canvas.width;
+    const pixelH = ctx.canvas.height;
+    if (pixelW <= 0 || pixelH <= 0) return;
+
+    const currentTransform = ctx.getTransform();
+
+    const contentCanvas = document.createElement('canvas');
+    contentCanvas.width = pixelW;
+    contentCanvas.height = pixelH;
+    const contentCtx = contentCanvas.getContext('2d');
+
+    const maskCanvas = document.createElement('canvas');
+    maskCanvas.width = pixelW;
+    maskCanvas.height = pixelH;
+    const maskCtx = maskCanvas.getContext('2d');
+
+    if (!contentCtx || !maskCtx) {
+      for (const sib of maskedSiblings) {
+        this.renderNodeRecursive(ctx, sib);
+      }
+      return;
+    }
+
+    // 1. Render masked content onto contentCanvas with identical transform
+    contentCtx.setTransform(currentTransform);
+    for (const sib of maskedSiblings) {
+      this.renderNodeRecursive(contentCtx, sib);
+    }
+
+    // 2. Render mask silhouette onto maskCanvas
+    maskCtx.setTransform(currentTransform);
+    const maskType = maskNode.maskType || 'vector';
+
+    if (maskType === 'vector') {
+      this.renderVectorMaskSilhouette(maskCtx, maskNode);
+    } else {
+      this.renderNodeRecursive(maskCtx, maskNode);
+      if (maskType === 'luminance') {
+        const imgData = maskCtx.getImageData(0, 0, pixelW, pixelH);
+        const data = imgData.data;
+        for (let p = 0; p < data.length; p += 4) {
+          const a = data[p + 3];
+          if (a === 0) continue;
+          const lum = 0.2126 * data[p] + 0.7152 * data[p + 1] + 0.0722 * data[p + 2];
+          data[p + 3] = Math.round((lum / 255) * a);
+        }
+        maskCtx.putImageData(imgData, 0, 0);
+      }
+    }
+
+    // 3. Clip contentCanvas by maskCanvas using destination-in
+    contentCtx.save();
+    contentCtx.setTransform(1, 0, 0, 1, 0, 0);
+    contentCtx.globalCompositeOperation = 'destination-in';
+    contentCtx.drawImage(maskCanvas, 0, 0);
+    contentCtx.restore();
+
+    // 4. Composite masked result onto main canvas in device-pixel space
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(contentCanvas, 0, 0);
+    ctx.restore();
+  }
+
+  /**
+   * Render a node's solid opaque silhouette for Vector Masking (ignores fill opacity).
+   */
+  private static renderVectorMaskSilhouette(ctx: CanvasRenderingContext2D, node: SceneNode): void {
+    ctx.save();
+    if (node.rotation) {
+      const cx = node.x + node.width / 2;
+      const cy = node.y + node.height / 2;
+      ctx.translate(cx, cy);
+      ctx.rotate((node.rotation * Math.PI) / 180);
+      ctx.translate(-cx, -cy);
+    }
+
+    const solidMaskFill = [
+      { id: '__mask__', type: 'solid' as const, color: '#000000', opacity: 1, visible: true },
+    ];
+
+    if (
+      node.type === 'group' ||
+      node.type === 'frame' ||
+      node.type === 'component' ||
+      node.type === 'instance'
+    ) {
+      if (node.type === 'frame') {
+        const frame = node as FrameNode;
+        ctx.beginPath();
+        const r = frame.cornerRadius;
+        if (Array.isArray(r) && typeof ctx.roundRect === 'function') {
+          ctx.roundRect(frame.x, frame.y, frame.width, frame.height, r);
+        } else if (typeof r === 'number' && r > 0 && typeof ctx.roundRect === 'function') {
+          ctx.roundRect(frame.x, frame.y, frame.width, frame.height, r);
+        } else {
+          ctx.rect(frame.x, frame.y, frame.width, frame.height);
+        }
+        ctx.fillStyle = '#000000';
+        ctx.fill();
+      } else if (node.children && node.children.length > 0) {
+        for (const child of node.children) {
+          if (child.visible) {
+            this.renderVectorMaskSilhouette(ctx, child);
+          }
+        }
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (node.type === 'image') {
+      this.renderNodeRecursive(ctx, { ...node, opacity: 1 });
+      ctx.restore();
+      return;
+    }
+
+    const maskedNode: SceneNode = {
+      ...node,
+      opacity: 1,
+      fills: solidMaskFill,
+      strokes: [],
+      effects: [],
+    } as SceneNode;
+
+    this.renderNodeRecursive(ctx, maskedNode);
+    ctx.restore();
+  }
+
+  /**
+   * Apply fills (solid, linear/radial gradient with sorted stops, image) and strokes with fill.opacity parity
+   */
+  private static renderNodeFillsAndStrokes(
+    ctx: CanvasRenderingContext2D,
+    node: SceneNode,
+    fallbackBg?: string
+  ): void {
+    const fills = node.fills || [];
+    if (fills.length > 0) {
+      for (const fill of fills) {
+        if (!fill.visible) continue;
+        if (fill.type === 'image' && fill.imageUrl) {
+          VectorShapeRenderer.drawImageFill(
+            ctx,
+            fill.imageUrl,
+            node.x,
+            node.y,
+            node.width,
+            node.height,
+            fill.opacity ?? 1
+          );
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = ctx.globalAlpha * (fill.opacity ?? 1);
+        ctx.fillStyle = PaintEffectsEngine.getFillStyle(
+          ctx,
+          fill,
+          node.x,
+          node.y,
+          node.width,
+          node.height
+        );
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (fallbackBg) {
+      ctx.fillStyle = fallbackBg;
+      ctx.fill();
+    }
+
+    for (const stroke of node.strokes || []) {
+      if (!stroke.visible || stroke.width <= 0) continue;
+      ctx.save();
+      PaintEffectsEngine.applyStroke(ctx, stroke);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  /**
    * Recursively draw node hierarchy onto canvas context
    */
   private static renderNodeRecursive(ctx: CanvasRenderingContext2D, node: SceneNode): void {
@@ -135,6 +360,14 @@ export class ExportEngine {
 
     ctx.save();
     ctx.globalAlpha = node.opacity ?? 1;
+
+    if (node.blendMode) {
+      ctx.globalCompositeOperation = PaintEffectsEngine.mapBlendMode(node.blendMode);
+    }
+
+    if (node.effects && node.effects.length > 0) {
+      PaintEffectsEngine.applyEffects(ctx, node.effects);
+    }
 
     // Apply rotation
     if (node.rotation) {
@@ -158,21 +391,7 @@ export class ExportEngine {
           ctx.rect(rect.x, rect.y, rect.width, rect.height);
         }
 
-        // Fills
-        for (const fill of rect.fills || []) {
-          if (fill.visible && fill.color) {
-            ctx.fillStyle = fill.color;
-            ctx.fill();
-          }
-        }
-        // Strokes
-        for (const stroke of rect.strokes || []) {
-          if (stroke.visible && stroke.width > 0) {
-            ctx.strokeStyle = stroke.color;
-            ctx.lineWidth = stroke.width;
-            ctx.stroke();
-          }
-        }
+        this.renderNodeFillsAndStrokes(ctx, rect);
         break;
       }
 
@@ -182,25 +401,13 @@ export class ExportEngine {
         ctx.ellipse(
           ell.x + ell.width / 2,
           ell.y + ell.height / 2,
-          ell.width / 2,
-          ell.height / 2,
+          Math.max(0, ell.width / 2),
+          Math.max(0, ell.height / 2),
           0,
           0,
           Math.PI * 2
         );
-        for (const fill of ell.fills || []) {
-          if (fill.visible && fill.color) {
-            ctx.fillStyle = fill.color;
-            ctx.fill();
-          }
-        }
-        for (const stroke of ell.strokes || []) {
-          if (stroke.visible && stroke.width > 0) {
-            ctx.strokeStyle = stroke.color;
-            ctx.lineWidth = stroke.width;
-            ctx.stroke();
-          }
-        }
+        this.renderNodeFillsAndStrokes(ctx, ell);
         break;
       }
 
@@ -259,44 +466,27 @@ export class ExportEngine {
           ctx.rect(node.x, node.y, node.width, node.height);
         }
 
-        // Fills
-        if (node.fills && node.fills.length > 0) {
-          for (const fill of node.fills) {
-            if (!fill.visible) continue;
-            if (fill.color) {
-              ctx.fillStyle = fill.color;
-              ctx.fill();
-            }
-          }
-        } else if (fn.backgroundColor) {
-          ctx.fillStyle = fn.backgroundColor;
-          ctx.fill();
-        }
-
-        // Strokes
-        if (node.strokes && node.strokes.length > 0) {
-          for (const stroke of node.strokes) {
-            if (!stroke.visible || stroke.width <= 0) continue;
-            ctx.strokeStyle = stroke.color || '#000000';
-            ctx.lineWidth = stroke.width || 1;
-            ctx.stroke();
-          }
-        }
+        this.renderNodeFillsAndStrokes(ctx, node, fn.backgroundColor);
         break;
       }
     }
 
-    // Children rendering
+    // Children rendering with Layer Masking support
     if (node.children && node.children.length > 0) {
       if ((node as any).clipContent) {
         ctx.save();
         ctx.beginPath();
-        ctx.rect(node.x, node.y, node.width, node.height);
+        const cr = (node as any).cornerRadius;
+        if (typeof cr === 'number' && cr > 0 && typeof ctx.roundRect === 'function') {
+          ctx.roundRect(node.x, node.y, node.width, node.height, cr);
+        } else if (Array.isArray(cr) && typeof ctx.roundRect === 'function') {
+          ctx.roundRect(node.x, node.y, node.width, node.height, cr);
+        } else {
+          ctx.rect(node.x, node.y, node.width, node.height);
+        }
         ctx.clip();
       }
-      for (const child of node.children) {
-        this.renderNodeRecursive(ctx, child);
-      }
+      this.renderNodeList(ctx, node.children);
       if ((node as any).clipContent) {
         ctx.restore();
       }
@@ -508,6 +698,53 @@ export class ExportEngine {
 
     const pdfBinary = this.generatePDF14Binary(pageImages);
     return new Blob([pdfBinary as any], { type: 'application/pdf' });
+  }
+
+  /**
+   * Export multiple frames/artboards into a single multi-page PDF document
+   */
+  static async exportAllFramesToPDF(frames: SceneNode[]): Promise<Blob> {
+    if (!frames || frames.length === 0) {
+      throw new Error('No frames provided for PDF export');
+    }
+    return this.exportToPDF(frames);
+  }
+
+  /**
+   * Batch export multiple nodes/frames individually in the specified format
+   */
+  static async exportBatchNodes(
+    nodes: SceneNode[],
+    format: ExportFormat,
+    scale = 1,
+    transparent = false
+  ): Promise<{ name: string; blob: Blob }[]> {
+    const results: { name: string; blob: Blob }[] = [];
+
+    for (const node of nodes) {
+      const sanitized = (node.name || 'export').replace(/[^a-zA-Z0-9_-]/g, '_');
+      if (format === 'svg') {
+        const svgString = this.exportToSVG(node);
+        results.push({
+          name: `${sanitized}.svg`,
+          blob: new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' }),
+        });
+      } else if (format === 'pdf') {
+        const blob = await this.exportToPDF([node]);
+        results.push({ name: `${sanitized}.pdf`, blob });
+      } else if (format === 'jpg') {
+        const blob = await this.exportToJPG(node, scale);
+        results.push({ name: `${sanitized}@${scale}x.jpg`, blob });
+      } else if (format === 'webp') {
+        const blob = await this.exportToWebP(node, scale);
+        results.push({ name: `${sanitized}@${scale}x.webp`, blob });
+      } else {
+        const blob = await this.exportToPNG(node, scale, transparent);
+        results.push({ name: `${sanitized}@${scale}x.png`, blob });
+      }
+    }
+
+    return results;
   }
 
   /**

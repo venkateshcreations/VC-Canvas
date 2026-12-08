@@ -77,6 +77,7 @@ export type SizingMode = 'fixed' | 'hug' | 'fill';
 export type TriggerType =
   | 'click'
   | 'hover'
+  | 'while-hover'
   | 'drag'
   | 'mouse-enter'
   | 'mouse-leave'
@@ -92,17 +93,29 @@ export type ActionType =
   | 'close-overlay'
   | 'scroll-to'
   | 'back'
-  | 'open-link';
+  | 'open-link'
+  | 'set-variable'
+  | 'conditional';
 
 export type TransitionType =
   | 'instant'
   | 'dissolve'
   | 'smart-animate'
+  | 'move-in'
+  | 'move-out'
   | 'slide-in'
   | 'slide-out'
   | 'push';
 
-export type TransitionEasing = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'bouncy';
+export type TransitionEasing =
+  | 'linear'
+  | 'ease-in'
+  | 'ease-out'
+  | 'ease-in-out'
+  | 'gentle'
+  | 'quick'
+  | 'bouncy'
+  | 'slow';
 
 export interface PrototypeInteraction {
   id: string;
@@ -115,8 +128,23 @@ export interface PrototypeInteraction {
   duration: number; // in milliseconds, default 300
   easing: TransitionEasing;
   direction?: 'right' | 'left' | 'up' | 'down';
-  overlayPosition?: 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'manual';
+  delay?: number; // after-delay wait ms (separate from animation duration)
+  keyTrigger?: string; // specific key for key-press trigger (e.g. 'Enter', 'Space', 'ArrowRight')
+  overlayPosition?:
+    | 'center'
+    | 'top-left'
+    | 'top-center'
+    | 'top-right'
+    | 'bottom-left'
+    | 'bottom-center'
+    | 'bottom-right'
+    | 'manual';
   closeOnClickOutside?: boolean;
+  overlayBackdropOpacity?: number; // 0 to 1
+  preserveScrollPosition?: boolean;
+  resetOnLeave?: boolean;
+  variableName?: string;
+  variableValue?: string | number | boolean;
   offset?: { x: number; y: number };
   url?: string;
 }
@@ -124,6 +152,15 @@ export interface PrototypeInteraction {
 export interface Constraints {
   horizontal: 'left' | 'center' | 'right' | 'scale' | 'left-right';
   vertical: 'top' | 'center' | 'bottom' | 'scale' | 'top-bottom';
+}
+
+export type MaskType = 'vector' | 'alpha' | 'luminance';
+
+export interface ExportPreset {
+  id: string;
+  format: 'png' | 'jpg' | 'webp' | 'svg' | 'pdf';
+  scale: number;
+  suffix?: string;
 }
 
 export interface BaseNode {
@@ -139,6 +176,9 @@ export interface BaseNode {
   blendMode?: BlendMode;
   visible: boolean;
   locked: boolean;
+  isMask?: boolean;
+  maskType?: MaskType;
+  exportSettings?: ExportPreset[];
   fills: PaintStyle[];
   strokes: StrokeStyle[];
   effects: EffectStyle[];
@@ -147,6 +187,7 @@ export interface BaseNode {
 
   // Prototype Interactions
   interactions?: PrototypeInteraction[];
+  scrollBehavior?: 'scrolls' | 'fixed' | 'sticky';
 
   // Responsive Constraints & Sizing
   constraints?: Constraints;
@@ -184,6 +225,7 @@ export interface FrameNode extends BaseNode {
   clipContent: boolean;
   children: SceneNode[];
   isArtboard?: boolean;
+  showLabel?: boolean;
   cornerRadius?: number | [number, number, number, number];
 
   // Auto Layout Properties
@@ -193,6 +235,7 @@ export interface FrameNode extends BaseNode {
   padding?: number | [number, number, number, number]; // [top, right, bottom, left]
   primaryAxisAlign?: PrimaryAxisAlign;
   counterAxisAlign?: CounterAxisAlign;
+  overflowScrolling?: 'none' | 'vertical' | 'horizontal' | 'both';
 }
 
 export interface GroupNode extends BaseNode {

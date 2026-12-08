@@ -1,60 +1,50 @@
-# CanvasForge Studio
+# VC-Canvas Studio
 
 <p align="center">
-  <strong>Professional, Offline-First Figma-Class Desktop Design Platform for Windows</strong>
+  <strong>Offline-First Vector Design Suite &amp; AI-Native Prototyping Engine for Desktop</strong>
+</p>
+
+<p align="center">
+  <a href="https://venkateshcreations.github.io/VC-Canvas/">Live Showcase</a> •
+  <a href="https://venkateshcreations.github.io/portfolio/">Creator Portfolio</a> •
+  <a href="LICENSE">MIT License</a>
 </p>
 
 ---
 
-## 🚀 Overview
+## Overview
 
-**CanvasForge Studio** is a modern, standalone vector graphics, responsive UI layout, interactive prototyping, and MCP-extensible design platform built specifically for Windows 10 and 11 desktop environments.
+**VC-Canvas Studio** is an open-source, offline-first vector design, responsive UI layout, interactive prototyping, and Model Context Protocol (MCP) design platform built with Electron, React, TypeScript, and HTML5 Canvas.
 
-Unlike cloud-dependent SaaS alternatives, CanvasForge Studio is **100% offline-first**: all documents, assets, and design histories remain strictly on your local machine with zero telemetry, zero mandatory cloud accounts, and zero subscription walls.
-
----
-
-## ✨ Core Highlights & Features
-
-- **Infinite High-DPI Canvas**: Hardware-accelerated HTML5 2D Canvas with sub-pixel rendering and 2D Quadtree spatial culling (`SpatialIndex.ts`), maintaining smooth 60 FPS viewport navigation across 10,000+ objects.
-- **Precision Vector & Shape Tools**: Vector Pen with cubic Bézier tangent handles, smoothed freehand Pencil with automated simplification, Rectangles, Ellipses, Stars, Polygons, Lines, Arrows, and multiline Typography.
-- **Advanced Styling Engine**: Multiple solid and multi-stop gradient fills (linear/radial), inside/center/outside strokes (solid/dashed/dotted), drop & inner shadows, layer blur, and 11 blend modes.
-- **Flexbox Auto Layout**: Algorithmic CSS-flex layout engine supporting horizontal/vertical stacking, flex wrapping, 4-sided padding, gap distribution, alignment, and device presets (iPhone 16 Pro, iPad Pro, Desktop 1080p, Apple Watch).
-- **Design Systems & Components**: Master components (`ComponentNode`), linked instances with non-destructive property overrides, variant matrices, and global design token managers (colors, typography, spacing, radii).
-- **Interactive Prototyping**: Connect frames with interactive Bézier noodles, configure triggers (`On Click`, `Hover`, `Drag`), transitions (`Slide`, `Dissolve`), and present in a distraction-free fullscreen presentation viewer (<kbd>Ctrl+P</kbd>).
-- **Multi-Format Export**: Production-ready raster rendering (PNG 1x-4x with transparency, JPG quality control, WebP), clean SVG vector export, binary PDF-1.4 generation, and CSS / Tailwind code token extraction.
-- **Model Context Protocol (MCP) Command Center**: Full JSON-RPC 2.0 runtime supporting both local STDIO child processes and streaming HTTP/SSE servers with dynamic tool discovery and zero artificial execution quotas (<kbd>Ctrl+M</kbd>).
-- **AI Design Assistant**: Natural language UI generation, lo-fi wireframing, design & WCAG accessibility auditing, and natural language editing integrated directly with document undo history (<kbd>Ctrl+J</kbd>).
-- **Sandboxed Plugin Ecosystem**: Isolated iframe sandbox runtime with the official `canvasforge` SDK, permission management, and built-in vector icons, placeholder copy, and contrast inspectors.
-- **Design-to-Code & Accessibility**: One-click generation of typed React TSX components, Tailwind CSS classes, semantic HTML/CSS, WCAG 2.1 Level AA/AAA contrast checks, touch target audits, and SVG optimization.
+All documents (`.vccanvas`), design tokens, components, and version histories remain strictly on your local machine — with zero mandatory cloud accounts, zero telemetry, and zero subscription walls.
 
 ---
 
-## 📦 Windows Installation & Executables
+## Core Features
 
-CanvasForge Studio is pre-built for Windows 10 and 11 (x64):
-
-| Package Target | Location | Description |
-|---|---|---|
-| **Windows NSIS Installer** | [`release/CanvasForge Studio Setup 1.0.0.exe`](file:///release/CanvasForge%20Studio%20Setup%201.0.0.exe) | Standard Windows setup installer with desktop & start menu shortcuts |
-| **Portable Executable** | [`release/CanvasForge Studio 1.0.0.exe`](file:///release/CanvasForge%20Studio%201.0.0.exe) | Zero-install standalone executable; run directly from USB or local drive |
-| **Unpacked Distribution** | [`release/win-unpacked/CanvasForge Studio.exe`](file:///release/win-unpacked/CanvasForge%20Studio.exe) | Unpacked executable bundle for development and testing |
+- **Infinite High-DPI Canvas**: Hardware-accelerated HTML5 2D Canvas with Quadtree spatial indexing, smart guides, rulers, snapping, and smooth 60 FPS navigation.
+- **Precision Vector & Shape Tools**: Pen tool with cubic Bézier handles, freehand Pencil, Rectangles, Ellipses, Stars, Polygons, Lines, Arrows, Boolean operations, and Layer Masking (`Vector`, `Alpha`, `Luminance`).
+- **Styling & Design Systems**: Multi-stop linear/radial gradients, inside/center/outside strokes, drop & inner shadows, blend modes, master Components with Variants & overrides, and global Design Tokens.
+- **Flexbox Auto Layout**: Horizontal, vertical, and grid auto-layout with padding, gap, alignment, hug/fill/fixed sizing, and device frame presets.
+- **Interactive Prototyping**: Visual flow connections (`On Click`, `Hover`, `Drag`), transitions (`Instant`, `Dissolve`, `Slide In`, `Smart Animate`), overlays, and fullscreen Presentation Mode (`Ctrl+P`).
+- **8 Built-in Vertical Templates**: Ready-to-explore multi-screen interactive templates across FinTech, SaaS, E-Commerce, Healthcare, Travel, Food Delivery, EdTech, and AI Workspace (`File -> Open Template`).
+- **Model Context Protocol (MCP) Command Center**: Native JSON-RPC 2.0 MCP integration supporting local STDIO and HTTP/SSE servers plus an offline/local/cloud AI Design Assistant.
+- **Multi-Format Export & Code Gen**: Export PNG (`1x`–`4x`), JPG, WebP, SVG, PDF, and React/Tailwind/CSS code.
 
 ---
 
-## 🛠️ Development & Building
+## Development & Building
 
 ### Prerequisites
 - Node.js 20+
 - pnpm 9+ or 10+
-- Windows 10/11
 
 ### Installation
 ```powershell
 pnpm install
 ```
 
-### Running Development Server
+### Running Locally
 ```powershell
 # Web dev mode (Vite)
 pnpm run dev
@@ -63,44 +53,60 @@ pnpm run dev
 pnpm run dev:desktop
 ```
 
-### Running Automated Test Suite
+### Running Tests & Typecheck
 ```powershell
 pnpm test
+pnpm run build
 ```
 
-### Production Build & Packaging
+### Windows Packaging
 ```powershell
-# Compile TypeScript and Vite production bundle
-pnpm run build
-
-# Package unpacked Windows executable
+# Package unpacked Windows app
 pnpm run pack
 
-# Package full Windows NSIS installer and portable executable
+# Build Windows NSIS installer & portable executable into release/
 pnpm run dist:win
 ```
 
 ---
 
-## 📚 Documentation Index
+## Built-in Vertical Templates (`templates/`)
 
-- 📖 **[User Guide](docs/USER_GUIDE.md)**: In-depth manual covering all tools, properties, auto layout, prototyping, and export.
-- ⌨️ **[Keyboard Shortcuts Reference](docs/KEYBOARD_SHORTCUTS.md)**: Full cheat sheet of keyboard accelerators.
-- 🤖 **[Model Context Protocol (MCP) Integration Guide](docs/MCP_INTEGRATION_GUIDE.md)**: Technical guide for writing and connecting local and remote MCP servers.
-- 🔌 **[Plugin Developer Guide](docs/PLUGIN_DEVELOPER_GUIDE.md)**: Architecture, SDK methods, permissions, and plugin development tutorial.
-- 🔧 **[Troubleshooting & Diagnostics](docs/TROUBLESHOOTING.md)**: Hardware acceleration flags, disaster recovery, and diagnostic steps.
-- 🏛️ **[Technical Architecture Reference](docs/ARCHITECTURE.md)**: Subsystem topologies, Quadtree spatial index, state store, and rendering pipeline.
-
----
-
-## 📁 Sample Projects & Templates
-
-Explore pre-configured `.canvasforge` project files in the `templates/` directory:
-- [`templates/SaaS_Landing_Page.canvasforge`](templates/SaaS_Landing_Page.canvasforge) — Responsive landing page with hero, pricing tiers, badges, and auto layout.
-- [`templates/Mobile_Design_System.canvasforge`](templates/Mobile_Design_System.canvasforge) — Mobile buttons, text input fields, and UI atoms.
-- [`templates/ECommerce_Dashboard.canvasforge`](templates/ECommerce_Dashboard.canvasforge) — Metric stat cards, revenue charts, and KPI widgets.
+| Template | Vertical | Screens |
+|---|---|---|
+| [`templates/FinTech_Mobile_App.vccanvas`](templates/FinTech_Mobile_App.vccanvas) | FinTech Mobile | 4 screens |
+| [`templates/SaaS_Analytics_Pro.vccanvas`](templates/SaaS_Analytics_Pro.vccanvas) | SaaS Dashboard | 3 screens |
+| [`templates/ECommerce_Checkout_Flow.vccanvas`](templates/ECommerce_Checkout_Flow.vccanvas) | E-Commerce | 3 screens |
+| [`templates/HealthCare_Patient_Portal.vccanvas`](templates/HealthCare_Patient_Portal.vccanvas) | Healthcare | 3 screens |
+| [`templates/Travel_Booking_App.vccanvas`](templates/Travel_Booking_App.vccanvas) | Travel | 3 screens |
+| [`templates/FoodDelivery_App.vccanvas`](templates/FoodDelivery_App.vccanvas) | Food Delivery | 3 screens |
+| [`templates/EdTech_Course_Platform.vccanvas`](templates/EdTech_Course_Platform.vccanvas) | EdTech | 3 screens |
+| [`templates/AI_Workspace_Studio.vccanvas`](templates/AI_Workspace_Studio.vccanvas) | AI Studio | 3 screens |
 
 ---
 
-## 📜 License
-CanvasForge Studio is released under the **MIT License**.
+## Documentation
+
+- [User Guide](docs/USER_GUIDE.md)
+- [Keyboard Shortcuts](docs/KEYBOARD_SHORTCUTS.md)
+- [MCP Integration Guide](docs/MCP_INTEGRATION_GUIDE.md)
+- [Plugin Developer Guide](docs/PLUGIN_DEVELOPER_GUIDE.md)
+- [Architecture Reference](docs/ARCHITECTURE.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+
+---
+
+## Creator & Contact
+
+**Venkatesh Ammireddy**  
+*Creative UX Director · AI-Native UX Architect · Design Director*
+
+- **Portfolio & Contact**: [https://venkateshcreations.github.io/portfolio/](https://venkateshcreations.github.io/portfolio/)
+- **GitHub**: [@venkateshcreations](https://github.com/venkateshcreations)
+- **Marketing Showcase**: [https://venkateshcreations.github.io/VC-Canvas/](https://venkateshcreations.github.io/VC-Canvas/)
+
+---
+
+## License
+
+VC-Canvas Studio is open-source software licensed under the [MIT License](LICENSE).

@@ -1,26 +1,24 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Palette,
   Type,
-  Maximize2,
   Box,
   Layers,
   Download,
-  Upload,
   Check,
   Sparkles,
-  Copy,
   FileCode,
-  Share2,
-  Smartphone,
   Globe,
   Sliders,
-  ExternalLink,
+  Plus,
+  Wand2,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
-import { TokenManager, DEFAULT_DESIGN_TOKENS } from '../../core/tokens/TokenManager';
-import { DesignTokenLibrary, ColorToken, TypographyToken } from '../../core/document/types';
+import { TokenManager, DEFAULT_DESIGN_TOKENS, VariableModeLibrary } from '../../core/tokens/TokenManager';
+import { SceneNode } from '../../core/document/types';
 import { ExportEngine } from '../../core/export/ExportEngine';
 
 interface DesignSystemDialogProps {
@@ -28,14 +26,49 @@ interface DesignSystemDialogProps {
   onClose: () => void;
 }
 
+const findNodesByIds = (nodes: SceneNode[], ids: string[]): SceneNode[] => {
+  const result: SceneNode[] = [];
+  for (const node of nodes) {
+    if (ids.includes(node.id)) result.push(node);
+    if (node.children && node.children.length > 0) {
+      result.push(...findNodesByIds(node.children, ids));
+    }
+  }
+  return result;
+};
+
 export const DesignSystemDialog: React.FC<DesignSystemDialogProps> = ({ isOpen, onClose }) => {
-  const { document: doc, updateDesignTokens, addNode } = useDocumentStore();
+  const { document: doc, selectedIds, updateDesignTokens, updateNode } = useDocumentStore();
   const [activeTab, setActiveTab] = useState<'colors' | 'typography' | 'spacing' | 'components' | 'export'>('colors');
-  const [tokens, setTokens] = useState<DesignTokenLibrary>(() => doc.designTokens || DEFAULT_DESIGN_TOKENS);
+  const [tokens, setTokens] = useState<VariableModeLibrary>(
+    () => (doc.designTokens as VariableModeLibrary) || DEFAULT_DESIGN_TOKENS
+  );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [applySuccess, setApplySuccess] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [isAddingMode, setIsAddingMode] = useState(false);
+  const [newModeName, setNewModeName] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setTokens((doc.designTokens as VariableModeLibrary) || DEFAULT_DESIGN_TOKENS);
+    }
+  }, [isOpen, doc.designTokens]);
 
   if (!isOpen) return null;
+
+  const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
+  const modes = tokens.modes && tokens.modes.length > 0 ? tokens.modes : ['Light', 'Dark'];
+  const activeMode = tokens.activeMode || modes[0] || 'Light';
+
+  const showStatus = (msg: string) => {
+    setStatusMessage(msg);
+    setTimeout(() => setStatusMessage(null), 2400);
+  };
+
+  const getResolvedColor = (tokenId: string, fallback: string): string => {
+    return String(TokenManager.getTokenValueForMode(tokenId, fallback, activeMode, tokens.modeValues));
+  };
 
   const handleCopyCode = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -90,10 +123,184 @@ export const DesignSystemDialog: React.FC<DesignSystemDialogProps> = ({ isOpen, 
     setTimeout(() => setApplySuccess(false), 2500);
   };
 
+  const handleSwitchMode = (mode: string) => {
+    const next = TokenManager.switchDesignSystemMode(tokens, mode);
+    setTokens(next);
+    updateDesignTokens(next);
+    showStatus(`Switched to ${mode} mode`);
+  };
+
+  const handleAddMode = () => {
+    const trimmed = newModeName.trim();
+    if (!trimmed) return;
+    const next = TokenManager.switchDesignSystemMode(tokens, trimmed);
+    setTokens(next);
+    updateDesignTokens(next);
+    setNewModeName('');
+    setIsAddingMode(false);
+    showStatus(`Added "${trimmed}" mode`);
+  };
+
+  const handleColorModeValueChange = (tokenId: string, newColor: string) => {
+    const next = TokenManager.setTokenModeValue(tokens, activeMode, tokenId, newColor);
+    setTokens(next);
+    updateDesignTokens(next);
+  };
+
+  const handleApplyModeToCanvas = () => {
+    if (!activePage) return;
+    // Build a lookup from any known mode/base hex (lowercase) -> active mode's resolved color
+    const colorMap = new Map<string, string>();
+    tokens.colors.forEach((c) => {
+      const targetVal = getResolvedColor(c.id, c.value);
+      colorMap.set(c.value.trim().toLowerCase(), targetVal);
+      if (tokens.modeValues) {
+        Object.values(tokens.modeValues).forEach((m) => {
+          const v = m[c.id];
+          if (typeof v === 'string') {
+            colorMap.set(v.trim().toLowerCase(), targetVal);
+          }
+        });
+      }
+    });
+
+    let updatedCount = 0;
+    const walkAndApply = (nodes: SceneNode[]) => {
+      for (const node of nodes) {
+        let changed = false;
+        const updates: Partial<SceneNode> = {};
+
+        if (Array.isArray(node.fills) && node.fills.length > 0) {
+          const nextFills = node.fills.map((f) => {
+            if (f.type === 'solid' && f.color) {
+              const mapped = colorMap.get(f.color.trim().toLowerCase());
+              if (mapped && mapped.toLowerCase() !== f.color.trim().toLowerCase()) {
+                changed = true;
+                return { ...f, color: mapped };
+              }
+            }
+            return f;
+          });
+          if (changed) updates.fills = nextFills;
+        }
+
+        if (node.type === 'frame' && node.backgroundColor) {
+          const mappedBg = colorMap.get(node.backgroundColor.trim().toLowerCase());
+          if (mappedBg && mappedBg.toLowerCase() !== node.backgroundColor.trim().toLowerCase()) {
+            (updates as any).backgroundColor = mappedBg;
+            changed = true;
+          }
+        }
+
+        if (changed) {
+          updateNode(node.id, updates);
+          updatedCount++;
+        }
+
+        if (node.children && node.children.length > 0) {
+          walkAndApply(node.children);
+        }
+      }
+    };
+
+    walkAndApply(activePage.nodes);
+    showStatus(
+      updatedCount > 0
+        ? `Applied ${activeMode} mode to ${updatedCount} node${updatedCount === 1 ? '' : 's'}`
+        : `No matching canvas nodes for ${activeMode} mode`
+    );
+  };
+
+  const handleExtractFromCanvas = () => {
+    if (!activePage) return;
+    const prevCount = tokens.colors.length + tokens.typography.length + tokens.radii.length;
+    const extracted = TokenManager.extractDesignSystemFromNodes(activePage.nodes, tokens);
+    const nextCount = extracted.colors.length + extracted.typography.length + extracted.radii.length;
+    const added = nextCount - prevCount;
+    setTokens(extracted);
+    updateDesignTokens(extracted);
+    showStatus(added > 0 ? `Extracted ${added} new token${added === 1 ? '' : 's'} from canvas` : 'Canvas tokens already up to date');
+  };
+
+  const handleApplyColorToSelection = (colorHex: string, tokenName: string) => {
+    if (!activePage || selectedIds.length === 0) {
+      showStatus('Select node(s) on canvas first');
+      return;
+    }
+    const selectedNodes = findNodesByIds(activePage.nodes, selectedIds);
+    selectedNodes.forEach((node) => {
+      updateNode(node.id, TokenManager.applyColorToNodeUpdates(node, colorHex));
+    });
+    showStatus(`Applied "${tokenName}" to ${selectedNodes.length} node${selectedNodes.length === 1 ? '' : 's'}`);
+  };
+
+  const handleApplyTypographyToSelection = (typo: {
+    name: string;
+    fontFamily: string;
+    fontSize: number;
+    fontWeight: number | string;
+    lineHeight: number;
+  }) => {
+    if (!activePage || selectedIds.length === 0) {
+      showStatus('Select text node(s) on canvas first');
+      return;
+    }
+    const textNodes = findNodesByIds(activePage.nodes, selectedIds).filter((n) => n.type === 'text');
+    if (textNodes.length === 0) {
+      showStatus('Select at least one Text node');
+      return;
+    }
+    textNodes.forEach((node) => {
+      updateNode(node.id, {
+        fontFamily: typo.fontFamily,
+        fontSize: typo.fontSize,
+        fontWeight: typo.fontWeight,
+        lineHeight: typo.lineHeight,
+      } as Partial<SceneNode>);
+    });
+    showStatus(`Applied "${typo.name}" to ${textNodes.length} text node${textNodes.length === 1 ? '' : 's'}`);
+  };
+
+  const handleApplySpacingToSelection = (value: number, name: string) => {
+    if (!activePage || selectedIds.length === 0) {
+      showStatus('Select auto-layout frame(s) first');
+      return;
+    }
+    const autoLayoutFrames = findNodesByIds(activePage.nodes, selectedIds).filter(
+      (n) => n.type === 'frame' && n.layoutMode && n.layoutMode !== 'none'
+    );
+    if (autoLayoutFrames.length === 0) {
+      showStatus('Select an Auto-Layout frame');
+      return;
+    }
+    autoLayoutFrames.forEach((node) => {
+      updateNode(node.id, { itemSpacing: value } as Partial<SceneNode>);
+    });
+    showStatus(`Applied ${name} (${value}px) to ${autoLayoutFrames.length} frame${autoLayoutFrames.length === 1 ? '' : 's'}`);
+  };
+
+  const handleApplyRadiusToSelection = (value: number, name: string) => {
+    if (!activePage || selectedIds.length === 0) {
+      showStatus('Select shape or frame node(s) first');
+      return;
+    }
+    const targetNodes = findNodesByIds(activePage.nodes, selectedIds).filter(
+      (n) => n.type === 'rectangle' || n.type === 'frame'
+    );
+    if (targetNodes.length === 0) {
+      showStatus('Select a Rectangle or Frame');
+      return;
+    }
+    targetNodes.forEach((node) => {
+      updateNode(node.id, { cornerRadius: value } as Partial<SceneNode>);
+    });
+    showStatus(`Applied ${name} (${value}px) to ${targetNodes.length} node${targetNodes.length === 1 ? '' : 's'}`);
+  };
+
   // Generate Dev Documentation
   const generateMarkdownGuide = (): string => {
     return `# ${doc.name} · Design System Specification
-Generated by CanvasForge Studio Engine
+Generated by VC-Canvas Studio Engine
 
 ## 1. Color Palette Tokens
 | Token Name | Hex Value | Usage / Role |
@@ -155,7 +362,7 @@ ${ExportEngine.exportTokensToTailwind(tokens)}
 <body>
   <div class="container">
     <h1>${doc.name} · Design System Spec</h1>
-    <p class="lead">Interactive developer reference generated directly from CanvasForge Studio.</p>
+    <p class="lead">Interactive developer reference generated directly from VC-Canvas Studio.</p>
 
     <h2>Color Tokens</h2>
     <div class="grid">
@@ -193,8 +400,8 @@ ${ExportEngine.exportTokensToTailwind(tokens)}
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-      <div className="bg-[#18181b] border border-white/20 rounded-2xl w-full max-w-4xl h-[620px] flex flex-col shadow-2xl overflow-hidden select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-md bg-black/60 p-4 animate-in fade-in duration-150">
+      <div className="glass-floating animate-vc-pop rounded-2xl w-full max-w-4xl h-[620px] flex flex-col overflow-hidden select-none">
         {/* Header */}
         <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between shrink-0 bg-[#202024]">
           <div className="flex items-center gap-3">
@@ -213,6 +420,19 @@ ${ExportEngine.exportTokensToTailwind(tokens)}
           </div>
 
           <div className="flex items-center gap-2">
+            {statusMessage && (
+              <span className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                {statusMessage}
+              </span>
+            )}
+            <button
+              onClick={handleExtractFromCanvas}
+              title="Scan canvas layers for colors, typography, and corner radii"
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-white/10 transition-colors"
+            >
+              <Wand2 className="w-3.5 h-3.5 text-purple-400" />
+              <span>Extract from Canvas</span>
+            </button>
             <button
               onClick={handleApplyToProject}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm ${
@@ -235,35 +455,103 @@ ${ExportEngine.exportTokensToTailwind(tokens)}
         </div>
 
         {/* Presets Bar */}
-        <div className="px-5 py-2.5 bg-[#141416] border-b border-white/10 flex items-center gap-2 overflow-x-auto text-xs shrink-0">
+        <div className="px-5 py-2 bg-[#141416] border-b border-white/10 flex items-center gap-2 overflow-x-auto text-xs shrink-0">
           <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider shrink-0 mr-1">Presets:</span>
           <button
             onClick={() => handleApplyPreset('saas')}
-            className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-indigo-600 hover:text-white border border-white/10 text-zinc-200 transition-colors flex items-center gap-1.5"
+            className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-indigo-600 hover:text-white border border-white/10 text-zinc-200 transition-colors flex items-center gap-1.5 shrink-0"
           >
             <div className="w-2.5 h-2.5 rounded-full bg-indigo-500" />
             <span>Modern SaaS</span>
           </button>
           <button
             onClick={() => handleApplyPreset('minimal')}
-            className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 hover:text-white border border-white/10 text-zinc-200 transition-colors flex items-center gap-1.5"
+            className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 hover:text-white border border-white/10 text-zinc-200 transition-colors flex items-center gap-1.5 shrink-0"
           >
             <div className="w-2.5 h-2.5 rounded-full bg-white" />
             <span>Minimal Dark</span>
           </button>
           <button
             onClick={() => handleApplyPreset('ios')}
-            className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-blue-600 hover:text-white border border-white/10 text-zinc-200 transition-colors flex items-center gap-1.5"
+            className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-blue-600 hover:text-white border border-white/10 text-zinc-200 transition-colors flex items-center gap-1.5 shrink-0"
           >
             <div className="w-2.5 h-2.5 rounded-full bg-blue-500" />
             <span>iOS Human Interface</span>
           </button>
           <button
             onClick={() => handleApplyPreset('cyberpunk')}
-            className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-purple-600 hover:text-white border border-white/10 text-zinc-200 transition-colors flex items-center gap-1.5"
+            className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-purple-600 hover:text-white border border-white/10 text-zinc-200 transition-colors flex items-center gap-1.5 shrink-0"
           >
             <div className="w-2.5 h-2.5 rounded-full bg-pink-500" />
             <span>Cyberpunk Neon</span>
+          </button>
+        </div>
+
+        {/* Variable Modes Bar */}
+        <div className="px-5 py-2 bg-[#16161a] border-b border-white/10 flex items-center justify-between gap-3 text-xs shrink-0">
+          <div className="flex items-center gap-2 overflow-x-auto">
+            <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider shrink-0">
+              Variable Modes:
+            </span>
+            {modes.map((mode) => {
+              const isModeActive = activeMode === mode;
+              return (
+                <button
+                  key={mode}
+                  onClick={() => handleSwitchMode(mode)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 border transition-colors shrink-0 ${
+                    isModeActive
+                      ? 'bg-purple-600/25 border-purple-500/60 text-purple-200'
+                      : 'bg-zinc-800/80 border-white/10 text-zinc-300 hover:text-white hover:bg-zinc-700'
+                  }`}
+                >
+                  {mode.toLowerCase() === 'light' && <Sun className="w-3 h-3 text-amber-400" />}
+                  {mode.toLowerCase() === 'dark' && <Moon className="w-3 h-3 text-indigo-300" />}
+                  <span>{mode}</span>
+                </button>
+              );
+            })}
+            {isAddingMode ? (
+              <div className="flex items-center gap-1 shrink-0">
+                <input
+                  type="text"
+                  value={newModeName}
+                  onChange={(e) => setNewModeName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleAddMode();
+                    if (e.key === 'Escape') {
+                      setIsAddingMode(false);
+                      setNewModeName('');
+                    }
+                  }}
+                  placeholder="Mode name..."
+                  autoFocus
+                  className="px-2 py-0.5 w-28 rounded bg-zinc-900 border border-purple-500/60 text-xs text-white focus:outline-none"
+                />
+                <button
+                  onClick={handleAddMode}
+                  className="px-2 py-0.5 rounded bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-medium"
+                >
+                  Add
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => setIsAddingMode(true)}
+                className="px-2 py-1 rounded-md bg-zinc-800/60 hover:bg-zinc-700 border border-dashed border-white/15 text-zinc-300 text-xs flex items-center gap-1 transition-colors shrink-0"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Add Mode</span>
+              </button>
+            )}
+          </div>
+
+          <button
+            onClick={handleApplyModeToCanvas}
+            title="Update matching canvas node colors to the active mode"
+            className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-purple-600 hover:text-white border border-white/10 text-zinc-200 text-[11px] font-medium transition-colors shrink-0"
+          >
+            Apply Mode to Canvas
           </button>
         </div>
 
@@ -302,38 +590,66 @@ ${ExportEngine.exportTokensToTailwind(tokens)}
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-semibold text-white">Semantic Color Tokens</h3>
-                  <p className="text-xs text-zinc-400">WCAG compliant interactive palettes linked to project elements</p>
+                  <h3 className="text-sm font-semibold text-white">
+                    Semantic Color Tokens{' '}
+                    <span className="text-xs font-normal text-purple-300">({activeMode} mode)</span>
+                  </h3>
+                  <p className="text-xs text-zinc-400">
+                    WCAG compliant interactive palettes · Click swatch to edit in {activeMode} mode or apply to selection
+                  </p>
                 </div>
+                <span className="text-[11px] text-zinc-400">
+                  {selectedIds.length} node{selectedIds.length === 1 ? '' : 's'} selected
+                </span>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {tokens.colors.map((color) => (
-                  <div
-                    key={color.id}
-                    className="p-3 bg-zinc-800/60 border border-white/10 rounded-xl flex flex-col justify-between hover:border-white/20 transition-all group"
-                  >
-                    <div className="flex items-center justify-between mb-2">
-                      <div
-                        className="w-10 h-10 rounded-lg border border-white/20 shadow-inner shrink-0"
-                        style={{ backgroundColor: color.value }}
-                      />
-                      <button
-                        onClick={() => handleCopyCode(color.value, color.id)}
-                        className="text-[10px] text-zinc-400 hover:text-white px-2 py-1 rounded bg-zinc-700/60 transition-colors"
-                      >
-                        {copiedKey === color.id ? 'Copied!' : 'Copy'}
-                      </button>
+                {tokens.colors.map((color) => {
+                  const resolvedHex = getResolvedColor(color.id, color.value);
+                  return (
+                    <div
+                      key={color.id}
+                      className="p-3 bg-zinc-800/60 border border-white/10 rounded-xl flex flex-col justify-between hover:border-white/20 transition-all group gap-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <label
+                          className="relative w-10 h-10 rounded-lg border border-white/20 shadow-inner shrink-0 cursor-pointer overflow-hidden"
+                          style={{ backgroundColor: resolvedHex }}
+                          title={`Edit ${color.name} for ${activeMode} mode`}
+                        >
+                          <input
+                            type="color"
+                            value={/^#[0-9a-f]{6}$/i.test(resolvedHex) ? resolvedHex : '#000000'}
+                            onChange={(e) => handleColorModeValueChange(color.id, e.target.value)}
+                            className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
+                          />
+                        </label>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => handleCopyCode(resolvedHex, color.id)}
+                            className="text-[10px] text-zinc-400 hover:text-white px-2 py-1 rounded bg-zinc-700/60 transition-colors"
+                          >
+                            {copiedKey === color.id ? 'Copied!' : 'Copy'}
+                          </button>
+                          <button
+                            onClick={() => handleApplyColorToSelection(resolvedHex, color.name)}
+                            className="text-[10px] text-white px-2 py-1 rounded bg-[#0c8ce9] hover:bg-[#0b7cd0] font-medium transition-colors"
+                            title="Apply color as primary fill of selected nodes"
+                          >
+                            Apply to Selection
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-xs font-semibold text-white truncate">{color.name}</div>
+                        <div className="text-[11px] font-mono text-zinc-400">{resolvedHex}</div>
+                        {color.description && (
+                          <div className="text-[10px] text-zinc-500 mt-0.5 truncate">{color.description}</div>
+                        )}
+                      </div>
                     </div>
-                    <div>
-                      <div className="text-xs font-semibold text-white truncate">{color.name}</div>
-                      <div className="text-[11px] font-mono text-zinc-400">{color.value}</div>
-                      {color.description && (
-                        <div className="text-[10px] text-zinc-500 mt-0.5 truncate">{color.description}</div>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -341,18 +657,23 @@ ${ExportEngine.exportTokensToTailwind(tokens)}
           {/* 2. TYPOGRAPHY SCALE */}
           {activeTab === 'typography' && (
             <div className="space-y-4">
-              <div>
-                <h3 className="text-sm font-semibold text-white">Typography Scale Specimen</h3>
-                <p className="text-xs text-zinc-400">Harmonic modular scale for headings, body copy, and UI captions</p>
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-white">Typography Scale Specimen</h3>
+                  <p className="text-xs text-zinc-400">Harmonic modular scale for headings, body copy, and UI captions</p>
+                </div>
+                <span className="text-[11px] text-zinc-400">
+                  {selectedIds.length} node{selectedIds.length === 1 ? '' : 's'} selected
+                </span>
               </div>
 
               <div className="space-y-3">
                 {tokens.typography.map((typo) => (
                   <div
                     key={typo.id}
-                    className="p-3 bg-zinc-800/60 border border-white/10 rounded-xl flex items-center justify-between"
+                    className="p-3 bg-zinc-800/60 border border-white/10 rounded-xl flex items-center justify-between gap-3"
                   >
-                    <div className="min-w-0 mr-4">
+                    <div className="min-w-0 flex-1">
                       <div
                         style={{
                           fontSize: `${Math.min(24, typo.fontSize)}px`,
@@ -369,7 +690,16 @@ ${ExportEngine.exportTokensToTailwind(tokens)}
                         <span className="text-white font-mono">{typo.lineHeight}px</span>
                       </div>
                     </div>
-                    <span className="text-[11px] font-mono text-zinc-400 shrink-0">{typo.fontSize}px</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[11px] font-mono text-zinc-400">{typo.fontSize}px</span>
+                      <button
+                        onClick={() => handleApplyTypographyToSelection(typo)}
+                        className="text-[10px] text-white px-2.5 py-1 rounded bg-[#0c8ce9] hover:bg-[#0b7cd0] font-medium transition-colors"
+                        title="Apply font family, size, and weight to selected text nodes"
+                      >
+                        Apply to Selection
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -380,29 +710,47 @@ ${ExportEngine.exportTokensToTailwind(tokens)}
           {activeTab === 'spacing' && (
             <div className="space-y-6">
               <div>
-                <h3 className="text-sm font-semibold text-white">4px / 8px Spacing Grid Scale</h3>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-white">4px / 8px Spacing Grid Scale</h3>
+                  <span className="text-[11px] text-zinc-400">Applies itemSpacing to selected Auto-Layout frames</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mt-3">
                   {tokens.spacing.map((s) => (
-                    <div key={s.id} className="p-2.5 bg-zinc-800/60 border border-white/10 rounded-xl text-center">
-                      <div className="text-[10px] text-zinc-400 mb-1">{s.name}</div>
+                    <div key={s.id} className="p-2.5 bg-zinc-800/60 border border-white/10 rounded-xl flex flex-col items-center gap-1.5">
+                      <div className="text-[10px] text-zinc-400">{s.name}</div>
                       <div className="text-sm font-bold font-mono text-[#38bdf8]">{s.value}px</div>
-                      <div className="h-1.5 bg-blue-500/30 rounded-full mt-2 mx-auto" style={{ width: `${Math.min(100, s.value * 2)}%` }} />
+                      <div className="h-1.5 bg-blue-500/30 rounded-full mx-auto" style={{ width: `${Math.min(100, s.value * 2)}%` }} />
+                      <button
+                        onClick={() => handleApplySpacingToSelection(s.value, s.name)}
+                        className="mt-1 w-full text-[10px] text-white px-2 py-1 rounded bg-[#0c8ce9] hover:bg-[#0b7cd0] font-medium transition-colors"
+                      >
+                        Apply to Selection
+                      </button>
                     </div>
                   ))}
                 </div>
               </div>
 
               <div>
-                <h3 className="text-sm font-semibold text-white">Corner Radii Tokens</h3>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-white">Corner Radii Tokens</h3>
+                  <span className="text-[11px] text-zinc-400">Applies cornerRadius to selected shapes/frames</span>
+                </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
                   {tokens.radii.map((r) => (
-                    <div key={r.id} className="p-3 bg-zinc-800/60 border border-white/10 rounded-xl flex flex-col items-center">
+                    <div key={r.id} className="p-3 bg-zinc-800/60 border border-white/10 rounded-xl flex flex-col items-center gap-1.5">
                       <div
-                        className="w-12 h-12 bg-purple-600/30 border-2 border-purple-400 mb-2"
+                        className="w-12 h-12 bg-purple-600/30 border-2 border-purple-400"
                         style={{ borderRadius: `${Math.min(24, r.value)}px` }}
                       />
                       <div className="text-xs font-semibold text-white">{r.name}</div>
                       <div className="text-[10px] font-mono text-zinc-400">{r.value}px</div>
+                      <button
+                        onClick={() => handleApplyRadiusToSelection(r.value, r.name)}
+                        className="mt-1 w-full text-[10px] text-white px-2 py-1 rounded bg-[#0c8ce9] hover:bg-[#0b7cd0] font-medium transition-colors"
+                      >
+                        Apply to Selection
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -504,7 +852,7 @@ ${ExportEngine.exportTokensToTailwind(tokens)}
                   <span className="text-xs font-bold text-white uppercase tracking-wider">DESIGN_SYSTEM.md Guide</span>
                   <button
                     onClick={() => handleDownloadFile(generateMarkdownGuide(), 'DESIGN_SYSTEM.md', 'text/markdown')}
-                    className="px-2.5 py-1 rounded bg-[#0c8ce9] hover:bg-[#0b7cd0] text-white text-xs font-medium flex items-center gap-1.5 transition-colors"
+                    className="px-2.5 py-1 rounded-lg studio-btn-primary text-xs font-medium flex items-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download Guide</span>

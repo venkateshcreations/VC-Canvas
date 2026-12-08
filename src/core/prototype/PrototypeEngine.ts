@@ -2,6 +2,8 @@ import {
   CanvasForgeDocument,
   FrameNode,
   SceneNode,
+  ComponentNode,
+  InstanceNode,
   PrototypeInteraction,
   TriggerType,
   TransitionType,
@@ -13,6 +15,7 @@ export interface PrototypeState {
   history: string[];
   activeOverlays: { frameId: string; interaction: PrototypeInteraction }[];
   hotspotHintsVisible: boolean;
+  variables?: Record<string, string | number | boolean>;
 }
 
 export interface ConnectionCurve {
@@ -107,6 +110,268 @@ export class PrototypeEngine {
     }
 
     return null;
+  }
+
+  /**
+   * Find a master ComponentNode across all pages in the document by componentId, id, or name
+   */
+  static findComponentMaster(doc: CanvasForgeDocument, componentIdOrId: string): ComponentNode | null {
+    if (!componentIdOrId) return null;
+    const cleanSearch = componentIdOrId.replace(/^[❖◇\s]+/, '').trim().toLowerCase();
+
+    for (const page of doc.pages) {
+      const search = (nodes: SceneNode[]): ComponentNode | null => {
+        for (const n of nodes) {
+          if (n.type === 'component') {
+            const comp = n as ComponentNode;
+            const compClean = (comp.name || '').replace(/^[❖◇\s]+/, '').trim().toLowerCase();
+            if (
+              comp.componentId === componentIdOrId ||
+              comp.id === componentIdOrId ||
+              comp.name === componentIdOrId ||
+              compClean === cleanSearch ||
+              compClean.endsWith(`=${cleanSearch}`) ||
+              cleanSearch.endsWith(`=${compClean}`)
+            ) {
+              return comp;
+            }
+          }
+          if (n.type === 'component-set' || (n as any).type === 'component_set') {
+            const setClean = (n.name || '').replace(/^[❖◇\s]+/, '').trim().toLowerCase();
+            if (n.id === componentIdOrId || setClean === cleanSearch) {
+              // Return first variant if component set matched
+              const firstVariant = (n.children || []).find((c) => c.type === 'component') as ComponentNode | undefined;
+              if (firstVariant) return firstVariant;
+            }
+            if (n.children) {
+              const found = search(n.children);
+              if (found) return found;
+            }
+          } else if (n.children) {
+            const found = search(n.children);
+            if (found) return found;
+          }
+        }
+        return null;
+      };
+      const found = search(page.nodes);
+      if (found) return found;
+    }
+
+    // Fallback: search across all node types (e.g. frame or group acting as variant)
+    for (const page of doc.pages) {
+      const searchAny = (nodes: SceneNode[]): ComponentNode | null => {
+        for (const n of nodes) {
+          const nClean = (n.name || '').replace(/^[❖◇\s]+/, '').trim().toLowerCase();
+          if (
+            n.id === componentIdOrId ||
+            ((n as any).componentId && (n as any).componentId === componentIdOrId) ||
+            n.name === componentIdOrId ||
+            nClean === cleanSearch ||
+            nClean.endsWith(`=${cleanSearch}`) ||
+            cleanSearch.endsWith(`=${nClean}`)
+          ) {
+            return {
+              ...n,
+              type: 'component',
+              componentId: (n as any).componentId || n.id,
+              children: n.children || [],
+              properties: (n as any).properties || [],
+              variants: (n as any).variants || [],
+            } as ComponentNode;
+          }
+          if (n.children) {
+            const f = searchAny(n.children);
+            if (f) return f;
+          }
+        }
+        return null;
+      };
+      const foundAny = searchAny(page.nodes);
+      if (foundAny) return foundAny;
+    }
+
+    return null;
+  }
+
+  /**
+   * Find enclosing ComponentNode or ComponentSetNode for any SceneNode
+   */
+  static findEnclosingComponentOrSet(
+    nodes: SceneNode[],
+    targetId: string
+  ): { variant: ComponentNode | null; componentSet: any | null } {
+    const findAncestors = (list: SceneNode[], id: string, path: SceneNode[] = []): SceneNode[] | null => {
+      for (const item of list) {
+        if (item.id === id) return path;
+        if (item.children) {
+          const res = findAncestors(item.children, id, [...path, item]);
+          if (res) return res;
+        }
+      }
+      return null;
+    };
+
+    const targetNode = this.findNodeById(nodes, targetId);
+    const path = (targetNode ? findAncestors(nodes, targetId) : []) || [];
+    const fullChain = targetNode ? [...path, targetNode] : path;
+
+    let variant: ComponentNode | null = null;
+    let componentSet: any | null = null;
+
+    for (let i = fullChain.length - 1; i >= 0; i--) {
+      const n = fullChain[i];
+      if (!variant && (n.type === 'component' || (n as any).componentSetId)) {
+        variant = n as ComponentNode;
+      }
+      if (!componentSet && (n.type === 'component-set' || (n as any).type === 'component_set')) {
+        componentSet = n;
+      }
+    }
+
+    return { variant, componentSet };
+  }
+
+  /**
+   * Resolve an instance for prototype preview with an active variant override,
+   * without mutating the persistent document store.
+   */
+  static resolvePreviewInstance(
+    instance: InstanceNode,
+    targetVariantId: string,
+    doc: CanvasForgeDocument
+  ): InstanceNode {
+    const targetVariant = this.findComponentMaster(doc, targetVariantId);
+    if (!targetVariant) return instance;
+
+    const currentMaster = instance.componentId ? this.findComponentMaster(doc, instance.componentId) : null;
+
+    const areFillsEqual = (fa?: any[], fb?: any[]): boolean => {
+      if (!fa && !fb) return true;
+      if (!fa || !fb || fa.length !== fb.length) return false;
+      return fa.every((f, i) => f.color === fb[i].color && f.type === fb[i].type && (f.opacity ?? 1) === (fb[i].opacity ?? 1));
+    };
+
+    const areStrokesEqual = (sa?: any[], sb?: any[]): boolean => {
+      if (!sa && !sb) return true;
+      if (!sa || !sb || sa.length !== sb.length) return false;
+      return sa.every((s, i) => s.color === sb[i].color && s.width === sb[i].width && s.style === sb[i].style);
+    };
+
+    const dx = instance.x - targetVariant.x;
+    const dy = instance.y - targetVariant.y;
+
+    const shiftDescendantSubtree = (node: SceneNode, parentId: string, pathPrefix: string): SceneNode => {
+      const cleanName = (node.name || 'node').replace(/^[❖◇\s]+/, '').trim();
+      const shiftedId = `${pathPrefix}__${cleanName}`;
+      const clone: any = {
+        ...JSON.parse(JSON.stringify(node)),
+        id: shiftedId,
+        parentId,
+        x: node.x + dx,
+        y: node.y + dy,
+      };
+      if (clone.children && clone.children.length > 0) {
+        clone.children = clone.children.map((sub: SceneNode, sIdx: number) =>
+          shiftDescendantSubtree(sub, shiftedId, `${shiftedId}_${sIdx}`)
+        );
+      }
+      return clone as SceneNode;
+    };
+
+    const clonedChildren: SceneNode[] = (targetVariant.children || []).map((child, idx) => {
+      const cleanChildName = (child.name || `child_${idx}`).replace(/^[❖◇\s]+/, '').trim();
+      const childId = `${instance.id}__${cleanChildName}_${idx}`;
+      const childClone: any = {
+        ...JSON.parse(JSON.stringify(child)),
+        id: childId,
+        parentId: instance.id,
+        x: child.x + dx,
+        y: child.y + dy,
+      };
+      if (childClone.children && childClone.children.length > 0) {
+        childClone.children = childClone.children.map((sub: SceneNode, sIdx: number) =>
+          shiftDescendantSubtree(sub, childId, `${childId}_${sIdx}`)
+        );
+      }
+
+      const masterChild =
+        currentMaster?.children?.find(
+          (mc) => (mc.name || '').replace(/^[❖◇\s]+/, '').trim() === cleanChildName
+        ) || currentMaster?.children?.[idx];
+      const matchingInstChild =
+        instance.children?.find(
+          (ic) => (ic.name || '').replace(/^[❖◇\s]+/, '').trim() === cleanChildName
+        ) || instance.children?.[idx];
+
+      // 1. Explicit instance overrides
+      if (instance.overrides) {
+        const o = instance.overrides[child.id] || instance.overrides[cleanChildName];
+        if (o) {
+          if ((o as any).text !== undefined && childClone.type === 'text') childClone.text = (o as any).text;
+          if (o.fills !== undefined) childClone.fills = o.fills;
+          if (o.strokes !== undefined) childClone.strokes = o.strokes;
+          if (o.opacity !== undefined) childClone.opacity = o.opacity;
+        }
+      }
+
+      // 2. Preserved custom user modifications on instance children (different from original master variant)
+      if (matchingInstChild) {
+        if (childClone.type === 'text' && (matchingInstChild as any).text !== undefined) {
+          if (!masterChild || (matchingInstChild as any).text !== (masterChild as any).text) {
+            childClone.text = (matchingInstChild as any).text;
+          }
+        }
+        if (matchingInstChild.fills && matchingInstChild.fills.length > 0) {
+          if (masterChild?.fills && !areFillsEqual(matchingInstChild.fills, masterChild.fills)) {
+            childClone.fills = JSON.parse(JSON.stringify(matchingInstChild.fills));
+          }
+        }
+        if (matchingInstChild.strokes && matchingInstChild.strokes.length > 0) {
+          if (masterChild?.strokes && !areStrokesEqual(matchingInstChild.strokes, masterChild.strokes)) {
+            childClone.strokes = JSON.parse(JSON.stringify(matchingInstChild.strokes));
+          }
+        }
+      }
+
+      return childClone as SceneNode;
+    });
+
+    const cleanVariantName = targetVariant.name.replace(/^[❖◇]\s*/, '').replace(/\s*Instance$/, '');
+    // Heal legacy standalone-wrapped components that duplicated strokes/effects on both outer wrapper and _inner child
+    const isWrappedStandalone =
+      (targetVariant.fills?.length ?? 0) === 0 &&
+      targetVariant.children?.some((c) => c.id?.endsWith('_inner'));
+
+    return {
+      ...instance,
+      componentId: targetVariant.componentId || targetVariant.id,
+      name: `◇ ${cleanVariantName} Instance`,
+      variantProperties: { ...(targetVariant.variantProperties || {}) },
+      width: targetVariant.width,
+      height: targetVariant.height,
+      fills: targetVariant.fills ? JSON.parse(JSON.stringify(targetVariant.fills)) : instance.fills,
+      strokes: isWrappedStandalone
+        ? []
+        : targetVariant.strokes
+        ? JSON.parse(JSON.stringify(targetVariant.strokes))
+        : instance.strokes,
+      strokeWeight: (targetVariant as any).strokeWeight ?? (instance as any).strokeWeight,
+      strokeAlign: (targetVariant as any).strokeAlign ?? (instance as any).strokeAlign,
+      effects: isWrappedStandalone
+        ? []
+        : targetVariant.effects
+        ? JSON.parse(JSON.stringify(targetVariant.effects))
+        : instance.effects,
+      cornerRadius: (targetVariant as any).cornerRadius ?? (instance as any).cornerRadius,
+      opacity: targetVariant.opacity ?? instance.opacity,
+      layoutMode: (targetVariant as any).layoutMode ?? (instance as any).layoutMode,
+      primaryAxisAlign: (targetVariant as any).primaryAxisAlign ?? (instance as any).primaryAxisAlign,
+      counterAxisAlign: (targetVariant as any).counterAxisAlign ?? (instance as any).counterAxisAlign,
+      itemSpacing: (targetVariant as any).itemSpacing ?? (instance as any).itemSpacing,
+      padding: (targetVariant as any).padding ?? (instance as any).padding,
+      children: clonedChildren,
+    } as InstanceNode;
   }
 
   /**
@@ -422,6 +687,7 @@ export class PrototypeEngine {
       history: [initialFrameId],
       activeOverlays: [],
       hotspotHintsVisible: false,
+      variables: {},
     };
   }
 
@@ -431,33 +697,208 @@ export class PrototypeEngine {
   static handleTrigger(
     state: PrototypeState,
     node: SceneNode,
-    trigger: TriggerType,
-    doc?: CanvasForgeDocument
+    trigger: TriggerType | string,
+    doc?: CanvasForgeDocument,
+    eventKey?: string
   ): {
     nextState: PrototypeState;
     transition?: TransitionType;
     duration?: number;
     easing?: TransitionEasing;
+    direction?: 'right' | 'left' | 'up' | 'down';
     variantChange?: { instanceId: string; targetVariantId: string };
     scrollToTargetId?: string;
     url?: string;
   } | null {
-    if (!node.interactions || node.interactions.length === 0) {
+    let interactions = node.interactions || [];
+    let overrideInstanceId: string | undefined = node.id;
+
+    // Interactive Components (Figma Parity):
+    // Case 1: Node is an InstanceNode or Component without direct interactions: inherit from master or master's children
+    if (interactions.length === 0 && doc) {
+      const compId = (node as any).componentId || node.id;
+      let master = this.findComponentMaster(doc, compId);
+
+      // If not found by ID, search by variant name (e.g. 'Property 1=Default')
+      if (!master && node.name) {
+        master = this.findComponentMaster(doc, node.name);
+      }
+
+      if (master) {
+        if (master.interactions && master.interactions.length > 0) {
+          interactions = master.interactions;
+        } else if (master.children && master.children.length > 0) {
+          for (const c of master.children) {
+            if (c.interactions && c.interactions.length > 0) {
+              interactions = c.interactions;
+              break;
+            }
+          }
+        }
+      }
+      overrideInstanceId = node.id;
+    }
+
+    // Case 2: Node is a child inside an InstanceNode or Component container:
+    if (interactions.length === 0 && node.parentId && doc) {
+      const findParentInstance = (pages: typeof doc.pages): { instance: SceneNode; master: ComponentNode | null } | null => {
+        for (const p of pages) {
+          const search = (list: SceneNode[]): { instance: SceneNode; master: ComponentNode | null } | null => {
+            for (const item of list) {
+              if (
+                (item.type === 'instance' || item.type === 'component') &&
+                item.children &&
+                item.children.some((c) => c.id === node.id)
+              ) {
+                const master = (item as any).componentId
+                  ? this.findComponentMaster(doc, (item as any).componentId)
+                  : this.findComponentMaster(doc, item.id) || this.findComponentMaster(doc, item.name);
+                return { instance: item, master };
+              }
+              if (item.children) {
+                const found = search(item.children);
+                if (found) return found;
+              }
+            }
+            return null;
+          };
+          const found = search(p.nodes);
+          if (found) return found;
+        }
+        return null;
+      };
+
+      const parentInfo = findParentInstance(doc.pages);
+      if (parentInfo && parentInfo.master) {
+        overrideInstanceId = parentInfo.instance.id;
+        if (parentInfo.master.interactions && parentInfo.master.interactions.length > 0) {
+          interactions = parentInfo.master.interactions;
+        } else if (parentInfo.master.children) {
+          const cleanNodeName = (node.name || '').replace(/^[❖◇\s]+/, '').trim();
+          const matchChild = parentInfo.master.children.find(
+            (mc) => (mc.name || '').replace(/^[❖◇\s]+/, '').trim() === cleanNodeName && mc.interactions && mc.interactions.length > 0
+          );
+          if (matchChild && matchChild.interactions) {
+            interactions = matchChild.interactions;
+          } else {
+            for (const mc of parentInfo.master.children) {
+              if (mc.interactions && mc.interactions.length > 0) {
+                interactions = mc.interactions;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (interactions.length === 0) {
       return null;
     }
 
-    const matchingInteraction = node.interactions.find((i) => i.trigger === trigger);
+    // Match trigger with Figma aliases (hover == while-hover, click == on-click, while-pressing == mouse-down)
+    const trigStr = trigger as string;
+    const normalizeKey = (k: string): string => {
+      if (k === ' ' || k.toLowerCase() === 'spacebar') return 'space';
+      const trimmed = k.trim();
+      return trimmed === '' ? 'space' : trimmed.toLowerCase();
+    };
+
+    const matchingInteraction = interactions.find((i) => {
+      const iTrig = i.trigger as string;
+      let triggerMatches = false;
+      if (iTrig === trigStr) {
+        triggerMatches = true;
+      } else if (
+        (trigStr === 'hover' || trigStr === 'while-hover' || trigStr === 'mouse-enter') &&
+        (iTrig === 'hover' || iTrig === 'while-hover' || iTrig === 'mouse-enter')
+      ) {
+        triggerMatches = true;
+      } else if (
+        (trigStr === 'click' || trigStr === 'on-click') &&
+        (iTrig === 'click' || iTrig === 'on-click')
+      ) {
+        triggerMatches = true;
+      } else if (
+        (trigStr === 'while-pressing' || trigStr === 'mouse-down' || trigStr === 'press') &&
+        (iTrig === 'while-pressing' || iTrig === 'mouse-down' || iTrig === 'press')
+      ) {
+        triggerMatches = true;
+      } else if (
+        (trigStr === 'after-delay' || trigStr === 'delay') &&
+        (iTrig === 'after-delay' || iTrig === 'delay')
+      ) {
+        triggerMatches = true;
+      } else if (
+        (trigStr === 'key-press' || trigStr === 'keydown' || trigStr === 'keyboard') &&
+        (iTrig === 'key-press' || iTrig === 'keydown' || iTrig === 'keyboard')
+      ) {
+        triggerMatches = true;
+      } else if (
+        (trigStr === 'mouse-leave' || trigStr === 'leave') &&
+        (iTrig === 'mouse-leave' || iTrig === 'leave')
+      ) {
+        triggerMatches = true;
+      }
+
+      if (!triggerMatches) return false;
+
+      // For key-press interactions with a configured keyTrigger, require matching eventKey
+      if (
+        (iTrig === 'key-press' || iTrig === 'keydown' || iTrig === 'keyboard') &&
+        i.keyTrigger &&
+        i.keyTrigger.trim() !== ''
+      ) {
+        if (eventKey === undefined) return false;
+        if (normalizeKey(eventKey) !== normalizeKey(i.keyTrigger)) return false;
+      }
+
+      return true;
+    });
+
     if (!matchingInteraction) {
       return null;
     }
 
-    const { action, targetFrameId, targetNodeId, targetVariantId, transition, duration, easing, url } = matchingInteraction;
+    const { action, targetFrameId, targetNodeId, targetVariantId, transition, duration, easing, direction, url, variableName, variableValue } = matchingInteraction;
     const rawDestId = targetFrameId || targetNodeId || (matchingInteraction as any).destinationFrameId;
     const destFrameId = rawDestId;
 
     switch (action) {
       case 'navigate': {
         if (!rawDestId) return null;
+
+        // Smart Figma Parity: If the destination is a component or variant in a component set,
+        // treat it as an interactive component variant change rather than a frame navigation.
+        if (doc) {
+          const rawTargetNode = this.findNodeById(
+            doc.pages.flatMap((p) => p.nodes),
+            targetVariantId || rawDestId
+          );
+          const isComponentTarget =
+            Boolean(targetVariantId) ||
+            rawTargetNode?.type === 'component' ||
+            rawTargetNode?.type === 'component-set' ||
+            (rawTargetNode as any)?.type === 'component_set' ||
+            Boolean((rawTargetNode as any)?.componentSetId);
+
+          if (isComponentTarget) {
+            const targetVariant = this.findComponentMaster(doc, targetVariantId || rawDestId);
+            if (targetVariant) {
+              return {
+                nextState: state,
+                transition: transition || 'smart-animate',
+                duration: duration ?? 300,
+                easing: easing || 'ease-out',
+                direction,
+                variantChange: {
+                  instanceId: overrideInstanceId || node.id,
+                  targetVariantId: targetVariant.id,
+                },
+              };
+            }
+          }
+        }
 
         let resolvedDestFrameId = rawDestId;
         if (doc) {
@@ -484,17 +925,25 @@ export class PrototypeEngine {
           history: [...state.history, resolvedDestFrameId],
           activeOverlays: [], // Clear overlays on navigation
         };
-        return { nextState, transition, duration, easing };
+        return { nextState, transition, duration, easing, direction };
       }
 
       case 'change-to': {
-        const variantId = targetVariantId || targetNodeId;
+        const rawVariantId = targetVariantId || targetNodeId || rawDestId;
+        let resolvedVariantId = rawVariantId;
+        if (doc && rawVariantId) {
+          const master = this.findComponentMaster(doc, rawVariantId);
+          if (master) resolvedVariantId = master.id;
+        }
         return {
           nextState: state,
-          transition,
-          duration,
-          easing,
-          variantChange: variantId ? { instanceId: node.id, targetVariantId: variantId } : undefined,
+          transition: transition || 'smart-animate',
+          duration: duration ?? 300,
+          easing: easing || 'ease-out',
+          direction,
+          variantChange: resolvedVariantId
+            ? { instanceId: overrideInstanceId || node.id, targetVariantId: resolvedVariantId }
+            : undefined,
         };
       }
 
@@ -504,6 +953,7 @@ export class PrototypeEngine {
           transition,
           duration,
           easing,
+          direction,
           scrollToTargetId: targetNodeId || targetFrameId,
         };
       }
@@ -517,7 +967,7 @@ export class PrototypeEngine {
             { frameId: destFrameId, interaction: matchingInteraction },
           ],
         };
-        return { nextState, transition, duration, easing };
+        return { nextState, transition, duration, easing, direction };
       }
 
       case 'swap-overlay': {
@@ -529,7 +979,7 @@ export class PrototypeEngine {
             { frameId: destFrameId, interaction: matchingInteraction },
           ],
         };
-        return { nextState, transition, duration, easing };
+        return { nextState, transition, duration, easing, direction };
       }
 
       case 'close-overlay': {
@@ -539,7 +989,7 @@ export class PrototypeEngine {
             ? state.activeOverlays.filter((o) => o.frameId !== destFrameId)
             : state.activeOverlays.slice(0, -1),
         };
-        return { nextState, transition, duration, easing };
+        return { nextState, transition, duration, easing, direction };
       }
 
       case 'back': {
@@ -552,7 +1002,7 @@ export class PrototypeEngine {
           history: newHistory,
           activeOverlays: [],
         };
-        return { nextState, transition, duration, easing };
+        return { nextState, transition, duration, easing, direction };
       }
 
       case 'open-link': {
@@ -560,6 +1010,18 @@ export class PrototypeEngine {
           window.open(url, '_blank', 'noopener,noreferrer');
         }
         return { nextState: state };
+      }
+
+      case 'set-variable': {
+        if (!variableName) return null;
+        const nextState: PrototypeState = {
+          ...state,
+          variables: {
+            ...state.variables,
+            [variableName]: variableValue ?? '',
+          },
+        };
+        return { nextState, transition, duration, easing, direction };
       }
 
       default:

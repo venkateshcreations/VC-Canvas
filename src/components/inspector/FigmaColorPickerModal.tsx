@@ -6,7 +6,10 @@ import {
   Square,
   Sparkles,
   ChevronDown,
+  Trash2,
 } from 'lucide-react';
+import { PaintStyle } from '../../core/document/types';
+type GradientStop = NonNullable<PaintStyle['stops']>[number];
 
 interface FigmaColorPickerModalProps {
   isOpen: boolean;
@@ -14,6 +17,8 @@ interface FigmaColorPickerModalProps {
   color: string; // e.g. "#3B82F6" or "#FFFFFF"
   opacity?: number; // 0 to 100
   onChange: (hex: string, opacity: number) => void;
+  fill?: PaintStyle;
+  onPaintChange?: (updates: Partial<PaintStyle>) => void;
   position?: { top?: number; bottom?: number; left?: number; right?: number };
 }
 
@@ -90,10 +95,26 @@ export const FigmaColorPickerModal: React.FC<FigmaColorPickerModalProps> = ({
   color,
   opacity = 100,
   onChange,
+  fill,
+  onPaintChange,
   position = { right: 260, top: 120 },
 }) => {
   const [activeTab, setActiveTab] = useState<'custom' | 'libraries'>('custom');
-  const [fillType, setFillType] = useState<'solid' | 'linear' | 'radial' | 'image'>('solid');
+  const [fillType, setFillType] = useState<'solid' | 'linear' | 'radial' | 'image'>(() => {
+    if (fill?.type === 'gradient-linear') return 'linear';
+    if (fill?.type === 'gradient-radial') return 'radial';
+    return 'solid';
+  });
+  const [stops, setStops] = useState<GradientStop[]>(() =>
+    fill?.stops && fill.stops.length > 0
+      ? fill.stops
+      : [
+          { color: color || '#3B82F6', position: 0 },
+          { color: '#8B5CF6', position: 1 },
+        ]
+  );
+  const [activeStopIdx, setActiveStopIdx] = useState(0);
+  const [angle, setAngle] = useState<number>(fill?.angle ?? 90);
 
   const [hsv, setHsv] = useState<[number, number, number]>(() => {
     const [r, g, b] = hexToRgb(color || '#0D99FF');
@@ -103,22 +124,74 @@ export const FigmaColorPickerModal: React.FC<FigmaColorPickerModalProps> = ({
   const [format, setFormat] = useState<'hex' | 'rgb' | 'hsl'>('hex');
   const [hexInput, setHexInput] = useState(() => (color || '#0D99FF').replace('#', '').toUpperCase());
 
+  const modalRef = useRef<HTMLDivElement>(null);
   const spectrumRef = useRef<HTMLDivElement>(null);
   const isDraggingSpectrum = useRef(false);
   const isDraggingHue = useRef(false);
   const isDraggingAlpha = useRef(false);
 
-  // Synchronize when incoming color changes
+  // Synchronize when incoming color or fill changes
   useEffect(() => {
-    if (color) {
-      const [r, g, b] = hexToRgb(color);
+    if (fill) {
+      if (fill.type === 'gradient-linear') setFillType('linear');
+      else if (fill.type === 'gradient-radial') setFillType('radial');
+      else if (fill.type === 'solid') setFillType('solid');
+      if (fill.stops && fill.stops.length > 0) {
+        setStops(fill.stops);
+      }
+      if (typeof fill.angle === 'number') {
+        setAngle(fill.angle);
+      }
+    }
+    const targetHex =
+      fill && (fill.type === 'gradient-linear' || fill.type === 'gradient-radial') && fill.stops?.[activeStopIdx]
+        ? fill.stops[activeStopIdx].color
+        : color;
+    if (targetHex) {
+      const [r, g, b] = hexToRgb(targetHex);
       setHsv(rgbToHsv(r, g, b));
-      setHexInput(color.replace('#', '').toUpperCase());
+      setHexInput(targetHex.replace('#', '').toUpperCase());
     }
     if (typeof opacity === 'number') {
       setAlpha(opacity);
     }
-  }, [color, opacity]);
+  }, [color, opacity, fill?.type, fill?.angle, activeStopIdx]);
+
+  // Auto-close on click outside or Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handlePointerDown = (e: MouseEvent) => {
+      // Don't close if currently dragging sliders
+      if (isDraggingSpectrum.current || isDraggingHue.current || isDraggingAlpha.current) {
+        return;
+      }
+      if (modalRef.current && !modalRef.current.contains(e.target as Node)) {
+        // Also ensure the click wasn't on a color swatch or trigger element
+        const target = e.target as HTMLElement;
+        if (target && target.closest('[data-color-trigger]')) {
+          return;
+        }
+        onClose();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+
+    // Use mousedown to catch clicks outside the modal
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -132,7 +205,36 @@ export const FigmaColorPickerModal: React.FC<FigmaColorPickerModalProps> = ({
     const rgb = hsvToRgb(newHsv[0], newHsv[1], newHsv[2]);
     const hex = rgbToHex(rgb[0], rgb[1], rgb[2]);
     setHexInput(hex.replace('#', ''));
-    onChange(hex, newAlpha);
+    if ((fillType === 'linear' || fillType === 'radial') && onPaintChange) {
+      const nextStops = stops.map((s, idx) => (idx === activeStopIdx ? { ...s, color: hex } : s));
+      setStops(nextStops);
+      onPaintChange({ stops: nextStops, opacity: newAlpha / 100 });
+    } else {
+      onChange(hex, newAlpha);
+    }
+  };
+
+  const switchFillMode = (mode: 'solid' | 'linear' | 'radial') => {
+    setFillType(mode);
+    if (!onPaintChange) return;
+    if (mode === 'solid') {
+      onPaintChange({ type: 'solid', color: currentHex, opacity: alpha / 100 });
+    } else {
+      const nextStops =
+        stops.length >= 2
+          ? stops
+          : [
+              { color: currentHex, position: 0 },
+              { color: '#8B5CF6', position: 1 },
+            ];
+      setStops(nextStops);
+      onPaintChange({
+        type: mode === 'linear' ? 'gradient-linear' : 'gradient-radial',
+        stops: nextStops,
+        angle,
+        opacity: alpha / 100,
+      });
+    }
   };
 
   const handleSpectrumMove = (e: React.MouseEvent | MouseEvent) => {
@@ -177,6 +279,7 @@ export const FigmaColorPickerModal: React.FC<FigmaColorPickerModalProps> = ({
 
   return (
     <div
+      ref={modalRef}
       style={{
         position: 'fixed',
         right: position.right ?? 260,
@@ -224,10 +327,10 @@ export const FigmaColorPickerModal: React.FC<FigmaColorPickerModalProps> = ({
         </div>
       </div>
 
-      {/* 2. Sub-Header: Fill Type Switcher (Solid, Linear, Radial, Image) */}
+      {/* 2. Sub-Header: Fill Type Switcher (Solid, Linear, Radial) */}
       <div className="h-8 px-3 border-b border-white/5 flex items-center gap-3 text-zinc-400 text-xs shrink-0">
         <button
-          onClick={() => setFillType('solid')}
+          onClick={() => switchFillMode('solid')}
           className={`p-1 rounded transition-colors ${
             fillType === 'solid' ? 'text-white bg-white/15' : 'hover:text-white'
           }`}
@@ -236,7 +339,7 @@ export const FigmaColorPickerModal: React.FC<FigmaColorPickerModalProps> = ({
           <Square className="w-3.5 h-3.5 fill-current" />
         </button>
         <button
-          onClick={() => setFillType('linear')}
+          onClick={() => switchFillMode('linear')}
           className={`p-1 rounded transition-colors ${
             fillType === 'linear' ? 'text-white bg-white/15' : 'hover:text-white'
           }`}
@@ -245,7 +348,7 @@ export const FigmaColorPickerModal: React.FC<FigmaColorPickerModalProps> = ({
           <div className="w-3.5 h-3.5 rounded-sm bg-gradient-to-r from-zinc-500 to-white" />
         </button>
         <button
-          onClick={() => setFillType('radial')}
+          onClick={() => switchFillMode('radial')}
           className={`p-1 rounded transition-colors ${
             fillType === 'radial' ? 'text-white bg-white/15' : 'hover:text-white'
           }`}
@@ -254,6 +357,101 @@ export const FigmaColorPickerModal: React.FC<FigmaColorPickerModalProps> = ({
           <div className="w-3.5 h-3.5 rounded-full bg-radial from-white to-zinc-600 border border-white/20" />
         </button>
       </div>
+
+      {/* 2.5 Gradient Stops & Angle Editor */}
+      {(fillType === 'linear' || fillType === 'radial') && (
+        <div className="px-3 pt-2.5 pb-1 flex flex-col gap-2 border-b border-white/5">
+          <div
+            className="h-4 w-full rounded relative border border-white/15 cursor-pointer"
+            style={{
+              background: `linear-gradient(to right, ${[...stops]
+                .sort((a, b) => a.position - b.position)
+                .map((s) => `${s.color} ${Math.round(s.position * 100)}%`)
+                .join(', ')})`,
+            }}
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const pos = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+              const nextStops = [...stops, { color: currentHex, position: Number(pos.toFixed(2)) }];
+              setStops(nextStops);
+              setActiveStopIdx(nextStops.length - 1);
+              onPaintChange?.({ stops: nextStops });
+            }}
+            title="Click gradient bar to add a stop"
+          >
+            {stops.map((st, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  setActiveStopIdx(idx);
+                  const [r, g, b] = hexToRgb(st.color);
+                  setHsv(rgbToHsv(r, g, b));
+                  setHexInput(st.color.replace('#', '').toUpperCase());
+                }}
+                style={{ left: `${Math.round(st.position * 100)}%`, backgroundColor: st.color }}
+                className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full border-2 shadow ${
+                  idx === activeStopIdx ? 'border-blue-400 scale-110 z-10' : 'border-white'
+                }`}
+                title={`Stop ${idx + 1} (${Math.round(st.position * 100)}%)`}
+              />
+            ))}
+          </div>
+          <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-300">
+            <div className="flex items-center gap-1">
+              <span className="text-zinc-500">Pos</span>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={Math.round((stops[activeStopIdx]?.position ?? 0) * 100)}
+                onChange={(e) => {
+                  const p = Math.max(0, Math.min(100, Number(e.target.value) || 0)) / 100;
+                  const nextStops = stops.map((s, idx) => (idx === activeStopIdx ? { ...s, position: p } : s));
+                  setStops(nextStops);
+                  onPaintChange?.({ stops: nextStops });
+                }}
+                className="w-11 bg-black/30 border border-white/10 rounded px-1 py-0.5 text-right font-mono outline-none"
+              />
+              <span className="text-zinc-500">%</span>
+            </div>
+            {fillType === 'linear' && (
+              <div className="flex items-center gap-1">
+                <span className="text-zinc-500">Angle</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={360}
+                  value={angle}
+                  onChange={(e) => {
+                    const deg = ((Number(e.target.value) || 0) % 360 + 360) % 360;
+                    setAngle(deg);
+                    onPaintChange?.({ angle: deg });
+                  }}
+                  className="w-11 bg-black/30 border border-white/10 rounded px-1 py-0.5 text-right font-mono outline-none"
+                />
+                <span className="text-zinc-500">°</span>
+              </div>
+            )}
+            {stops.length > 2 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const nextStops = stops.filter((_, idx) => idx !== activeStopIdx);
+                  setStops(nextStops);
+                  setActiveStopIdx(0);
+                  onPaintChange?.({ stops: nextStops });
+                }}
+                className="p-1 text-zinc-400 hover:text-red-400 rounded"
+                title="Remove stop"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 3. 2D Saturation-Value Spectrum Square */}
       <div className="p-3 pb-2 flex flex-col gap-3">

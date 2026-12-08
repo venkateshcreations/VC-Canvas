@@ -1,10 +1,10 @@
 {
-  "name": "canvasforge-studio",
+  "name": "vc-canvas-studio",
   "version": "1.0.0",
   "type": "module",
-  "description": "Professional Figma-Class Desktop Design Application",
+  "description": "VC-Canvas Studio — Professional Vector Design & Prototyping Suite",
   "main": "electron/main.cjs",
-  "author": "CanvasForge Team",
+  "author": "VC-Canvas Team",
   "license": "MIT",
   "scripts": {
     "dev": "vite",
@@ -40,9 +40,9 @@
     "vitest": "^3.0.5"
   },
   "build": {
-    "appId": "com.canvasforge.studio",
-    "productName": "CanvasForge Studio",
-    "copyright": "Copyright © 2026 CanvasForge Team",
+    "appId": "com.vccanvas.studio",
+    "productName": "VC-Canvas Studio",
+    "copyright": "Copyright © 2026 VC-Canvas Team",
     "directories": {
       "output": "release"
     },
@@ -71,7 +71,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "CanvasForge Studio"
+      "shortcutName": "VC-Canvas Studio"
     }
   }
 }

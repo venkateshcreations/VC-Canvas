@@ -19,4 +19,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('dialog:saveProject', { projectData, filePath, forceDialog }),
   autosave: (projectData) => ipcRenderer.invoke('app:autosave', projectData),
   getAutosaveDraft: () => ipcRenderer.invoke('app:getAutosaveDraft'),
+
+  // Native Clipboard & Image Picker
+  readClipboardImage: () => ipcRenderer.invoke('clipboard:readImage'),
+  pickImageFile: () => ipcRenderer.invoke('dialog:pickImageFile'),
+
+  // Real STDIO MCP JSON-RPC 2.0 Bridge
+  callMcpRpc: (config, payload) => ipcRenderer.invoke('mcp:callRpc', { config, payload }),
 });

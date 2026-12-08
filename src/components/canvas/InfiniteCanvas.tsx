@@ -1,7 +1,7 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { Plus } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
-import { CanvasEngine, MarqueeSelection } from '../../core/canvas/CanvasEngine';
+import { CanvasEngine, MarqueeSelection, CornerRadiusHandle, DraftShapePreview } from '../../core/canvas/CanvasEngine';
 import { CoordinateTransform } from '../../core/canvas/CoordinateTransform';
 import { TransformManager, HandleType, BoundingBox } from '../../core/canvas/TransformManager';
 import { SnappingEngine } from '../../core/canvas/SnappingEngine';
@@ -10,8 +10,10 @@ import { ContextMenu } from './ContextMenu';
 import { InteractionDetailsModal } from '../prototype/InteractionDetailsModal';
 import { PrototypeEngine } from '../../core/prototype/PrototypeEngine';
 import { UIKitsLibrary } from '../../core/uikits/UIKitsLibrary';
+import { ReadyComponentsCatalog } from '../../core/components/ReadyComponentsCatalog';
 import {
   SceneNode,
+  RectangleNode,
   VectorPoint,
   PolygonNode,
   StarNode,
@@ -27,6 +29,119 @@ import {
   ComponentSetNode,
   ImageNode,
 } from '../../core/document/types';
+
+const CREATION_TOOLS = new Set<string>([
+  'rectangle',
+  'ellipse',
+  'polygon',
+  'star',
+  'line',
+  'arrow',
+  'frame',
+  'section',
+  'slice',
+  'text',
+]);
+
+// High-contrast crosshair SVG cursor (white stroke with dark outline) so it stays visible on dark & light canvases
+const FIGMA_CROSSHAIR_CURSOR =
+  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 3v18M3 12h18' stroke='%23000000' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M12 3v18M3 12h18' stroke='%23ffffff' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") 12 12, crosshair`;
+
+function computeDraftGeometry(
+  tool: DraftShapePreview['tool'],
+  startW: { x: number; y: number },
+  worldPoint: { x: number; y: number },
+  shiftKey: boolean,
+  altKey: boolean
+): { x: number; y: number; width: number; height: number } {
+  const rawDx = worldPoint.x - startW.x;
+  const rawDy = worldPoint.y - startW.y;
+
+  if (tool === 'line' || tool === 'arrow') {
+    let dx = rawDx;
+    let dy = rawDy;
+    if (shiftKey) {
+      const dist = Math.hypot(rawDx, rawDy);
+      const snappedAngle = Math.round(Math.atan2(rawDy, rawDx) / (Math.PI / 4)) * (Math.PI / 4);
+      dx = Math.round(Math.cos(snappedAngle) * dist);
+      dy = Math.round(Math.sin(snappedAngle) * dist);
+    }
+    return { x: startW.x, y: startW.y, width: dx, height: dy };
+  }
+
+  let dx = rawDx;
+  let dy = rawDy;
+  if (shiftKey) {
+    const side = Math.max(Math.abs(dx), Math.abs(dy));
+    dx = (dx >= 0 ? 1 : -1) * side;
+    dy = (dy >= 0 ? 1 : -1) * side;
+  }
+
+  if (altKey) {
+    const halfW = Math.abs(dx);
+    const halfH = Math.abs(dy);
+    return {
+      x: startW.x - halfW,
+      y: startW.y - halfH,
+      width: halfW * 2,
+      height: halfH * 2,
+    };
+  }
+
+  const endX = startW.x + dx;
+  const endY = startW.y + dy;
+  return {
+    x: Math.min(startW.x, endX),
+    y: Math.min(startW.y, endY),
+    width: Math.abs(dx),
+    height: Math.abs(dy),
+  };
+}
+
+function getPathNodeOffset(node: PathNode): { offsetX: number; offsetY: number } {
+  let offsetX = node.x;
+  let offsetY = node.y;
+  if (node.points && node.points.length > 0) {
+    let minPtX = Infinity;
+    let minPtY = Infinity;
+    for (const p of node.points) {
+      if (p.x < minPtX) minPtX = p.x;
+      if (p.y < minPtY) minPtY = p.y;
+    }
+    if (minPtX > 5 || minPtY > 5) {
+      offsetX = node.x - minPtX;
+      offsetY = node.y - minPtY;
+    }
+  }
+  return { offsetX, offsetY };
+}
+
+function buildPathDataFromPoints(points: VectorPoint[], isClosed?: boolean): string {
+  if (points.length === 0) return '';
+  let d = `M ${points[0].x} ${points[0].y}`;
+  for (let i = 1; i < points.length; i++) {
+    const prev = points[i - 1];
+    const curr = points[i];
+    if (prev.handleOut && curr.handleIn) {
+      d += ` C ${prev.handleOut.x} ${prev.handleOut.y} ${curr.handleIn.x} ${curr.handleIn.y} ${curr.x} ${curr.y}`;
+    } else if (prev.handleOut) {
+      d += ` Q ${prev.handleOut.x} ${prev.handleOut.y} ${curr.x} ${curr.y}`;
+    } else if (curr.handleIn) {
+      d += ` Q ${curr.handleIn.x} ${curr.handleIn.y} ${curr.x} ${curr.y}`;
+    } else {
+      d += ` L ${curr.x} ${curr.y}`;
+    }
+  }
+  if (isClosed) {
+    const last = points[points.length - 1];
+    const first = points[0];
+    if (last.handleOut && first.handleIn) {
+      d += ` C ${last.handleOut.x} ${last.handleOut.y} ${first.handleIn.x} ${first.handleIn.y} ${first.x} ${first.y}`;
+    }
+    d += ' Z';
+  }
+  return d;
+}
 
 export const InfiniteCanvas: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -66,6 +181,11 @@ export const InfiniteCanvas: React.FC = () => {
     setSelectedInteraction,
     activeInteractionModal,
     setActiveInteractionModal,
+    showOutlines,
+    showPixelGrid,
+    snapToPixelGrid,
+    editingPathNodeId,
+    setEditingPathNodeId,
   } = useDocumentStore();
 
   const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
@@ -108,10 +228,113 @@ export const InfiniteCanvas: React.FC = () => {
     }
   }, [selectedIds, editingTextNodeId, editingTitleNodeId]);
 
-  // Escape key handler: cancels active wire dragging or closes interaction modal
+  const [eyedropperActive, setEyedropperActive] = useState(false);
+  const [eyedropperSample, setEyedropperSample] = useState<{
+    hex: string;
+    screenX: number;
+    screenY: number;
+  } | null>(null);
+
+  const [pasteToast, setPasteToast] = useState<string | null>(null);
+  const [draftShape, setDraftShape] = useState<DraftShapePreview | null>(null);
+
+  // Track Alt key, Spacebar pan, Zoom tool (Z), and Alt-duplication state
+  const [isAltPressed, setIsAltPressed] = useState(false);
+  const isSpacePressedRef = useRef(false);
+  const isZoomPressedRef = useRef(false);
+  const isAltDuplicatingRef = useRef(false);
+
+  const getIdleCursor = useCallback(
+    (altKey = false) => {
+      if (eyedropperActive || CREATION_TOOLS.has(activeTool) || activeTool === 'pen' || activeTool === 'pencil') {
+        return FIGMA_CROSSHAIR_CURSOR;
+      }
+      if (activeTool === 'hand' || isSpacePressedRef.current) {
+        return 'grab';
+      }
+      if ((activeTool as string) === 'zoom' || isZoomPressedRef.current) {
+        return altKey ? 'zoom-out' : 'zoom-in';
+      }
+      return 'default';
+    },
+    [activeTool, eyedropperActive]
+  );
+
+  // Sync canvas & container cursor immediately whenever activeTool or eyedropperActive changes
+  useEffect(() => {
+    const nextCursor = getIdleCursor(isAltPressed);
+    if (canvasRef.current) canvasRef.current.style.cursor = nextCursor;
+    if (containerRef.current) containerRef.current.style.cursor = nextCursor;
+  }, [getIdleCursor, isAltPressed]);
+  const pasteToastTimerRef = useRef<number | null>(null);
+  const forcePasteIntoShapeRef = useRef(false);
+
+  const showPasteToast = useCallback((message: string) => {
+    setPasteToast(message);
+    if (pasteToastTimerRef.current) {
+      window.clearTimeout(pasteToastTimerRef.current);
+    }
+    pasteToastTimerRef.current = window.setTimeout(() => {
+      setPasteToast(null);
+      pasteToastTimerRef.current = null;
+    }, 1800);
+  }, []);
+
+  const pasteImageIntoSelectedNodes = useCallback(
+    (src: string): boolean => {
+      const curStore = useDocumentStore.getState();
+      const targetTypes = new Set([
+        'rectangle',
+        'ellipse',
+        'polygon',
+        'star',
+        'path',
+        'frame',
+        'component',
+        'instance',
+        'image',
+      ]);
+      const selectedNodes = curStore.selectedIds
+        .map((id) => curStore.findNode(id))
+        .filter((n): n is SceneNode => n !== null && targetTypes.has(n.type));
+
+      if (selectedNodes.length === 0) return false;
+
+      VectorShapeRenderer.preloadImage(src);
+      for (const node of selectedNodes) {
+        if (node.type === 'image') {
+          curStore.updateNode(node.id, { src } as Partial<ImageNode>);
+        } else {
+          const imageFill = {
+            id: `f_img_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            type: 'image' as const,
+            imageUrl: src,
+            opacity: 1,
+            visible: true,
+          };
+          const otherFills = (node.fills || []).filter((f) => f.type !== 'image');
+          curStore.updateNode(node.id, { fills: [...otherFills, imageFill] });
+        }
+      }
+      curStore.commitHistory();
+      showPasteToast('Image pasted into selected layer');
+      return true;
+    },
+    [showPasteToast]
+  );
+
+  // Escape key handler: cancels active wire dragging, eyedropper, or closes interaction modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (eyedropperActive) {
+          e.stopPropagation();
+          e.preventDefault();
+          setEyedropperActive(false);
+          setEyedropperSample(null);
+          if (canvasRef.current) canvasRef.current.style.cursor = 'default';
+          return;
+        }
         if (isDraggingWire) {
           e.stopPropagation();
           e.preventDefault();
@@ -131,7 +354,7 @@ export const InfiniteCanvas: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [isDraggingWire, activeInteractionModal, setActiveInteractionModal]);
+  }, [eyedropperActive, isDraggingWire, activeInteractionModal, setActiveInteractionModal]);
 
   // Automatically close interaction modal if selected element changes
   useEffect(() => {
@@ -143,22 +366,49 @@ export const InfiniteCanvas: React.FC = () => {
   // Dragging and interaction state
   const isDraggingRef = useRef(false);
   const hasActuallyMovedRef = useRef(false);
-  const isSpacePressedRef = useRef(false);
   const dragModeRef = useRef<
     | 'pan'
     | 'drag-nodes'
     | 'resize-nodes'
     | 'scale-nodes'
     | 'rotate-nodes'
+    | 'corner-radius'
     | 'create-shape'
     | 'pencil-draw'
     | 'marquee'
+    | 'zoom-marquee'
+    | 'edit-vertex'
     | null
   >(null);
+  const editingVertexRef = useRef<{
+    nodeId: string;
+    pointIndex: number;
+    initialPoints: VectorPoint[];
+    isClosed?: boolean;
+  } | null>(null);
   const activeHandleRef = useRef<HandleType | null>(null);
   const dragStartScreenRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragStartWorldRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const prevPointerScreenRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const prevPointerWorldRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const cornerRadiusDragRef = useRef<{
+    nodeId: string;
+    cornerIndex: 0 | 1 | 2 | 3;
+    initialRadii: [number, number, number, number];
+    maxRadius: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    rotation: number;
+  } | null>(null);
+  const [cornerRadiusTooltip, setCornerRadiusTooltip] = useState<{
+    x: number;
+    y: number;
+    radius: number;
+  } | null>(null);
   const initialBoundsRef = useRef<BoundingBox | null>(null);
+  const initialRotationPointerAngleRef = useRef<number>(0);
   const initialNodesStateRef = useRef<
     Record<string, { x: number; y: number; width: number; height: number; rotation: number }>
   >({});
@@ -174,20 +424,132 @@ export const InfiniteCanvas: React.FC = () => {
     isPencil?: boolean;
   } | null>(null);
 
-  // Track Alt key for Figma distance measurements and duplication
-  const [isAltPressed, setIsAltPressed] = useState(false);
-
-  // Track spacebar for panning & keyboard shortcuts for Pen tool
+  // Track spacebar for panning & keyboard shortcuts for Pen tool, Zoom (Z), and Eyedropper
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
+      const target = e.target as HTMLElement | null;
+      if (['INPUT', 'TEXTAREA'].includes(target?.tagName || '') || target?.isContentEditable) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.altKey && e.shiftKey && e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        e.stopPropagation();
+        forcePasteIntoShapeRef.current = true;
+        window.setTimeout(() => {
+          forcePasteIntoShapeRef.current = false;
+        }, 400);
+
+        (async () => {
+          try {
+            // 1. Electron native clipboard (works reliably in packaged .exe)
+            const electronAPI = (window as any).electronAPI;
+            if (electronAPI?.readClipboardImage) {
+              const res = await electronAPI.readClipboardImage();
+              if (res?.success && res.dataUrl) {
+                pasteImageIntoSelectedNodes(res.dataUrl);
+                return;
+              }
+            }
+
+            // 2. Internal canvas clipboard (if user copied an ImageNode or image-filled shape on canvas)
+            const curStore = useDocumentStore.getState();
+            if (curStore.clipboard && curStore.clipboard.length > 0) {
+              const clipImg = curStore.clipboard.find((n) => n.type === 'image' && (n as any).src);
+              if (clipImg) {
+                pasteImageIntoSelectedNodes((clipImg as any).src);
+                return;
+              }
+              const clipFillImg = curStore.clipboard
+                .flatMap((n) => n.fills || [])
+                .find((f) => f.type === 'image' && f.imageUrl);
+              if (clipFillImg?.imageUrl) {
+                pasteImageIntoSelectedNodes(clipFillImg.imageUrl);
+                return;
+              }
+            }
+
+            // 3. Browser Web Clipboard API fallback
+            if (navigator.clipboard && navigator.clipboard.read) {
+              const items = await navigator.clipboard.read();
+              for (const item of items) {
+                const imageType = item.types.find((t) => t.startsWith('image/'));
+                if (imageType) {
+                  const blob = await item.getType(imageType);
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    if (typeof reader.result === 'string') {
+                      pasteImageIntoSelectedNodes(reader.result);
+                    }
+                  };
+                  reader.readAsDataURL(blob);
+                  return;
+                }
+              }
+            }
+            if (navigator.clipboard && navigator.clipboard.readText) {
+              const text = (await navigator.clipboard.readText()).trim();
+              if (text.startsWith('data:image/')) {
+                pasteImageIntoSelectedNodes(text);
+                return;
+              } else if (text.startsWith('<svg') && text.includes('</svg>')) {
+                pasteImageIntoSelectedNodes(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`);
+                return;
+              } else if (/^https?:\/\/.+\.(png|jpe?g|gif|webp|svg|avif)(\?.*)?$/i.test(text)) {
+                pasteImageIntoSelectedNodes(text);
+                return;
+              }
+            }
+            // 4. Fallback to native image picker if clipboard has no image
+            if (electronAPI?.pickImageFile) {
+              const picked = await electronAPI.pickImageFile();
+              if (picked?.success && picked.dataUrl) {
+                pasteImageIntoSelectedNodes(picked.dataUrl);
+                return;
+              }
+            }
+            showPasteToast('No image found in clipboard');
+          } catch {
+            const fallbackApi = (window as any).electronAPI;
+            if (fallbackApi?.pickImageFile) {
+              const picked = await fallbackApi.pickImageFile();
+              if (picked?.success && picked.dataUrl) {
+                pasteImageIntoSelectedNodes(picked.dataUrl);
+                return;
+              }
+            }
+            showPasteToast('No image found in clipboard');
+          }
+        })();
+        return;
+      }
 
       if (e.key === 'Alt') {
         setIsAltPressed(true);
+        if (canvasRef.current && !eyedropperActive && (isZoomPressedRef.current || (activeTool as string) === 'zoom')) {
+          canvasRef.current.style.cursor = 'zoom-out';
+        }
+      }
+      if (e.code === 'KeyZ' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        isZoomPressedRef.current = true;
+        if (canvasRef.current && !eyedropperActive && !isSpacePressedRef.current) {
+          canvasRef.current.style.cursor = e.altKey ? 'zoom-out' : 'zoom-in';
+        }
+      }
+      if ((e.key === 'i' || e.key === 'I') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setEyedropperActive((prev) => {
+          if (prev) {
+            setEyedropperSample(null);
+            if (canvasRef.current) canvasRef.current.style.cursor = 'default';
+          } else {
+            if (canvasRef.current) canvasRef.current.style.cursor = 'crosshair';
+          }
+          return !prev;
+        });
+        return;
       }
       if (e.code === 'Space') {
         isSpacePressedRef.current = true;
-        if (canvasRef.current) canvasRef.current.style.cursor = 'grab';
+        if (canvasRef.current && !eyedropperActive) canvasRef.current.style.cursor = 'grab';
       } else if (e.key === 'Enter' || e.key === 'Escape') {
         // Finish Pen tool path
         if (activeTool === 'pen' && penPoints.length > 1) {
@@ -198,21 +560,104 @@ export const InfiniteCanvas: React.FC = () => {
     const handleKeyUp = (e: KeyboardEvent) => {
       if (e.key === 'Alt') {
         setIsAltPressed(false);
+        if (canvasRef.current && !eyedropperActive && (isZoomPressedRef.current || (activeTool as string) === 'zoom')) {
+          canvasRef.current.style.cursor = 'zoom-in';
+        }
+      }
+      if (e.code === 'KeyZ') {
+        isZoomPressedRef.current = false;
+        if (canvasRef.current && !eyedropperActive) {
+          canvasRef.current.style.cursor = getIdleCursor(e.altKey);
+        }
       }
       if (e.code === 'Space') {
         isSpacePressedRef.current = false;
-        if (canvasRef.current) canvasRef.current.style.cursor = 'default';
+        if (canvasRef.current && !eyedropperActive) {
+          canvasRef.current.style.cursor = getIdleCursor(e.altKey);
+        }
+      }
+    };
+    const handleWindowBlur = () => {
+      isZoomPressedRef.current = false;
+      isSpacePressedRef.current = false;
+      setIsAltPressed(false);
+      if (canvasRef.current && !eyedropperActive) {
+        canvasRef.current.style.cursor = getIdleCursor(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleWindowBlur);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
     };
-  }, [activeTool, penPoints]);
+  }, [activeTool, penPoints, eyedropperActive, pasteImageIntoSelectedNodes, getIdleCursor]);
 
-  // Global Clipboard Paste Handler: Paste Images (from web/screenshots/files) and SVGs
+  // Unified helper to place an image on the canvas at world coordinates
+  const addImageToCanvas = useCallback(
+    (
+      src: string,
+      naturalW: number,
+      naturalH: number,
+      name = 'Image',
+      worldX?: number,
+      worldY?: number,
+      targetParentId?: string,
+      offsetIdx = 0
+    ) => {
+      const store = useDocumentStore.getState();
+      const zoom = store.viewport.zoom || 1;
+      const maxDim = 800;
+      let w = naturalW || 400;
+      let h = naturalH || 300;
+      if (w > maxDim || h > maxDim) {
+        if (w > h) {
+          h = Math.round((h * maxDim) / w);
+          w = maxDim;
+        } else {
+          w = Math.round((w * maxDim) / h);
+          h = maxDim;
+        }
+      }
+
+      // Default to center of screen in world coordinates if not provided
+      const finalWorldX =
+        worldX !== undefined
+          ? Math.round(worldX - w / 2 + offsetIdx * 24)
+          : Math.round(-store.viewport.panX / zoom + (window.innerWidth / 2) / zoom - w / 2);
+      const finalWorldY =
+        worldY !== undefined
+          ? Math.round(worldY - h / 2 + offsetIdx * 24)
+          : Math.round(-store.viewport.panY / zoom + (window.innerHeight / 2) / zoom - h / 2);
+
+      const newId = `img_${Date.now()}_${offsetIdx}_${Math.random().toString(36).substring(2, 6)}`;
+      const imageNode: ImageNode = {
+        id: newId,
+        name,
+        type: 'image',
+        parentId: targetParentId,
+        x: finalWorldX,
+        y: finalWorldY,
+        width: w,
+        height: h,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+        locked: false,
+        src,
+        fills: [],
+        strokes: [],
+        effects: [],
+      };
+      store.addNode(imageNode, targetParentId);
+      store.setSelectedIds([newId]);
+    },
+    []
+  );
+
+  // Global Clipboard Paste & Window Drag/Drop Protection
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
       const activeEl = document.activeElement;
@@ -225,98 +670,401 @@ export const InfiniteCanvas: React.FC = () => {
         return;
       }
 
-      const items = e.clipboardData?.items;
-      if (items && items.length > 0) {
-        for (let i = 0; i < items.length; i++) {
-          const item = items[i];
-          if (item.type.startsWith('image/')) {
-            e.preventDefault();
-            const file = item.getAsFile();
-            if (file) {
-              const reader = new FileReader();
-              reader.onload = (event) => {
-                const base64 = event.target?.result as string;
-                const img = new Image();
-                img.onload = () => {
-                  const maxDim = 800;
-                  let w = img.width || 400;
-                  let h = img.height || 300;
-                  if (w > maxDim || h > maxDim) {
-                    if (w > h) {
-                      h = Math.round((h * maxDim) / w);
-                      w = maxDim;
-                    } else {
-                      w = Math.round((w * maxDim) / h);
-                      h = maxDim;
-                    }
-                  }
-                  const store = useDocumentStore.getState();
-                  const targetX = Math.round(-store.viewport.panX / store.viewport.zoom + 200);
-                  const targetY = Math.round(-store.viewport.panY / store.viewport.zoom + 150);
-                  const newId = `img_${Date.now()}`;
-                  const imageNode: ImageNode = {
-                    id: newId,
-                    name: 'Pasted Image',
-                    type: 'image',
-                    x: targetX,
-                    y: targetY,
-                    width: w,
-                    height: h,
-                    rotation: 0,
-                    opacity: 1,
-                    visible: true,
-                    locked: false,
-                    src: base64,
-                    fills: [],
-                    strokes: [],
-                    effects: [],
-                  };
-                  store.addNode(imageNode);
-                  store.setSelectedIds([newId]);
-                };
-                img.src = base64;
-              };
-              reader.readAsDataURL(file);
-            }
-            return;
+      const store = useDocumentStore.getState();
+      const zoom = store.viewport.zoom || 1;
+
+      let targetX = Math.round(-store.viewport.panX / zoom + (window.innerWidth / 2) / zoom);
+      let targetY = Math.round(-store.viewport.panY / zoom + (window.innerHeight / 2) / zoom);
+      let targetParentId: string | undefined = undefined;
+
+      if (store.selectedIds.length === 1) {
+        const sel = store.findNode(store.selectedIds[0]);
+        if (sel && sel.type === 'frame') {
+          targetParentId = sel.id;
+          targetX = Math.round(sel.x + sel.width / 2);
+          targetY = Math.round(sel.y + sel.height / 2);
+        } else if (sel && sel.parentId) {
+          const parent = store.findNode(sel.parentId);
+          if (parent && parent.type === 'frame') {
+            targetParentId = parent.id;
+            targetX = Math.round(sel.x + 24);
+            targetY = Math.round(sel.y + 24);
           }
         }
       }
 
-      // Check for SVG markup in clipboard
-      const text = e.clipboardData?.getData('text/plain');
-      if (text && text.trim().startsWith('<svg') && text.trim().includes('</svg>')) {
+      const applyOrInsertPastedImage = (
+        src: string,
+        naturalW: number,
+        naturalH: number,
+        label: string
+      ) => {
+        if (forcePasteIntoShapeRef.current) {
+          forcePasteIntoShapeRef.current = false;
+          if (pasteImageIntoSelectedNodes(src)) {
+            return;
+          }
+        }
+
+        const curStore = useDocumentStore.getState();
+        const fillableTypes = ['rectangle', 'ellipse', 'polygon', 'star', 'path'];
+        const selectedNodes = curStore.selectedIds
+          .map((id) => curStore.findNode(id))
+          .filter((n): n is SceneNode => n !== null);
+
+        const targetShapes = selectedNodes.filter(
+          (n) =>
+            fillableTypes.includes(n.type) ||
+            n.type === 'image' ||
+            (n.type === 'frame' && !(n as FrameNode).isArtboard && Boolean(n.parentId))
+        );
+
+        if (targetShapes.length > 0) {
+          VectorShapeRenderer.preloadImage(src);
+          for (const shape of targetShapes) {
+            if (shape.type === 'image') {
+              curStore.updateNode(shape.id, { src } as any);
+            } else {
+              const imageFill = {
+                id: `f_img_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                type: 'image' as const,
+                imageUrl: src,
+                opacity: 1,
+                visible: true,
+              };
+              const otherFills = (shape.fills || []).filter((f) => f.type !== 'image');
+              curStore.updateNode(shape.id, { fills: [...otherFills, imageFill] });
+            }
+          }
+          curStore.commitHistory();
+          showPasteToast('Image pasted into selected layer');
+          return;
+        }
+
+        addImageToCanvas(src, naturalW, naturalH, label, targetX, targetY, targetParentId);
+      };
+
+      if (e.clipboardData) {
+        // 1. Image items (Copy Image from Browser, Win+Shift+S, Photoshop, etc.)
+        const items = e.clipboardData.items;
+        if (items && items.length > 0) {
+          for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            if (item.type.startsWith('image/')) {
+              e.preventDefault();
+              const file = item.getAsFile();
+              if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                  const base64 = event.target?.result as string;
+                  const img = new Image();
+                  img.onload = () =>
+                    applyOrInsertPastedImage(base64, img.naturalWidth || img.width, img.naturalHeight || img.height, file.name || 'Pasted Image');
+                  img.onerror = () =>
+                    applyOrInsertPastedImage(base64, 400, 300, file.name || 'Pasted Image');
+                  img.src = base64;
+                };
+                reader.readAsDataURL(file);
+              }
+              return;
+            }
+          }
+        }
+
+        // 2. Files list in clipboard
+        if (e.clipboardData.files && e.clipboardData.files.length > 0) {
+          const file = e.clipboardData.files[0];
+          if (file.type.startsWith('image/') || /\.(png|jpe?g|svg|webp|gif|bmp|avif|ico|tiff)$/i.test(file.name)) {
+            e.preventDefault();
+            const reader = new FileReader();
+            reader.onload = (event) => {
+              const base64 = event.target?.result as string;
+              const img = new Image();
+              img.onload = () =>
+                applyOrInsertPastedImage(base64, img.naturalWidth || img.width, img.naturalHeight || img.height, file.name || 'Pasted Image');
+              img.onerror = () =>
+                applyOrInsertPastedImage(base64, 400, 300, file.name || 'Pasted Image');
+              img.src = base64;
+            };
+            reader.readAsDataURL(file);
+            return;
+          }
+        }
+
+        // 3. SVG markup in text
+        const text = e.clipboardData.getData('text/plain');
+        if (text && text.trim().startsWith('<svg') && text.trim().includes('</svg>')) {
+          e.preventDefault();
+          applyOrInsertPastedImage(
+            `data:image/svg+xml;utf8,${encodeURIComponent(text.trim())}`,
+            120,
+            120,
+            'Pasted SVG'
+          );
+          return;
+        }
+
+        // 4. HTML containing <img src="..."> or <svg>...</svg> (browser / Figma copy)
+        const html = e.clipboardData.getData('text/html');
+        if (html) {
+          const svgMatch = html.match(/<svg[\s\S]*?<\/svg>/i);
+          if (svgMatch && svgMatch[0]) {
+            e.preventDefault();
+            applyOrInsertPastedImage(
+              `data:image/svg+xml;utf8,${encodeURIComponent(svgMatch[0])}`,
+              120,
+              120,
+              'Pasted Figma Vector'
+            );
+            return;
+          }
+          const match = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+          if (match && match[1]) {
+            e.preventDefault();
+            const imgSrc = match[1];
+            const img = new Image();
+            img.onload = () =>
+              applyOrInsertPastedImage(imgSrc, img.naturalWidth || img.width, img.naturalHeight || img.height, 'Pasted Image');
+            img.onerror = () =>
+              applyOrInsertPastedImage(imgSrc, 400, 300, 'Pasted Image');
+            img.src = imgSrc;
+            return;
+          }
+        }
+
+        // 5. Plain text image URL or Data URI (Copy Image Address / Link)
+        if (
+          text &&
+          (/^https?:\/\/.*\.(png|jpe?g|webp|gif|svg|avif|ico)(\?.*)?$/i.test(text.trim()) ||
+            text.trim().startsWith('data:image/') ||
+            /^https?:\/\/(images\.unsplash\.com|cdn\.|i\.imgur\.com|media\.|images\.).+/i.test(text.trim()))
+        ) {
+          e.preventDefault();
+          const imgSrc = text.trim();
+          const img = new Image();
+          img.onload = () =>
+            applyOrInsertPastedImage(imgSrc, img.naturalWidth || img.width, img.naturalHeight || img.height, 'Pasted Image');
+          img.onerror = () =>
+            applyOrInsertPastedImage(imgSrc, 400, 300, 'Pasted Image');
+          img.src = imgSrc;
+          return;
+        }
+      }
+
+      // 6. Internal canvas nodes
+      if (store.clipboard && store.clipboard.length > 0) {
         e.preventDefault();
-        const store = useDocumentStore.getState();
-        const targetX = Math.round(-store.viewport.panX / store.viewport.zoom + 200);
-        const targetY = Math.round(-store.viewport.panY / store.viewport.zoom + 150);
-        const newId = `svg_${Date.now()}`;
-        const svgNode: ImageNode = {
-          id: newId,
-          name: 'Pasted SVG',
-          type: 'image',
-          x: targetX,
-          y: targetY,
-          width: 120,
-          height: 120,
-          rotation: 0,
-          opacity: 1,
-          visible: true,
-          locked: false,
-          src: `data:image/svg+xml;utf8,${encodeURIComponent(text.trim())}`,
-          fills: [],
-          strokes: [],
-          effects: [],
+        store.pasteAt(targetX, targetY, targetParentId);
+        return;
+      }
+    };
+
+    // Global dragenter & dragover handler to prevent browser's forbidden 🚫 cursor
+    const handleGlobalDragOver = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    };
+
+    // Unified drop handler for OS files, images from other browser tabs, and library components
+    const handleGlobalDrop = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const rect = containerRef.current?.getBoundingClientRect();
+      const screenX = rect ? e.clientX - rect.left : e.clientX;
+      const screenY = rect ? e.clientY - rect.top : e.clientY;
+      const store = useDocumentStore.getState();
+      const worldPoint = CoordinateTransform.screenToWorld(screenX, screenY, store.viewport);
+      const activePage = store.document.pages.find((p) => p.id === store.document.activePageId) || store.document.pages[0];
+
+      // Check if dropped inside a frame
+      const targetFrame = (activePage.nodes || []).find(
+        (n) =>
+          n.type === 'frame' &&
+          worldPoint.x >= n.x &&
+          worldPoint.x <= n.x + n.width &&
+          worldPoint.y >= n.y &&
+          worldPoint.y <= n.y + n.height
+      ) as FrameNode | undefined;
+
+      // 1. Files dropped from Windows Explorer, Desktop, or Chrome Downloads shelf
+      const files: File[] = [];
+      if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+        files.push(...Array.from(e.dataTransfer.files));
+      } else if (e.dataTransfer?.items && e.dataTransfer.items.length > 0) {
+        for (let i = 0; i < e.dataTransfer.items.length; i++) {
+          const item = e.dataTransfer.items[i];
+          if (item.kind === 'file') {
+            const f = item.getAsFile();
+            if (f) files.push(f);
+          }
+        }
+      }
+
+      if (files.length > 0) {
+        files.forEach((file, index) => {
+          const isProjectFile = /\.(vccanvas|canvasforge|cf|json)$/i.test(file.name);
+          if (isProjectFile) {
+            const reader = new FileReader();
+            reader.onload = () => {
+              try {
+                const parsed = JSON.parse(String(reader.result || ''));
+                if (parsed && Array.isArray(parsed.pages)) {
+                  store.loadProject(parsed);
+                  showPasteToast(`Opened project: ${file.name}`);
+                }
+              } catch (err) {
+                console.warn('Failed to open dropped project file:', err);
+              }
+            };
+            reader.readAsText(file);
+            return;
+          }
+
+          const isImg =
+            file.type.startsWith('image/') ||
+            /\.(png|jpe?g|svg|webp|gif|bmp|avif|ico|tiff)(\?.*)?$/i.test(file.name) ||
+            (!file.type && file.size > 0);
+
+          if (isImg) {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const result = reader.result as string;
+              const img = new Image();
+              const fileName = file.name ? file.name.replace(/\.[^/.]+$/, '') : 'Dropped Image';
+              img.onload = () =>
+                addImageToCanvas(
+                  result,
+                  img.naturalWidth || img.width,
+                  img.naturalHeight || img.height,
+                  fileName,
+                  worldPoint.x,
+                  worldPoint.y,
+                  targetFrame?.id,
+                  index
+                );
+              img.onerror = () =>
+                addImageToCanvas(result, 400, 300, fileName, worldPoint.x, worldPoint.y, targetFrame?.id, index);
+              img.src = result;
+            };
+            reader.readAsDataURL(file);
+          }
+        });
+        return;
+      }
+
+      // 2. Dragged image from another browser window / web page
+      const uriList = e.dataTransfer?.getData('text/uri-list');
+      const html = e.dataTransfer?.getData('text/html');
+      const text = e.dataTransfer?.getData('text/plain');
+      let draggedImgUrl: string | null = null;
+
+      if (uriList) {
+        const firstLine = uriList.split('\n')[0].trim();
+        if (firstLine.startsWith('http') || firstLine.startsWith('data:image/') || firstLine.startsWith('blob:')) {
+          draggedImgUrl = firstLine;
+        }
+      }
+      if (!draggedImgUrl && html) {
+        const match = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+        if (match && match[1]) {
+          draggedImgUrl = match[1];
+        }
+      }
+      if (!draggedImgUrl && text && (text.trim().startsWith('http') || text.trim().startsWith('data:image/'))) {
+        draggedImgUrl = text.trim();
+      }
+
+      if (draggedImgUrl) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          let finalSrc = draggedImgUrl!;
+          try {
+            const c = document.createElement('canvas');
+            c.width = img.naturalWidth || img.width;
+            c.height = img.naturalHeight || img.height;
+            const ctx = c.getContext('2d');
+            if (ctx) {
+              ctx.drawImage(img, 0, 0);
+              finalSrc = c.toDataURL('image/png');
+            }
+          } catch {
+            finalSrc = draggedImgUrl!;
+          }
+          addImageToCanvas(
+            finalSrc,
+            img.naturalWidth || img.width,
+            img.naturalHeight || img.height,
+            'Web Image',
+            worldPoint.x,
+            worldPoint.y,
+            targetFrame?.id
+          );
         };
-        store.addNode(svgNode);
-        store.setSelectedIds([newId]);
+        img.onerror = () =>
+          addImageToCanvas(draggedImgUrl!, 400, 300, 'Web Image', worldPoint.x, worldPoint.y, targetFrame?.id);
+        img.src = draggedImgUrl;
+        return;
+      }
+
+      // 3. UI kit component drop
+      const uiKitData = e.dataTransfer?.getData('application/canvasforge-ui-kit');
+      if (uiKitData) {
+        try {
+          const parsed = JSON.parse(uiKitData);
+          const kit = UIKitsLibrary.getKitById(parsed.kitId);
+          const comp = kit?.components.find((c) => c.id === parsed.componentId);
+          if (comp) {
+            const node = comp.createNode(Math.round(worldPoint.x), Math.round(worldPoint.y));
+            store.addNode(node, targetFrame?.id);
+            store.setSelectedIds([node.id]);
+            return;
+          }
+        } catch (err) {
+          console.error('Failed to parse dropped UI kit component:', err);
+        }
+      }
+
+      // 3b. Ready-to-use Auto-Layout component drop
+      const readyCompId = e.dataTransfer?.getData('application/canvasforge-ready-component');
+      if (readyCompId) {
+        const comp = ReadyComponentsCatalog.getComponentById(readyCompId);
+        if (comp) {
+          const node = comp.createNode(Math.round(worldPoint.x), Math.round(worldPoint.y));
+          store.addNode(node, targetFrame?.id);
+          store.setSelectedIds([node.id]);
+          store.commitHistory();
+          return;
+        }
+      }
+
+      // 4. Component from local library drop
+      const componentId = e.dataTransfer?.getData('application/canvasforge-component');
+      if (componentId) {
+        store.insertComponentInstance(componentId, {
+          x: Math.round(worldPoint.x),
+          y: Math.round(worldPoint.y),
+        });
         return;
       }
     };
 
     window.addEventListener('paste', handlePaste);
-    return () => window.removeEventListener('paste', handlePaste);
-  }, []);
+    window.addEventListener('dragenter', handleGlobalDragOver);
+    window.addEventListener('dragover', handleGlobalDragOver);
+    window.addEventListener('drop', handleGlobalDrop);
+
+    return () => {
+      window.removeEventListener('paste', handlePaste);
+      window.removeEventListener('dragenter', handleGlobalDragOver);
+      window.removeEventListener('dragover', handleGlobalDragOver);
+      window.removeEventListener('drop', handleGlobalDrop);
+    };
+  }, [addImageToCanvas]);
 
   // Finish Pen Path
   const finishPenPath = (isClosed: boolean) => {
@@ -402,7 +1150,12 @@ export const InfiniteCanvas: React.FC = () => {
         isAltPressed,
         inProgressWire,
         activeInspectorTab === 'prototype',
-        selectedInteraction
+        selectedInteraction,
+        draftShape,
+        showOutlines,
+        showPixelGrid,
+        editingPathNodeId,
+        activeTool
       );
     };
 
@@ -411,7 +1164,7 @@ export const InfiniteCanvas: React.FC = () => {
     if (containerRef.current) observer.observe(containerRef.current);
 
     return () => observer.disconnect();
-  }, [activeInspectorTab, selectedInteraction]);
+  }, [activeInspectorTab, selectedInteraction, showOutlines, showPixelGrid, editingPathNodeId, activeTool]);
 
   // Re-render canvas whenever relevant store state changes
   useEffect(() => {
@@ -430,7 +1183,12 @@ export const InfiniteCanvas: React.FC = () => {
       isAltPressed,
       inProgressWire,
       activeInspectorTab === 'prototype',
-      selectedInteraction
+      selectedInteraction,
+      draftShape,
+      showOutlines,
+      showPixelGrid,
+      editingPathNodeId,
+      activeTool
     );
   }, [
     viewport,
@@ -447,6 +1205,11 @@ export const InfiniteCanvas: React.FC = () => {
     inProgressWire,
     activeInspectorTab,
     selectedInteraction,
+    draftShape,
+    showOutlines,
+    showPixelGrid,
+    editingPathNodeId,
+    activeTool,
   ]);
 
   // Immediately repaint canvas whenever any asynchronous image/SVG finishes loading
@@ -467,7 +1230,12 @@ export const InfiniteCanvas: React.FC = () => {
         isAltPressed,
         inProgressWire,
         activeInspectorTab === 'prototype',
-        selectedInteraction
+        selectedInteraction,
+        draftShape,
+        showOutlines,
+        showPixelGrid,
+        editingPathNodeId,
+        activeTool
       );
     };
     return () => {
@@ -488,6 +1256,11 @@ export const InfiniteCanvas: React.FC = () => {
     inProgressWire,
     activeInspectorTab,
     selectedInteraction,
+    draftShape,
+    showOutlines,
+    showPixelGrid,
+    editingPathNodeId,
+    activeTool,
   ]);
 
   const findNodeRecursive = useCallback((nodes: SceneNode[], id: string): SceneNode | null => {
@@ -576,7 +1349,7 @@ export const InfiniteCanvas: React.FC = () => {
             const titleWidth = Math.max(
               60 / Math.max(0.01, viewport.zoom),
               (node.name || (node.type === 'section' ? 'Section' : 'Frame')).length * fontWorldSize * 0.75 +
-                20 / Math.max(0.01, viewport.zoom)
+              20 / Math.max(0.01, viewport.zoom)
             );
             const titleHeight = 22 / Math.max(0.01, viewport.zoom);
             if (
@@ -596,7 +1369,7 @@ export const InfiniteCanvas: React.FC = () => {
         return null;
       };
 
-      const titleHit = checkFrameTitles(activePage.nodes);
+      const titleHit = _isDeepClick ? null : checkFrameTitles(activePage.nodes);
       if (titleHit) return titleHit;
 
       // 2. Direct recursive hit test helper: child elements are checked before their parent containers!
@@ -719,6 +1492,34 @@ export const InfiniteCanvas: React.FC = () => {
   };
 
   // Pointer Down
+  const hitTestCornerRadiusHandle = useCallback(
+    (worldX: number, worldY: number, node: SceneNode): CornerRadiusHandle | null => {
+      const handles = CanvasEngine.getCornerRadiusHandles(node, viewport.zoom);
+      if (handles.length === 0) return null;
+      const hitRadius = 8 / Math.max(0.01, viewport.zoom);
+      for (const h of handles) {
+        if (Math.hypot(worldX - h.x, worldY - h.y) <= hitRadius) {
+          return h;
+        }
+      }
+      return null;
+    },
+    [viewport.zoom]
+  );
+
+  const sampleCanvasHex = useCallback((screenX: number, screenY: number): string | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const px = Math.max(0, Math.min(canvas.width - 1, Math.round(screenX * dpr)));
+    const py = Math.max(0, Math.min(canvas.height - 1, Math.round(screenY * dpr)));
+    const pixel = ctx.getImageData(px, py, 1, 1).data;
+    const toHex = (n: number) => n.toString(16).padStart(2, '0');
+    return `#${toHex(pixel[0])}${toHex(pixel[1])}${toHex(pixel[2])}`.toUpperCase();
+  }, []);
+
   const handlePointerDown = (e: React.PointerEvent) => {
     if (!containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
@@ -728,6 +1529,33 @@ export const InfiniteCanvas: React.FC = () => {
 
     dragStartScreenRef.current = { x: screenX, y: screenY };
     dragStartWorldRef.current = worldPoint;
+    prevPointerScreenRef.current = { x: screenX, y: screenY };
+    prevPointerWorldRef.current = worldPoint;
+
+    if (eyedropperActive) {
+      isDraggingRef.current = false;
+      if (e.button === 0) {
+        const hex = sampleCanvasHex(screenX, screenY) || eyedropperSample?.hex;
+        if (hex && selectedIds.length > 0) {
+          for (const id of selectedIds) {
+            const targetNode = findNodeRecursive(activePage.nodes, id);
+            if (!targetNode) continue;
+            const existingFills = targetNode.fills || [];
+            const updatedFills =
+              existingFills.length > 0
+                ? [{ ...existingFills[0], type: 'solid' as const, color: hex, visible: true }, ...existingFills.slice(1)]
+                : [{ id: `fill_${Date.now()}`, type: 'solid' as const, color: hex, opacity: 1, visible: true }];
+            updateNode(id, { fills: updatedFills });
+          }
+          commitHistory();
+        }
+      }
+      setEyedropperActive(false);
+      setEyedropperSample(null);
+      if (canvasRef.current) canvasRef.current.style.cursor = 'default';
+      return;
+    }
+
     isDraggingRef.current = true;
     hasActuallyMovedRef.current = false;
 
@@ -738,6 +1566,21 @@ export const InfiniteCanvas: React.FC = () => {
     }
 
     if (e.button !== 0) return;
+
+    // Zoom Tool (holding Z or active 'zoom' tool)
+    if (isZoomPressedRef.current || (activeTool as string) === 'zoom') {
+      dragModeRef.current = 'zoom-marquee';
+      if (canvasRef.current) {
+        canvasRef.current.style.cursor = e.altKey ? 'zoom-out' : 'zoom-in';
+      }
+      setMarquee({
+        startX: screenX,
+        startY: screenY,
+        currentX: screenX,
+        currentY: screenY,
+      });
+      return;
+    }
 
     // Pencil Tool
     if (activeTool === 'pencil') {
@@ -766,8 +1609,27 @@ export const InfiniteCanvas: React.FC = () => {
     }
 
     // Shape creation tools
-    if (['rectangle', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'frame', 'section', 'slice', 'text'].includes(activeTool)) {
+    if (CREATION_TOOLS.has(activeTool)) {
+      let startWorld = worldPoint;
+      if (snapToObjects && !e.ctrlKey && !e.metaKey) {
+        const snapped = SnappingEngine.snapPoint(worldPoint, activePage.nodes, [], viewport.zoom);
+        startWorld = { x: snapped.x, y: snapped.y };
+        setActiveGuides(snapped.guides);
+      } else {
+        setActiveGuides([]);
+      }
+      dragStartWorldRef.current = startWorld;
       dragModeRef.current = 'create-shape';
+      if (canvasRef.current) {
+        canvasRef.current.style.cursor = FIGMA_CROSSHAIR_CURSOR;
+      }
+      setDraftShape({
+        tool: activeTool as DraftShapePreview['tool'],
+        x: startWorld.x,
+        y: startWorld.y,
+        width: 0,
+        height: 0,
+      });
       return;
     }
 
@@ -912,6 +1774,15 @@ export const InfiniteCanvas: React.FC = () => {
           initialNodesFullSnapshotRef.current = JSON.parse(JSON.stringify(selectedNodes));
 
           if (handleHit === 'rot') {
+            const cx = collectiveBounds.x + collectiveBounds.width / 2;
+            const cy = collectiveBounds.y + collectiveBounds.height / 2;
+            initialRotationPointerAngleRef.current = TransformManager.calculateRotationAngle(
+              cx,
+              cy,
+              worldPoint.x,
+              worldPoint.y,
+              false
+            );
             dragModeRef.current = 'rotate-nodes';
           } else if (activeTool === 'scale') {
             dragModeRef.current = 'scale-nodes';
@@ -919,6 +1790,39 @@ export const InfiniteCanvas: React.FC = () => {
             dragModeRef.current = 'resize-nodes';
           }
           return;
+        }
+
+        // Check Figma-style on-canvas corner radius handles when a single rectangle/frame is selected
+        if (selectedNodes.length === 1) {
+          const targetNode = selectedNodes[0];
+          const cornerHit = hitTestCornerRadiusHandle(worldPoint.x, worldPoint.y, targetNode);
+          if (cornerHit) {
+            const cr = (targetNode as RectangleNode | FrameNode).cornerRadius;
+            const initialRadii: [number, number, number, number] = Array.isArray(cr)
+              ? [cr[0] ?? 0, cr[1] ?? 0, cr[2] ?? 0, cr[3] ?? 0]
+              : typeof cr === 'number'
+                ? [cr, cr, cr, cr]
+                : [0, 0, 0, 0];
+
+            cornerRadiusDragRef.current = {
+              nodeId: targetNode.id,
+              cornerIndex: cornerHit.index,
+              initialRadii,
+              maxRadius: Math.min(targetNode.width, targetNode.height) / 2,
+              x: targetNode.x,
+              y: targetNode.y,
+              width: targetNode.width,
+              height: targetNode.height,
+              rotation: targetNode.rotation || 0,
+            };
+            dragModeRef.current = 'corner-radius';
+            setCornerRadiusTooltip({
+              x: screenX,
+              y: screenY,
+              radius: Math.round(initialRadii[cornerHit.index]),
+            });
+            return;
+          }
         }
       }
     }
@@ -931,6 +1835,42 @@ export const InfiniteCanvas: React.FC = () => {
         commitHistory();
       }
       setEditingTextNodeId(null);
+    }
+
+    // Vector Point Edit Mode: hit-test anchor points of the edited PathNode
+    if (editingPathNodeId) {
+      const editingNode = findNodeRecursive(activePage.nodes, editingPathNodeId);
+      if (editingNode && editingNode.type === 'path') {
+        const pathNode = editingNode as PathNode;
+        const pts = pathNode.points || [];
+        const { offsetX, offsetY } = getPathNodeOffset(pathNode);
+        const hitRadius = 8 / Math.max(0.01, viewport.zoom);
+        let hitIndex = -1;
+        for (let i = 0; i < pts.length; i++) {
+          const ax = offsetX + pts[i].x;
+          const ay = offsetY + pts[i].y;
+          if (Math.hypot(worldPoint.x - ax, worldPoint.y - ay) <= hitRadius) {
+            hitIndex = i;
+            break;
+          }
+        }
+        if (hitIndex !== -1) {
+          editingVertexRef.current = {
+            nodeId: pathNode.id,
+            pointIndex: hitIndex,
+            initialPoints: pts.map((p) => ({
+              x: p.x,
+              y: p.y,
+              handleIn: p.handleIn ? { ...p.handleIn } : undefined,
+              handleOut: p.handleOut ? { ...p.handleOut } : undefined,
+            })),
+            isClosed: pathNode.isClosed,
+          };
+          dragModeRef.current = 'edit-vertex';
+          return;
+        }
+      }
+      setEditingPathNodeId(null);
     }
 
     // Commit any active inline title editing if clicking elsewhere
@@ -955,8 +1895,14 @@ export const InfiniteCanvas: React.FC = () => {
         // Double-clicking frame/section title triggers inline title rename
         setEditingTitleNodeId(hit.id);
         setEditingTitleValue(hit.name || '');
+      } else if (hit.type === 'path' && isDoubleClick) {
+        setEditingPathNodeId(hit.id);
       }
       dragModeRef.current = 'drag-nodes';
+      isAltDuplicatingRef.current = e.altKey;
+      if (e.altKey && canvasRef.current) {
+        canvasRef.current.style.cursor = 'copy';
+      }
       const isAlreadySelected = selectedIds.includes(hit.id);
 
       let effectiveSelectedIds: string[];
@@ -1018,6 +1964,7 @@ export const InfiniteCanvas: React.FC = () => {
   // Pointer Move
   const handlePointerMove = (e: React.PointerEvent) => {
     if (!containerRef.current) return;
+    if (contextMenu) return;
     const rect = containerRef.current.getBoundingClientRect();
     const screenX = e.clientX - rect.left;
     const screenY = e.clientY - rect.top;
@@ -1025,6 +1972,20 @@ export const InfiniteCanvas: React.FC = () => {
 
     setCursorPos(worldPoint);
     setIsAltPressed(e.altKey);
+
+    // Interactive Eyedropper Mode (I key)
+    if (eyedropperActive) {
+      if (canvasRef.current) {
+        canvasRef.current.style.cursor = 'crosshair';
+      }
+      const hex = sampleCanvasHex(screenX, screenY);
+      if (hex) {
+        setEyedropperSample({ hex, screenX, screenY });
+      }
+      prevPointerScreenRef.current = { x: screenX, y: screenY };
+      prevPointerWorldRef.current = worldPoint;
+      return;
+    }
 
     // Interactive Prototyping Wire Dragging
     if (isDraggingWire && wireSource) {
@@ -1042,13 +2003,23 @@ export const InfiniteCanvas: React.FC = () => {
     }
 
     if (!isDraggingRef.current) {
+      const isDeepHover = e.ctrlKey || e.metaKey;
+
+      if (isZoomPressedRef.current || (activeTool as string) === 'zoom') {
+        if (canvasRef.current) {
+          canvasRef.current.style.cursor = e.altKey ? 'zoom-out' : 'zoom-in';
+        }
+        setHoveredId(null);
+        return;
+      }
+
       if (canvasRef.current) {
         if (activeTool === 'hand' || isSpacePressedRef.current) {
           canvasRef.current.style.cursor = 'grab';
         } else if (activeTool === 'pen' || activeTool === 'pencil') {
-          canvasRef.current.style.cursor = 'crosshair';
-        } else if (['rectangle', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'frame', 'section', 'slice', 'text'].includes(activeTool)) {
-          canvasRef.current.style.cursor = 'crosshair';
+          canvasRef.current.style.cursor = FIGMA_CROSSHAIR_CURSOR;
+        } else if (CREATION_TOOLS.has(activeTool)) {
+          canvasRef.current.style.cursor = FIGMA_CROSSHAIR_CURSOR;
         } else if (selectedIds.length > 0) {
           const selectedNodes = selectedIds
             .map((id) => findNodeRecursive(activePage.nodes, id))
@@ -1061,6 +2032,12 @@ export const InfiniteCanvas: React.FC = () => {
 
           if (handle) {
             canvasRef.current.style.cursor = TransformManager.getCursorForHandle(handle);
+          } else if (
+            selectedNodes.length === 1 &&
+            activeInspectorTab !== 'prototype' &&
+            hitTestCornerRadiusHandle(worldPoint.x, worldPoint.y, selectedNodes[0])
+          ) {
+            canvasRef.current.style.cursor = 'pointer';
           } else if (activeInspectorTab === 'prototype') {
             const allInteractions = PrototypeEngine.getAllInteractions(activePage.nodes);
             const activeConnections: { source: SceneNode; target: SceneNode; interaction: PrototypeInteraction }[] = [];
@@ -1077,11 +2054,11 @@ export const InfiniteCanvas: React.FC = () => {
             if (wireHit) {
               canvasRef.current.style.cursor = 'pointer';
             } else {
-              const hit = hitTest(worldPoint.x, worldPoint.y);
+              const hit = hitTest(worldPoint.x, worldPoint.y, isDeepHover);
               canvasRef.current.style.cursor = hit ? 'move' : 'default';
             }
           } else {
-            const hit = hitTest(worldPoint.x, worldPoint.y);
+            const hit = hitTest(worldPoint.x, worldPoint.y, isDeepHover);
             canvasRef.current.style.cursor = hit ? 'move' : 'default';
           }
         } else {
@@ -1101,17 +2078,32 @@ export const InfiniteCanvas: React.FC = () => {
             if (wireHit) {
               canvasRef.current.style.cursor = 'pointer';
             } else {
-              const hit = hitTest(worldPoint.x, worldPoint.y);
+              const hit = hitTest(worldPoint.x, worldPoint.y, isDeepHover);
               canvasRef.current.style.cursor = hit ? 'move' : 'default';
             }
           } else {
-            const hit = hitTest(worldPoint.x, worldPoint.y);
+            const hit = hitTest(worldPoint.x, worldPoint.y, isDeepHover);
             canvasRef.current.style.cursor = hit ? 'move' : 'default';
           }
         }
       }
 
-      const hit = hitTest(worldPoint.x, worldPoint.y);
+      if (CREATION_TOOLS.has(activeTool) || activeTool === 'pen' || activeTool === 'pencil') {
+        if (snapToObjects && !e.ctrlKey && !e.metaKey) {
+          const snapped = SnappingEngine.snapPoint(worldPoint, activePage.nodes, [], viewport.zoom);
+          setCursorPos({ x: snapped.x, y: snapped.y });
+          setActiveGuides(snapped.guides);
+        } else {
+          setActiveGuides([]);
+        }
+        setHoveredId(null);
+        return;
+      }
+
+      if (activeGuides.length > 0) {
+        setActiveGuides([]);
+      }
+      const hit = hitTest(worldPoint.x, worldPoint.y, isDeepHover);
       setHoveredId(hit ? hit.id : null);
       return;
     }
@@ -1132,7 +2124,31 @@ export const InfiniteCanvas: React.FC = () => {
     } else if (dragModeRef.current === 'pencil-draw') {
       pencilPointsRef.current.push(worldPoint);
       setActiveDrawing({ points: [...pencilPointsRef.current], isPencil: true });
+    } else if (dragModeRef.current === 'edit-vertex' && editingVertexRef.current) {
+      const { nodeId, pointIndex, initialPoints, isClosed } = editingVertexRef.current;
+      const worldDeltaX = deltaX / viewport.zoom;
+      const worldDeltaY = deltaY / viewport.zoom;
+      const origPt = initialPoints[pointIndex];
+      const nextX = snapToPixelGrid ? Math.round(origPt.x + worldDeltaX) : origPt.x + worldDeltaX;
+      const nextY = snapToPixelGrid ? Math.round(origPt.y + worldDeltaY) : origPt.y + worldDeltaY;
+      const actualDx = nextX - origPt.x;
+      const actualDy = nextY - origPt.y;
+
+      const updatedPoints = initialPoints.map((pt, idx) => {
+        if (idx !== pointIndex) return pt;
+        return {
+          x: nextX,
+          y: nextY,
+          handleIn: pt.handleIn ? { x: pt.handleIn.x + actualDx, y: pt.handleIn.y + actualDy } : undefined,
+          handleOut: pt.handleOut ? { x: pt.handleOut.x + actualDx, y: pt.handleOut.y + actualDy } : undefined,
+        };
+      });
+      const pathData = buildPathDataFromPoints(updatedPoints, isClosed);
+      updateNode(nodeId, { points: updatedPoints, pathData }, true);
     } else if (dragModeRef.current === 'drag-nodes') {
+      if (canvasRef.current) {
+        canvasRef.current.style.cursor = isAltDuplicatingRef.current || e.altKey ? 'copy' : 'move';
+      }
       let worldDeltaX = deltaX / viewport.zoom;
       let worldDeltaY = deltaY / viewport.zoom;
 
@@ -1182,7 +2198,7 @@ export const InfiniteCanvas: React.FC = () => {
       const worldDeltaX = deltaX / viewport.zoom;
       const worldDeltaY = deltaY / viewport.zoom;
 
-      const newBounds = TransformManager.calculateResize(
+      let newBounds = TransformManager.calculateResize(
         initialBoundsRef.current,
         activeHandleRef.current,
         worldDeltaX,
@@ -1190,6 +2206,20 @@ export const InfiniteCanvas: React.FC = () => {
         e.shiftKey,
         e.altKey
       );
+
+      if (snapToObjects && !e.ctrlKey && !e.metaKey) {
+        const snapRes = SnappingEngine.snapResize(
+          newBounds,
+          activeHandleRef.current,
+          activePage.nodes,
+          selectedIds,
+          viewport.zoom
+        );
+        newBounds = snapRes.box;
+        setActiveGuides(snapRes.guides);
+      } else {
+        setActiveGuides([]);
+      }
 
       const scaleX = newBounds.width / Math.max(1, initialBoundsRef.current.width);
       const scaleY = newBounds.height / Math.max(1, initialBoundsRef.current.height);
@@ -1288,18 +2318,125 @@ export const InfiniteCanvas: React.FC = () => {
     } else if (dragModeRef.current === 'rotate-nodes' && initialBoundsRef.current) {
       const centerX = initialBoundsRef.current.x + initialBoundsRef.current.width / 2;
       const centerY = initialBoundsRef.current.y + initialBoundsRef.current.height / 2;
-      const angle = TransformManager.calculateRotationAngle(
+      const currentPointerAngle = TransformManager.calculateRotationAngle(
         centerX,
         centerY,
         worldPoint.x,
         worldPoint.y,
-        e.shiftKey
+        false
       );
+      const deltaAngle = currentPointerAngle - initialRotationPointerAngleRef.current;
 
-      for (const id of Object.keys(initialNodesStateRef.current)) {
-        updateNode(id, { rotation: angle }, true);
+      for (const id of selectedIds) {
+        const initState = initialNodesStateRef.current[id];
+        if (!initState) continue;
+        let nextAngle = (initState.rotation || 0) + deltaAngle;
+        if (e.shiftKey) {
+          nextAngle = Math.round(nextAngle / 15) * 15;
+        }
+        nextAngle = ((Math.round(nextAngle) % 360) + 360) % 360;
+        updateNode(id, { rotation: nextAngle }, true);
       }
+    } else if (dragModeRef.current === 'corner-radius' && cornerRadiusDragRef.current) {
+      const crDrag = cornerRadiusDragRef.current;
+      let px = worldPoint.x;
+      let py = worldPoint.y;
+      if (crDrag.rotation) {
+        const cx = crDrag.x + crDrag.width / 2;
+        const cy = crDrag.y + crDrag.height / 2;
+        const rad = (-crDrag.rotation * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const dx = px - cx;
+        const dy = py - cy;
+        px = cx + dx * cos - dy * sin;
+        py = cy + dx * sin + dy * cos;
+      }
+
+      let insetX = 0;
+      let insetY = 0;
+      if (crDrag.cornerIndex === 0) {
+        insetX = px - crDrag.x;
+        insetY = py - crDrag.y;
+      } else if (crDrag.cornerIndex === 1) {
+        insetX = crDrag.x + crDrag.width - px;
+        insetY = py - crDrag.y;
+      } else if (crDrag.cornerIndex === 2) {
+        insetX = crDrag.x + crDrag.width - px;
+        insetY = crDrag.y + crDrag.height - py;
+      } else {
+        insetX = px - crDrag.x;
+        insetY = crDrag.y + crDrag.height - py;
+      }
+
+      const rawRadius = (insetX + insetY) / 2;
+      const newRadius = Math.max(0, Math.min(Math.round(crDrag.maxRadius), Math.round(rawRadius)));
+
+      if (e.altKey) {
+        const nextRadii: [number, number, number, number] = [...crDrag.initialRadii];
+        nextRadii[crDrag.cornerIndex] = newRadius;
+        updateNode(crDrag.nodeId, { cornerRadius: nextRadii } as Partial<RectangleNode>, true);
+      } else {
+        updateNode(crDrag.nodeId, { cornerRadius: newRadius } as Partial<RectangleNode>, true);
+      }
+      setCornerRadiusTooltip({ x: screenX, y: screenY, radius: newRadius });
+    } else if (dragModeRef.current === 'create-shape') {
+      if (canvasRef.current) {
+        canvasRef.current.style.cursor = FIGMA_CROSSHAIR_CURSOR;
+      }
+      if (isSpacePressedRef.current) {
+        const stepScreenX = screenX - prevPointerScreenRef.current.x;
+        const stepScreenY = screenY - prevPointerScreenRef.current.y;
+        const stepWorldX = worldPoint.x - prevPointerWorldRef.current.x;
+        const stepWorldY = worldPoint.y - prevPointerWorldRef.current.y;
+        dragStartScreenRef.current = {
+          x: dragStartScreenRef.current.x + stepScreenX,
+          y: dragStartScreenRef.current.y + stepScreenY,
+        };
+        dragStartWorldRef.current = {
+          x: dragStartWorldRef.current.x + stepWorldX,
+          y: dragStartWorldRef.current.y + stepWorldY,
+        };
+      }
+      if (CREATION_TOOLS.has(activeTool)) {
+        const tool = activeTool as DraftShapePreview['tool'];
+        let activePoint = worldPoint;
+        if (snapToObjects && !e.ctrlKey && !e.metaKey) {
+          const snapped = SnappingEngine.snapPoint(worldPoint, activePage.nodes, [], viewport.zoom);
+          activePoint = { x: snapped.x, y: snapped.y };
+          setCursorPos(activePoint);
+          setActiveGuides(snapped.guides);
+        } else {
+          setActiveGuides([]);
+        }
+        const geom = computeDraftGeometry(tool, dragStartWorldRef.current, activePoint, e.shiftKey, e.altKey);
+        setDraftShape({ tool, ...geom });
+      }
+    } else if (dragModeRef.current === 'zoom-marquee') {
+      if (canvasRef.current) {
+        canvasRef.current.style.cursor = e.altKey ? 'zoom-out' : 'zoom-in';
+      }
+      setMarquee({
+        startX: dragStartScreenRef.current.x,
+        startY: dragStartScreenRef.current.y,
+        currentX: screenX,
+        currentY: screenY,
+      });
     } else if (dragModeRef.current === 'marquee') {
+      if (isSpacePressedRef.current) {
+        const stepScreenX = screenX - prevPointerScreenRef.current.x;
+        const stepScreenY = screenY - prevPointerScreenRef.current.y;
+        const stepWorldX = worldPoint.x - prevPointerWorldRef.current.x;
+        const stepWorldY = worldPoint.y - prevPointerWorldRef.current.y;
+        dragStartScreenRef.current = {
+          x: dragStartScreenRef.current.x + stepScreenX,
+          y: dragStartScreenRef.current.y + stepScreenY,
+        };
+        dragStartWorldRef.current = {
+          x: dragStartWorldRef.current.x + stepWorldX,
+          y: dragStartWorldRef.current.y + stepWorldY,
+        };
+      }
       setMarquee({
         startX: dragStartScreenRef.current.x,
         startY: dragStartScreenRef.current.y,
@@ -1307,6 +2444,9 @@ export const InfiniteCanvas: React.FC = () => {
         currentY: screenY,
       });
     }
+
+    prevPointerScreenRef.current = { x: screenX, y: screenY };
+    prevPointerWorldRef.current = worldPoint;
   };
 
   // Pointer Up
@@ -1328,29 +2468,49 @@ export const InfiniteCanvas: React.FC = () => {
         if (target && target.id !== wireSource.node.id) {
           const containingFrame = target.type === 'frame' ? target : findContainingFrameOfNode(activePage.nodes, target.id);
           const resolvedTargetFrameId = target.type === 'frame' ? target.id : (containingFrame ? containingFrame.id : undefined);
+
+          // Figma Parity: Smart Component Set Variant Swap Detection
+          const sourceInfo = PrototypeEngine.findEnclosingComponentOrSet(activePage.nodes, wireSource.node.id);
+          const targetInfo = PrototypeEngine.findEnclosingComponentOrSet(activePage.nodes, target.id);
+
+          const isSameComponentSet = Boolean(
+            sourceInfo.componentSet &&
+            targetInfo.componentSet &&
+            sourceInfo.componentSet.id === targetInfo.componentSet.id
+          );
+
           const isVariantSwap =
-            (wireSource.node.type === 'component' || wireSource.node.type === 'instance') &&
-            (target.type === 'component' || target.type === 'instance');
+            isSameComponentSet ||
+            ((wireSource.node.type === 'component' || wireSource.node.type === 'instance' || sourceInfo.variant) &&
+              (target.type === 'component' || target.type === 'instance' || targetInfo.variant) &&
+              Boolean(
+                (sourceInfo.variant?.componentSetId && sourceInfo.variant.componentSetId === targetInfo.variant?.componentSetId) ||
+                (sourceInfo.variant?.parentId && sourceInfo.variant.parentId === targetInfo.variant?.parentId)
+              ));
+
+          const actualTargetNodeId = (isVariantSwap && targetInfo.variant) ? targetInfo.variant.id : target.id;
+          const actualSourceNodeId = (isVariantSwap && sourceInfo.variant) ? sourceInfo.variant.id : wireSource.node.id;
+
           const newInteraction: PrototypeInteraction = {
             id: `interaction_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-            trigger: isVariantSwap ? 'hover' : 'click',
+            trigger: isVariantSwap ? 'while-hover' : 'click',
             action: isVariantSwap ? 'change-to' : 'navigate',
             targetFrameId: resolvedTargetFrameId,
-            targetNodeId: target.id,
-            targetVariantId: isVariantSwap ? target.id : undefined,
-            transition: isVariantSwap ? 'instant' : 'smart-animate',
+            targetNodeId: actualTargetNodeId,
+            targetVariantId: isVariantSwap ? actualTargetNodeId : undefined,
+            transition: 'smart-animate',
             duration: 300,
             easing: 'ease-out',
           };
-          addInteraction(wireSource.node.id, newInteraction);
+          addInteraction(actualSourceNodeId, newInteraction);
           commitHistory();
 
           setSelectedInteraction({
-            sourceNodeId: wireSource.node.id,
+            sourceNodeId: actualSourceNodeId,
             interactionId: newInteraction.id,
           });
           setActiveInteractionModal({
-            sourceNodeId: wireSource.node.id,
+            sourceNodeId: actualSourceNodeId,
             interactionId: newInteraction.id,
             screenX: e.clientX,
             screenY: e.clientY,
@@ -1417,15 +2577,30 @@ export const InfiniteCanvas: React.FC = () => {
       setActiveDrawing(null);
       setActiveTool('select');
     } else if (dragModeRef.current === 'create-shape') {
+      setDraftShape(null);
+      setActiveGuides([]);
       const startW = dragStartWorldRef.current;
-      const x = Math.min(startW.x, worldPoint.x);
-      const y = Math.min(startW.y, worldPoint.y);
-      const width = Math.max(20, Math.abs(worldPoint.x - startW.x));
-      const height = Math.max(20, Math.abs(worldPoint.y - startW.y));
+      const tool = activeTool as DraftShapePreview['tool'];
+      const isClickPlace = !hasActuallyMovedRef.current;
+      let endPoint = worldPoint;
+      if (!isClickPlace && snapToObjects && !e.ctrlKey && !e.metaKey) {
+        const snapped = SnappingEngine.snapPoint(worldPoint, activePage.nodes, [], viewport.zoom);
+        endPoint = { x: snapped.x, y: snapped.y };
+      }
+      const geom = computeDraftGeometry(tool, startW, endPoint, e.shiftKey, e.altKey);
+      const isVectorLine = tool === 'line' || tool === 'arrow';
+      const x = isClickPlace ? Math.round(startW.x) : Math.round(geom.x);
+      const y = isClickPlace ? Math.round(startW.y) : Math.round(geom.y);
+      const width = isClickPlace
+        ? (tool === 'text' ? 120 : 100)
+        : (isVectorLine ? Math.round(geom.width) : Math.max(2, Math.round(geom.width)));
+      const height = isClickPlace
+        ? (isVectorLine ? 0 : tool === 'text' ? 30 : 100)
+        : (isVectorLine ? Math.round(geom.height) : Math.max(2, Math.round(geom.height)));
 
       const newId = `node_${Date.now()}`;
       // In Figma: newly drawn shapes inside a frame belong to that frame's children!
-      const targetParent = findContainingFrame(x, y, width, height);
+      const targetParent = findContainingFrame(x, y, Math.abs(width), Math.abs(height));
       const parentFrameId = targetParent ? targetParent.id : undefined;
 
       switch (activeTool) {
@@ -1509,15 +2684,15 @@ export const InfiniteCanvas: React.FC = () => {
           }, parentFrameId);
           break;
 
-        case 'line':
+        case 'line': {
           addNode({
             id: newId,
             name: `Line ${activePage.nodes.length + 1}`,
             type: 'line',
-            x: startW.x,
-            y: startW.y,
-            width: worldPoint.x - startW.x,
-            height: worldPoint.y - startW.y,
+            x,
+            y,
+            width,
+            height,
             rotation: 0,
             opacity: 1,
             visible: true,
@@ -1527,16 +2702,17 @@ export const InfiniteCanvas: React.FC = () => {
             effects: [],
           }, parentFrameId);
           break;
+        }
 
-        case 'arrow':
+        case 'arrow': {
           addNode({
             id: newId,
             name: `Arrow ${activePage.nodes.length + 1}`,
             type: 'arrow',
-            x: startW.x,
-            y: startW.y,
-            width: worldPoint.x - startW.x,
-            height: worldPoint.y - startW.y,
+            x,
+            y,
+            width,
+            height,
             arrowSize: 14,
             rotation: 0,
             opacity: 1,
@@ -1547,6 +2723,7 @@ export const InfiniteCanvas: React.FC = () => {
             effects: [],
           }, parentFrameId);
           break;
+        }
 
         case 'frame':
           addNode({
@@ -1606,6 +2783,11 @@ export const InfiniteCanvas: React.FC = () => {
           break;
       }
       setActiveTool('select');
+    } else if (dragModeRef.current === 'edit-vertex') {
+      editingVertexRef.current = null;
+      if (hasActuallyMovedRef.current) {
+        commitHistory();
+      }
     } else if (dragModeRef.current === 'drag-nodes') {
       if (hasActuallyMovedRef.current) {
         commitHistory();
@@ -1647,6 +2829,36 @@ export const InfiniteCanvas: React.FC = () => {
       dragModeRef.current === 'rotate-nodes'
     ) {
       commitHistory();
+    } else if (dragModeRef.current === 'corner-radius') {
+      cornerRadiusDragRef.current = null;
+      setCornerRadiusTooltip(null);
+      commitHistory();
+    } else if (dragModeRef.current === 'zoom-marquee' && marquee) {
+      const dragW = Math.abs(marquee.currentX - marquee.startX);
+      const dragH = Math.abs(marquee.currentY - marquee.startY);
+
+      if (dragW <= 4 && dragH <= 4) {
+        const zoomFactor = e.altKey ? 0.67 : 1.5;
+        const nextVp = CoordinateTransform.zoomAtPoint(marquee.startX, marquee.startY, viewport, zoomFactor);
+        setViewport(nextVp);
+      } else {
+        const wStart = CoordinateTransform.screenToWorld(marquee.startX, marquee.startY, viewport);
+        const wEnd = CoordinateTransform.screenToWorld(marquee.currentX, marquee.currentY, viewport);
+        const boxW = Math.max(1, Math.abs(wEnd.x - wStart.x));
+        const boxH = Math.max(1, Math.abs(wEnd.y - wStart.y));
+        const centerX = (wStart.x + wEnd.x) / 2;
+        const centerY = (wStart.y + wEnd.y) / 2;
+
+        const canvasW = containerRef.current?.clientWidth || window.innerWidth;
+        const canvasH = containerRef.current?.clientHeight || window.innerHeight;
+        const fitZoom = CoordinateTransform.clampZoom(Math.min(canvasW / boxW, canvasH / boxH) * 0.9);
+        setViewport({
+          panX: canvasW / 2 - centerX * fitZoom,
+          panY: canvasH / 2 - centerY * fitZoom,
+          zoom: fitZoom,
+        });
+      }
+      setMarquee(null);
     } else if (dragModeRef.current === 'marquee' && marquee) {
       const marqueeWorldStart = CoordinateTransform.screenToWorld(marquee.startX, marquee.startY, viewport);
       const marqueeWorldEnd = CoordinateTransform.screenToWorld(marquee.currentX, marquee.currentY, viewport);
@@ -1668,6 +2880,10 @@ export const InfiniteCanvas: React.FC = () => {
 
     dragModeRef.current = null;
     activeHandleRef.current = null;
+    isAltDuplicatingRef.current = false;
+    if (canvasRef.current && !eyedropperActive) {
+      canvasRef.current.style.cursor = getIdleCursor(e.altKey);
+    }
   };
 
   const handleContextMenu = (e: React.MouseEvent) => {
@@ -1734,6 +2950,8 @@ export const InfiniteCanvas: React.FC = () => {
             if (hitChild.type === 'text') {
               setEditingTextNodeId(hitChild.id);
               setEditingTextValue((hitChild as TextNode).text || '');
+            } else if (hitChild.type === 'path') {
+              setEditingPathNodeId(hitChild.id);
             }
             return;
           }
@@ -1751,6 +2969,16 @@ export const InfiniteCanvas: React.FC = () => {
             setEditingTextValue((selectedNode as TextNode).text || '');
             return;
           }
+        } else if (selectedNode.type === 'path') {
+          if (
+            worldPoint.x >= selectedNode.x &&
+            worldPoint.x <= selectedNode.x + selectedNode.width &&
+            worldPoint.y >= selectedNode.y &&
+            worldPoint.y <= selectedNode.y + selectedNode.height
+          ) {
+            setEditingPathNodeId(selectedNode.id);
+            return;
+          }
         }
       }
     }
@@ -1765,6 +2993,8 @@ export const InfiniteCanvas: React.FC = () => {
       } else if (deepHit.type === 'frame' || deepHit.type === 'section') {
         setEditingTitleNodeId(deepHit.id);
         setEditingTitleValue(deepHit.name || '');
+      } else if (deepHit.type === 'path') {
+        setEditingPathNodeId(deepHit.id);
       }
     }
   };
@@ -1778,104 +3008,9 @@ export const InfiniteCanvas: React.FC = () => {
       onPointerUp={handlePointerUp}
       onDoubleClick={handleDoubleClick}
       onContextMenu={handleContextMenu}
-      onDragOver={(e) => {
-        if (
-          e.dataTransfer.types.includes('application/canvasforge-ui-kit') ||
-          e.dataTransfer.types.includes('application/canvasforge-component') ||
-          e.dataTransfer.types.includes('Files') ||
-          e.dataTransfer.types.includes('text/plain')
-        ) {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'copy';
-        }
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        const rect = containerRef.current?.getBoundingClientRect();
-        if (!rect) return;
-        const screenX = e.clientX - rect.left;
-        const screenY = e.clientY - rect.top;
-        const worldPoint = CoordinateTransform.screenToWorld(screenX, screenY, viewport);
-
-        // Check if dropping files from Explorer / Desktop / Downloads
-        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-          const files = Array.from(e.dataTransfer.files);
-          files.forEach((file, index) => {
-            if (file.type.startsWith('image/') || /\.(png|jpe?g|svg|webp|gif|bmp|avif)$/i.test(file.name)) {
-              const reader = new FileReader();
-              reader.onload = () => {
-                const result = reader.result as string;
-                const img = new Image();
-                img.onload = () => {
-                  const maxDim = 800;
-                  let w = img.width || 400;
-                  let h = img.height || 300;
-                  if (w > maxDim || h > maxDim) {
-                    if (w > h) {
-                      h = Math.round((h * maxDim) / w);
-                      w = maxDim;
-                    } else {
-                      w = Math.round((w * maxDim) / h);
-                      h = maxDim;
-                    }
-                  }
-                  const newId = `img_${Date.now()}_${index}`;
-                  const imageNode: ImageNode = {
-                    id: newId,
-                    name: file.name.replace(/\.[^/.]+$/, ''),
-                    type: 'image',
-                    x: Math.round(worldPoint.x + index * 24),
-                    y: Math.round(worldPoint.y + index * 24),
-                    width: w,
-                    height: h,
-                    rotation: 0,
-                    opacity: 1,
-                    visible: true,
-                    locked: false,
-                    src: result,
-                    fills: [],
-                    strokes: [],
-                    effects: [],
-                  };
-                  useDocumentStore.getState().addNode(imageNode);
-                  useDocumentStore.getState().setSelectedIds([newId]);
-                };
-                img.src = result;
-              };
-              reader.readAsDataURL(file);
-            }
-          });
-          return;
-        }
-
-        // Check if dropping a UI kit component
-        const uiKitData = e.dataTransfer.getData('application/canvasforge-ui-kit');
-        if (uiKitData) {
-          try {
-            const parsed = JSON.parse(uiKitData);
-            const kit = UIKitsLibrary.getKitById(parsed.kitId);
-            const comp = kit?.components.find((c) => c.id === parsed.componentId);
-            if (comp) {
-              const node = comp.createNode(Math.round(worldPoint.x), Math.round(worldPoint.y));
-              useDocumentStore.getState().addNode(node);
-              useDocumentStore.getState().setSelectedIds([node.id]);
-              return;
-            }
-          } catch (err) {
-            console.error('Failed to parse dropped UI kit component:', err);
-          }
-        }
-
-        // Check if dropping a component from the local library
-        const componentId = e.dataTransfer.getData('application/canvasforge-component');
-        if (componentId) {
-          useDocumentStore.getState().insertComponentInstance(componentId, {
-            x: Math.round(worldPoint.x),
-            y: Math.round(worldPoint.y),
-          });
-          return;
-        }
-      }}
+      tabIndex={0}
+      role="region"
+      aria-label="Infinite Design Canvas"
       className="flex-1 relative overflow-hidden outline-none"
     >
       <canvas ref={canvasRef} className="block w-full h-full" />
@@ -2094,6 +3229,44 @@ export const InfiniteCanvas: React.FC = () => {
         );
       })()}
 
+      {/* Corner Radius Live Pill Tooltip */}
+      {cornerRadiusTooltip && (
+        <div
+          style={{
+            position: 'absolute',
+            left: `${cornerRadiusTooltip.x + 14}px`,
+            top: `${cornerRadiusTooltip.y - 30}px`,
+            pointerEvents: 'none',
+            zIndex: 55,
+          }}
+          className="px-2 py-0.5 rounded-full bg-[#0d99ff] text-white text-[11px] font-semibold shadow-lg whitespace-nowrap select-none"
+        >
+          Radius: {cornerRadiusTooltip.radius}px
+        </div>
+      )}
+
+      {/* Interactive Eyedropper Loupe + Hex Badge */}
+      {eyedropperActive && eyedropperSample && (
+        <div
+          style={{
+            position: 'absolute',
+            left: `${eyedropperSample.screenX + 18}px`,
+            top: `${eyedropperSample.screenY + 18}px`,
+            pointerEvents: 'none',
+            zIndex: 55,
+          }}
+          className="flex items-center gap-2 bg-zinc-900/95 border border-white/15 rounded-full pl-1 pr-2.5 py-1 shadow-xl select-none"
+        >
+          <span
+            className="w-6 h-6 rounded-full border-2 border-white shadow-sm shrink-0"
+            style={{ backgroundColor: eyedropperSample.hex }}
+          />
+          <span className="text-[11px] font-mono font-semibold text-white tracking-wide">
+            {eyedropperSample.hex}
+          </span>
+        </div>
+      )}
+
       {/* Floating Interaction Details Dialog */}
       {activeInteractionModal && (
         <InteractionDetailsModal
@@ -2114,6 +3287,17 @@ export const InfiniteCanvas: React.FC = () => {
           targetNode={contextMenu.targetNode}
           onClose={() => setContextMenu(null)}
         />
+      )}
+
+      {/* Paste-into-shape micro-toast notification */}
+      {pasteToast && (
+        <div
+          style={{ zIndex: 60 }}
+          className="fixed bottom-16 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-zinc-900/95 border border-white/15 text-white text-xs font-medium shadow-2xl flex items-center gap-2 pointer-events-none select-none backdrop-blur-md animate-in fade-in duration-150"
+        >
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span>{pasteToast}</span>
+        </div>
       )}
     </div>
   );

@@ -11,9 +11,12 @@ import {
 } from '../document/types';
 import {
   AIProviderConfig,
+  AIProviderType,
   AIDesignIntent,
   AIGenerationResult,
   AIDesignAuditResult,
+  AIConnectionTestResult,
+  AI_PROVIDER_PRESETS,
 } from './types';
 
 const STORAGE_KEY_CONFIG = 'canvasforge_ai_config';
@@ -55,10 +58,230 @@ export class AIAssistantEngine {
     } catch {}
   }
 
+  private resolveProviderConfig(overrideConfig?: Partial<AIProviderConfig>): {
+    provider: AIProviderType;
+    endpoint: string;
+    apiKey: string;
+    model: string;
+    temperature: number;
+    requiresApiKey: boolean;
+    label: string;
+  } {
+    const merged = { ...this.config, ...overrideConfig };
+    const provider = merged.provider || 'builtin';
+    const preset = AI_PROVIDER_PRESETS[provider] || AI_PROVIDER_PRESETS.custom_api;
+    const endpoint = (merged.endpoint?.trim() || preset.defaultEndpoint || '').replace(/\/+$/, '');
+    const apiKey = merged.apiKey?.trim() || '';
+    const model = merged.model?.trim() || preset.defaultModel || '';
+    const temperature = merged.temperature ?? 0.7;
+
+    return {
+      provider,
+      endpoint,
+      apiKey,
+      model,
+      temperature,
+      requiresApiKey: preset.requiresApiKey,
+      label: preset.label,
+    };
+  }
+
+  private buildProviderHeaders(provider: AIProviderType, apiKey: string): Record<string, string> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (provider === 'anthropic') {
+      if (apiKey) headers['x-api-key'] = apiKey;
+      headers['anthropic-version'] = '2023-06-01';
+    } else if (apiKey) {
+      headers['Authorization'] = `Bearer ${apiKey}`;
+    }
+    return headers;
+  }
+
+  /**
+   * Test connectivity to the configured local or cloud AI provider
+   */
+  public async testConnection(overrideConfig?: Partial<AIProviderConfig>): Promise<AIConnectionTestResult> {
+    const resolved = this.resolveProviderConfig(overrideConfig);
+
+    if (resolved.provider === 'builtin') {
+      return {
+        ok: true,
+        message: 'Built-in Offline Engine is active (zero-config, 100% local).',
+      };
+    }
+
+    if (!resolved.endpoint) {
+      return { ok: false, message: 'No API endpoint configured.' };
+    }
+
+    if (resolved.requiresApiKey && !resolved.apiKey) {
+      return { ok: false, message: `API key is required for ${resolved.label}.` };
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+    try {
+      const headers = this.buildProviderHeaders(resolved.provider, resolved.apiKey);
+      let res = await fetch(`${resolved.endpoint}/models`, {
+        method: 'GET',
+        headers,
+        signal: controller.signal,
+      });
+
+      // Fallback for Ollama instances without /v1/models
+      if (!res.ok && resolved.provider === 'ollama') {
+        const ollamaBase = resolved.endpoint.replace(/\/v1$/, '');
+        res = await fetch(`${ollamaBase}/api/tags`, {
+          method: 'GET',
+          signal: controller.signal,
+        });
+      }
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        return {
+          ok: false,
+          message: `HTTP ${res.status}${errText ? `: ${errText.slice(0, 120)}` : ` from ${resolved.label}`}`,
+        };
+      }
+
+      const data = await res.json().catch(() => ({}));
+      const rawList = Array.isArray(data?.data)
+        ? data.data
+        : Array.isArray(data?.models)
+        ? data.models
+        : [];
+      const models: string[] = rawList
+        .map((m: any) => (typeof m === 'string' ? m : m?.id || m?.name))
+        .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0);
+
+      return {
+        ok: true,
+        message: `Connected to ${resolved.label}${models.length ? ` (${models.length} models found)` : ''}.`,
+        models,
+      };
+    } catch (err: any) {
+      const msg =
+        err?.name === 'AbortError'
+          ? `Connection timed out for ${resolved.label}.`
+          : err?.message || `Failed to reach ${resolved.endpoint}.`;
+      return { ok: false, message: msg };
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
   /**
    * Process Natural Language Prompt and perform generative design operations
    */
   public async processPrompt(
+    prompt: string,
+    currentSelection?: SceneNode[],
+    canvasCenter: { x: number; y: number } = { x: 200, y: 200 }
+  ): Promise<AIGenerationResult> {
+    const resolved = this.resolveProviderConfig();
+
+    if (resolved.provider !== 'builtin' && resolved.endpoint && (!resolved.requiresApiKey || resolved.apiKey)) {
+      try {
+        const externalResult = await this.callExternalModel(prompt, currentSelection, canvasCenter, resolved);
+        if (externalResult) {
+          return externalResult;
+        }
+      } catch {
+        // Gracefully fall back to the built-in offline engine if offline or request fails
+      }
+    }
+
+    return this.processPromptBuiltin(prompt, currentSelection, canvasCenter);
+  }
+
+  private async callExternalModel(
+    prompt: string,
+    currentSelection: SceneNode[] | undefined,
+    canvasCenter: { x: number; y: number },
+    resolved: ReturnType<AIAssistantEngine['resolveProviderConfig']>
+  ): Promise<AIGenerationResult | null> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+    const systemInstruction =
+      'You are VC-Canvas Studio AI Design Assistant. Respond concisely in JSON with keys: ' +
+      '"summary" (1-2 sentence description), optional "palette" (array of {name, hex} for color requests), ' +
+      'and optional "accentColor" (hex).';
+
+    try {
+      const headers = this.buildProviderHeaders(resolved.provider, resolved.apiKey);
+      let rawContent = '';
+
+      if (resolved.provider === 'anthropic') {
+        const res = await fetch(`${resolved.endpoint}/messages`, {
+          method: 'POST',
+          headers,
+          signal: controller.signal,
+          body: JSON.stringify({
+            model: resolved.model || 'claude-sonnet-4-5',
+            max_tokens: 512,
+            system: systemInstruction,
+            messages: [{ role: 'user', content: prompt }],
+          }),
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        rawContent = data?.content?.[0]?.text || '';
+      } else {
+        const res = await fetch(`${resolved.endpoint}/chat/completions`, {
+          method: 'POST',
+          headers,
+          signal: controller.signal,
+          body: JSON.stringify({
+            model: resolved.model || 'gpt-4o-mini',
+            temperature: resolved.temperature,
+            messages: [
+              { role: 'system', content: systemInstruction },
+              { role: 'user', content: prompt },
+            ],
+          }),
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        rawContent = data?.choices?.[0]?.message?.content || '';
+      }
+
+      if (!rawContent.trim()) return null;
+
+      // Build structural canvas result via built-in engine, then enrich with model output
+      const baseResult = await this.processPromptBuiltin(prompt, currentSelection, canvasCenter);
+      const modelTag = resolved.model || resolved.label;
+
+      try {
+        const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]);
+          if (Array.isArray(parsed.palette) && parsed.palette.length > 0 && baseResult.intent === 'generate-palette') {
+            baseResult.palette = parsed.palette
+              .filter((c: any) => c?.name && c?.hex)
+              .slice(0, 5);
+          }
+          if (typeof parsed.summary === 'string' && parsed.summary.trim()) {
+            baseResult.description = `[${modelTag}] ${parsed.summary.trim()}`;
+            return baseResult;
+          }
+        }
+      } catch {
+        // Non-JSON text response: use trimmed text as description
+      }
+
+      baseResult.description = `[${modelTag}] ${rawContent.trim().slice(0, 240)}`;
+      return baseResult;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  private async processPromptBuiltin(
     prompt: string,
     currentSelection?: SceneNode[],
     canvasCenter: { x: number; y: number } = { x: 200, y: 200 }
@@ -325,7 +548,7 @@ export class AIAssistantEngine {
         fills: [],
         effects: [{ id: 'e1', type: 'drop-shadow', color: 'rgba(0,0,0,0.1)', x: 0, y: 2, blur: 8, visible: true }],
         children: [
-          this.createText(`${idPrefix}_logo`, '❖ CanvasForge', originX + 24, originY + 22, 16, 700, textPrimary),
+          this.createText(`${idPrefix}_logo`, '❖ VC-Canvas', originX + 24, originY + 22, 16, 700, textPrimary),
           this.createText(`${idPrefix}_m1`, 'Products', originX + 200, originY + 24, 13, 500, textSecondary),
           this.createText(`${idPrefix}_m2`, 'Design Systems', originX + 290, originY + 24, 13, 500, textSecondary),
           this.createText(`${idPrefix}_m3`, 'Pricing', originX + 420, originY + 24, 13, 500, textSecondary),
@@ -406,7 +629,7 @@ export class AIAssistantEngine {
         fills: [],
         effects: [{ id: 'e1', type: 'drop-shadow', color: 'rgba(0,0,0,0.25)', x: 0, y: 16, blur: 32, visible: true }],
         children: [
-          this.createPill(`${idPrefix}_pill`, '✨ Introducing CanvasForge 2.0', originX + 36, originY + 36, '#8b5cf6', '#4c1d95'),
+          this.createPill(`${idPrefix}_pill`, '✨ Introducing VC-Canvas 2.0', originX + 36, originY + 36, '#8b5cf6', '#4c1d95'),
           this.createText(`${idPrefix}_headline`, 'Design Systems Without Limits.', originX + 36, originY + 80, 36, 800, textPrimary),
           this.createText(
             `${idPrefix}_sub`,

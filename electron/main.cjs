@@ -1,6 +1,9 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { spawn } = require('child_process');
+
+const mcpProcesses = new Map();
 
 let mainWindow = null;
 
@@ -12,7 +15,8 @@ function createWindow() {
     minHeight: 700,
     frame: false,
     titleBarStyle: 'hidden',
-    backgroundColor: '#1e1e1e',
+    backgroundColor: '#111216',
+    title: 'VC-Canvas Studio',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -91,13 +95,76 @@ function setupIPC() {
     return mainWindow ? mainWindow.isMaximized() : false;
   });
 
+  // Native Clipboard Image Reader (supports copied screenshots, browser images, and copied image files)
+  ipcMain.handle('clipboard:readImage', () => {
+    try {
+      const img = clipboard.readImage();
+      if (img && !img.isEmpty()) {
+        return { success: true, dataUrl: img.toDataURL() };
+      }
+
+      // Check Windows copied file path (FileNameW)
+      if (process.platform === 'win32' && clipboard.has('FileNameW')) {
+        const buf = clipboard.readBuffer('FileNameW');
+        const filePath = buf.toString('ucs2').replace(/\0+$/, '');
+        if (filePath && /\.(png|jpe?g|webp|gif|svg|bmp|ico)$/i.test(filePath) && fs.existsSync(filePath)) {
+          const ext = path.extname(filePath).toLowerCase().replace('.', '');
+          const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
+          const b64 = fs.readFileSync(filePath).toString('base64');
+          return { success: true, dataUrl: `data:${mime};base64,${b64}` };
+        }
+      }
+
+      // Check HTML <img> or data URL / SVG text
+      const html = clipboard.readHTML() || '';
+      const imgMatch = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+      if (imgMatch && imgMatch[1]) {
+        return { success: true, dataUrl: imgMatch[1] };
+      }
+
+      const text = (clipboard.readText() || '').trim();
+      if (text.startsWith('data:image/') || /^https?:\/\/.+\.(png|jpe?g|webp|gif|svg|avif|ico)(\?.*)?$/i.test(text)) {
+        return { success: true, dataUrl: text };
+      }
+      if (text.startsWith('<svg') && text.includes('</svg>')) {
+        return { success: true, dataUrl: `data:image/svg+xml;utf8,${encodeURIComponent(text)}` };
+      }
+
+      return { success: false };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  // Native Image File Picker fallback
+  ipcMain.handle('dialog:pickImageFile', async () => {
+    if (!mainWindow) return { success: false };
+    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose Image for Shape Fill',
+      filters: [
+        { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp', 'avif'] },
+      ],
+      properties: ['openFile'],
+    });
+    if (canceled || filePaths.length === 0) return { success: false, canceled: true };
+    try {
+      const filePath = filePaths[0];
+      const ext = path.extname(filePath).toLowerCase().replace('.', '');
+      const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
+      const b64 = fs.readFileSync(filePath).toString('base64');
+      return { success: true, dataUrl: `data:${mime};base64,${b64}` };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  });
+
   // Project Open Dialog
   ipcMain.handle('dialog:openProject', async () => {
     if (!mainWindow) return { success: false, error: 'No active window' };
     const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
-      title: 'Open CanvasForge Project',
+      title: 'Open VC-Canvas Project',
       filters: [
-        { name: 'CanvasForge Project (*.canvasforge, *.cf)', extensions: ['canvasforge', 'cf'] },
+        { name: 'VC-Canvas Project (*.vccanvas, *.canvasforge, *.cf)', extensions: ['vccanvas', 'canvasforge', 'cf'] },
         { name: 'JSON Document (*.json)', extensions: ['json'] },
         { name: 'All Files', extensions: ['*'] }
       ],
@@ -125,12 +192,13 @@ function setupIPC() {
     let targetPath = filePath;
 
     if (!targetPath || forceDialog) {
-      const defaultName = (projectData.name || 'Untitled') + '.canvasforge';
+      const defaultName = (projectData.name || 'Untitled') + '.vccanvas';
       const { canceled, filePath: selectedPath } = await dialog.showSaveDialog(mainWindow, {
-        title: 'Save CanvasForge Project',
+        title: 'Save VC-Canvas Project',
         defaultPath: defaultName,
         filters: [
-          { name: 'CanvasForge Project (*.canvasforge)', extensions: ['canvasforge'] },
+          { name: 'VC-Canvas Project (*.vccanvas)', extensions: ['vccanvas'] },
+          { name: 'Legacy CanvasForge Project (*.canvasforge)', extensions: ['canvasforge'] },
           { name: 'JSON Document (*.json)', extensions: ['json'] }
         ]
       });
@@ -181,5 +249,80 @@ function setupIPC() {
     } catch (err) {
       return { success: false, error: err.message };
     }
+  });
+
+  // Real STDIO MCP JSON-RPC 2.0 Bridge
+  ipcMain.handle('mcp:callRpc', async (_event, { config, payload }) => {
+    if (!config || !config.command) {
+      throw new Error('MCP STDIO server missing command');
+    }
+
+    let entry = mcpProcesses.get(config.id);
+    if (!entry || entry.proc.killed || entry.proc.exitCode !== null) {
+      const proc = spawn(config.command, Array.isArray(config.args) ? config.args : [], {
+        shell: process.platform === 'win32',
+        env: { ...process.env, ...(config.env || {}) },
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+
+      entry = {
+        proc,
+        buffer: '',
+        pending: new Map(),
+      };
+
+      proc.stdout.on('data', (chunk) => {
+        entry.buffer += chunk.toString('utf8');
+        let idx;
+        while ((idx = entry.buffer.indexOf('\n')) !== -1) {
+          const line = entry.buffer.slice(0, idx).trim();
+          entry.buffer = entry.buffer.slice(idx + 1);
+          if (!line) continue;
+          try {
+            const msg = JSON.parse(line);
+            if (msg.id !== undefined && entry.pending.has(msg.id)) {
+              const { resolve, reject, timer } = entry.pending.get(msg.id);
+              clearTimeout(timer);
+              entry.pending.delete(msg.id);
+              if (msg.error) {
+                reject(new Error(msg.error.message || 'MCP STDIO error'));
+              } else {
+                resolve(msg.result);
+              }
+            }
+          } catch {
+            // ignore non-JSON stdout lines
+          }
+        }
+      });
+
+      proc.on('exit', () => {
+        for (const [, p] of entry.pending.entries()) {
+          clearTimeout(p.timer);
+          p.reject(new Error('MCP STDIO process exited'));
+        }
+        entry.pending.clear();
+        mcpProcesses.delete(config.id);
+      });
+
+      mcpProcesses.set(config.id, entry);
+    }
+
+    // Notifications (no id) do not expect a response
+    if (payload.id === undefined) {
+      entry.proc.stdin.write(JSON.stringify(payload) + '\n');
+      return null;
+    }
+
+    return new Promise((resolve, reject) => {
+      const timeoutMs = config.timeoutMs || 30000;
+      const timer = setTimeout(() => {
+        entry.pending.delete(payload.id);
+        reject(new Error(`MCP STDIO request ${payload.method} timed out`));
+      }, timeoutMs);
+
+      entry.pending.set(payload.id, { resolve, reject, timer });
+      entry.proc.stdin.write(JSON.stringify(payload) + '\n');
+    });
   });
 }

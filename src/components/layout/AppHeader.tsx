@@ -22,15 +22,19 @@ import {
   Ungroup,
   Check,
   Image as ImageIcon,
+  Info,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
+import { TEMPLATE_CATALOG } from '../../core/document/templateCatalog';
+import { BrandLogo } from '../common/BrandLogo';
 
 interface AppHeaderProps {
   onOpenShortcuts: () => void;
   onOpenSettings: () => void;
+  onOpenAbout?: () => void;
 }
 
-export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSettings }) => {
+export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSettings, onOpenAbout }) => {
   const {
     document: doc,
     isDirty,
@@ -38,6 +42,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
     isDarkTheme,
     toggleTheme,
     newProject,
+    loadProject,
+    setActiveTool,
     saveProjectLocally,
     openProjectLocally,
     undo,
@@ -104,15 +110,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
   }, []);
 
   return (
-    <header className="h-10 bg-ui-bg border-b border-ui-border flex items-center justify-between select-none px-2 text-xs text-ui-text titlebar-drag relative z-50">
+    <header className="h-11 glass-panel border-b border-ui-border flex items-center justify-between select-none px-3 text-xs text-ui-text titlebar-drag relative z-50">
       {/* Left: Brand & Menus */}
-      <div className="flex items-center gap-1 titlebar-no-drag">
+      <div className="flex items-center gap-2 titlebar-no-drag">
         {/* App Logo */}
-        <div className="flex items-center gap-1.5 px-2 py-1 font-semibold text-ui-accent tracking-wide">
-          <div className="w-4 h-4 rounded bg-ui-accent flex items-center justify-center text-white text-[10px] font-bold">
-            CF
-          </div>
-          <span className="font-bold text-ui-text">CanvasForge</span>
+        <div className="pr-2 border-r border-ui-border">
+          <BrandLogo size={22} showWordmark compact />
         </div>
 
         {/* Menu Bar */}
@@ -124,14 +127,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
                 e.stopPropagation();
                 setActiveMenu(activeMenu === 'file' ? null : 'file');
               }}
-              className={`px-2 py-1 rounded hover:bg-ui-hover transition-colors ${
-                activeMenu === 'file' ? 'bg-ui-active text-white' : ''
+              className={`px-2.5 py-1 rounded-lg hover:bg-ui-hover transition-colors font-medium ${
+                activeMenu === 'file' ? 'bg-ui-active text-ui-text shadow-sm' : 'text-ui-muted hover:text-ui-text'
               }`}
             >
               File
             </button>
             {activeMenu === 'file' && (
-              <div className="absolute left-0 top-full mt-1 w-52 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+              <div className="absolute left-0 top-full mt-1.5 w-72 glass-floating animate-vc-pop rounded-xl py-1.5 z-50 text-ui-text">
                 <button
                   onClick={() => { newProject(); setActiveMenu(null); }}
                   className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
@@ -146,6 +149,38 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
                   <span className="flex items-center gap-2"><FolderOpen className="w-3.5 h-3.5" /> Open Project...</span>
                   <span className="text-[10px] text-ui-muted">Ctrl+O</span>
                 </button>
+                <div className="h-px bg-ui-border my-1" />
+                <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-ui-muted">
+                  Open Template
+                </div>
+                <div className="max-h-60 overflow-y-auto">
+                  {TEMPLATE_CATALOG.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      onClick={() => {
+                        loadProject(tpl.getDocument());
+                        setActiveTool('select');
+                        setActiveMenu(null);
+                      }}
+                      title={tpl.description}
+                      className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between gap-2"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Layers className="w-3.5 h-3.5 text-ui-accent shrink-0" />
+                        <span className="truncate">{tpl.name}</span>
+                      </span>
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        <span className="px-1.5 py-0.5 rounded bg-ui-hover/80 border border-ui-border/60 text-[9px] font-medium text-ui-muted">
+                          {tpl.category}
+                        </span>
+                        <span className="text-[10px] text-ui-muted">
+                          {tpl.screenCount}s
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <div className="h-px bg-ui-border my-1" />
                 <button
                   onClick={() => {
                     const input = document.createElement('input');
@@ -244,14 +279,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
                 e.stopPropagation();
                 setActiveMenu(activeMenu === 'edit' ? null : 'edit');
               }}
-              className={`px-2 py-1 rounded hover:bg-ui-hover transition-colors ${
-                activeMenu === 'edit' ? 'bg-ui-active text-white' : ''
+              className={`px-2.5 py-1 rounded-lg hover:bg-ui-hover transition-colors font-medium ${
+                activeMenu === 'edit' ? 'bg-ui-active text-ui-text shadow-sm' : 'text-ui-muted hover:text-ui-text'
               }`}
             >
               Edit
             </button>
             {activeMenu === 'edit' && (
-              <div className="absolute left-0 top-full mt-1 w-52 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+              <div className="absolute left-0 top-full mt-1.5 w-56 glass-floating animate-vc-pop rounded-xl py-1.5 z-50 text-ui-text">
                 <button
                   onClick={() => { undo(); setActiveMenu(null); }}
                   disabled={!canUndo()}
@@ -324,14 +359,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
                 e.stopPropagation();
                 setActiveMenu(activeMenu === 'view' ? null : 'view');
               }}
-              className={`px-2 py-1 rounded hover:bg-ui-hover transition-colors ${
-                activeMenu === 'view' ? 'bg-ui-active text-white' : ''
+              className={`px-2.5 py-1 rounded-lg hover:bg-ui-hover transition-colors font-medium ${
+                activeMenu === 'view' ? 'bg-ui-active text-ui-text shadow-sm' : 'text-ui-muted hover:text-ui-text'
               }`}
             >
               View
             </button>
             {activeMenu === 'view' && (
-              <div className="absolute left-0 top-full mt-1 w-52 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+              <div className="absolute left-0 top-full mt-1.5 w-56 glass-floating animate-vc-pop rounded-xl py-1.5 z-50 text-ui-text">
                 <button
                   onClick={() => { setViewport({ zoom: viewport.zoom * 1.25 }); setActiveMenu(null); }}
                   className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center justify-between"
@@ -399,14 +434,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
                 e.stopPropagation();
                 setActiveMenu(activeMenu === 'object' ? null : 'object');
               }}
-              className={`px-2 py-1 rounded hover:bg-ui-hover transition-colors ${
-                activeMenu === 'object' ? 'bg-ui-active text-white' : ''
+              className={`px-2.5 py-1 rounded-lg hover:bg-ui-hover transition-colors font-medium ${
+                activeMenu === 'object' ? 'bg-ui-active text-ui-text shadow-sm' : 'text-ui-muted hover:text-ui-text'
               }`}
             >
               Object
             </button>
             {activeMenu === 'object' && (
-              <div className="absolute left-0 top-full mt-1 w-52 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+              <div className="absolute left-0 top-full mt-1.5 w-56 glass-floating animate-vc-pop rounded-xl py-1.5 z-50 text-ui-text">
                 <button
                   onClick={() => { groupSelected(); setActiveMenu(null); }}
                   disabled={selectedIds.length < 2}
@@ -434,14 +469,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
                 e.stopPropagation();
                 setActiveMenu(activeMenu === 'arrange' ? null : 'arrange');
               }}
-              className={`px-2 py-1 rounded hover:bg-ui-hover transition-colors ${
-                activeMenu === 'arrange' ? 'bg-ui-active text-white' : ''
+              className={`px-2.5 py-1 rounded-lg hover:bg-ui-hover transition-colors font-medium ${
+                activeMenu === 'arrange' ? 'bg-ui-active text-ui-text shadow-sm' : 'text-ui-muted hover:text-ui-text'
               }`}
             >
               Arrange
             </button>
             {activeMenu === 'arrange' && (
-              <div className="absolute left-0 top-full mt-1 w-52 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+              <div className="absolute left-0 top-full mt-1.5 w-56 glass-floating animate-vc-pop rounded-xl py-1.5 z-50 text-ui-text">
                 <button
                   onClick={() => { bringForward(); setActiveMenu(null); }}
                   disabled={selectedIds.length !== 1}
@@ -486,14 +521,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
                 e.stopPropagation();
                 setActiveMenu(activeMenu === 'mcp' ? null : 'mcp');
               }}
-              className={`px-2 py-1 rounded hover:bg-ui-hover transition-colors ${
-                activeMenu === 'mcp' ? 'bg-ui-active text-white' : ''
+              className={`px-2.5 py-1 rounded-lg hover:bg-ui-hover transition-colors font-medium ${
+                activeMenu === 'mcp' ? 'bg-ui-active text-ui-text shadow-sm' : 'text-ui-muted hover:text-ui-text'
               }`}
             >
               MCP
             </button>
             {activeMenu === 'mcp' && (
-              <div className="absolute left-0 top-full mt-1 w-52 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+              <div className="absolute left-0 top-full mt-1.5 w-56 glass-floating animate-vc-pop rounded-xl py-1.5 z-50 text-ui-text">
                 <div className="px-3 py-1.5 text-[11px] text-ui-muted flex items-center gap-1.5 border-b border-ui-border">
                   <Cpu className="w-3.5 h-3.5 text-ui-accent" />
                   <span>Model Context Protocol</span>
@@ -518,20 +553,31 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
                 e.stopPropagation();
                 setActiveMenu(activeMenu === 'help' ? null : 'help');
               }}
-              className={`px-2 py-1 rounded hover:bg-ui-hover transition-colors ${
-                activeMenu === 'help' ? 'bg-ui-active text-white' : ''
+              className={`px-2.5 py-1 rounded-lg hover:bg-ui-hover transition-colors font-medium ${
+                activeMenu === 'help' ? 'bg-ui-active text-ui-text shadow-sm' : 'text-ui-muted hover:text-ui-text'
               }`}
             >
               Help
             </button>
             {activeMenu === 'help' && (
-              <div className="absolute left-0 top-full mt-1 w-44 bg-ui-panel border border-ui-border rounded-md shadow-2xl py-1 z-50 text-ui-text">
+              <div className="absolute left-0 top-full mt-1.5 w-52 glass-floating animate-vc-pop rounded-xl py-1.5 z-50 text-ui-text">
                 <button
                   onClick={() => { onOpenShortcuts(); setActiveMenu(null); }}
                   className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center gap-2"
                 >
                   <HelpCircle className="w-3.5 h-3.5" /> Keyboard Shortcuts
                 </button>
+                {onOpenAbout && (
+                  <>
+                    <div className="my-1 border-t border-ui-border" />
+                    <button
+                      onClick={() => { onOpenAbout(); setActiveMenu(null); }}
+                      className="w-full px-3 py-1.5 text-left hover:bg-ui-hover flex items-center gap-2"
+                    >
+                      <Info className="w-3.5 h-3.5" /> About VC-Canvas Studio
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -554,24 +600,24 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenShortcuts, onOpenSet
                 setIsEditingTitle(false);
               }
             }}
-            className="bg-black/60 border border-ui-accent rounded px-2 py-0.5 text-xs text-white outline-none font-medium text-center min-w-[120px]"
+            className="bg-ui-panel border border-ui-accent rounded-lg px-2.5 py-0.5 text-xs text-ui-text outline-none font-medium text-center min-w-[140px] shadow-sm"
           />
         ) : (
           <button
             onClick={() => setIsEditingTitle(true)}
-            className="px-2 py-0.5 rounded hover:bg-ui-hover hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer group"
+            className="px-3 py-1 rounded-full bg-ui-panel/70 border border-ui-border hover:bg-ui-hover transition-all flex items-center gap-1.5 cursor-pointer group"
             title="Click to rename project"
           >
-            <span>{doc.name}</span>
+            <span className="text-[11px] font-medium tracking-tight">{doc.name}</span>
             <span className="text-[10px] text-ui-muted opacity-0 group-hover:opacity-100 transition-opacity">✎</span>
           </button>
         )}
-        {isDirty && <span className="w-1.5 h-1.5 rounded-full bg-ui-accent" title="Unsaved changes" />}
+        {isDirty && <span className="w-2 h-2 rounded-full bg-ui-accent shadow-[0_0_8px_rgba(79,140,255,0.8)]" title="Unsaved changes" />}
         {autosaveStatus === 'saving' && (
           <span className="text-[10px] text-ui-muted animate-pulse">Saving...</span>
         )}
         {autosaveStatus === 'saved' && (
-          <span className="text-[10px] text-emerald-400">Autosaved</span>
+          <span className="text-[10px] text-emerald-400 font-medium">Autosaved</span>
         )}
       </div>
 

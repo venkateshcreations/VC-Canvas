@@ -22,11 +22,25 @@ import {
   Maximize2,
   LayoutGrid,
   Crop,
+  ArrowLeftRight,
+  AlignCenterHorizontal,
+  AlignCenterVertical,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
-import { ToolType, ImageNode } from '../../core/document/types';
+import { ToolType, ImageNode, SceneNode } from '../../core/document/types';
 import { CoordinateTransform } from '../../core/canvas/CoordinateTransform';
 import { FRAME_PRESETS, FramePreset } from '../../core/layout/framePresets';
+
+const findNodeById = (nodes: SceneNode[], id: string): SceneNode | null => {
+  for (const n of nodes) {
+    if (n.id === id) return n;
+    if ('children' in n && Array.isArray(n.children)) {
+      const found = findNodeById(n.children, id);
+      if (found) return found;
+    }
+  }
+  return null;
+};
 
 export const FloatingToolbar: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -45,10 +59,22 @@ export const FloatingToolbar: React.FC = () => {
     openIconsLibrary,
     document: doc,
     addNode,
+    alignSelected,
+    tidyUpSelected,
+    swapFrameOrientation,
   } = useDocumentStore();
 
   const [activeShapeTool, setActiveShapeTool] = useState<ToolType>('rectangle');
   const [activePenTool, setActivePenTool] = useState<ToolType>('pen');
+
+  // Sync split-button icons when activeTool changes via keyboard shortcuts
+  useEffect(() => {
+    if (['rectangle', 'ellipse', 'polygon', 'star', 'line', 'arrow'].includes(activeTool)) {
+      setActiveShapeTool(activeTool);
+    } else if (activeTool === 'pen' || activeTool === 'pencil') {
+      setActivePenTool(activeTool);
+    }
+  }, [activeTool]);
 
   // Popover menus
   const [openMenu, setOpenMenu] = useState<'shape' | 'frame' | 'pen' | 'select' | null>(null);
@@ -146,17 +172,7 @@ export const FloatingToolbar: React.FC = () => {
         };
         let parentFrameId: string | undefined = undefined;
         if (selectedIds.length === 1) {
-          const findNode = (nodes: any[]): any => {
-            for (const n of nodes) {
-              if (n.id === selectedIds[0]) return n;
-              if (n.children) {
-                const found = findNode(n.children);
-                if (found) return found;
-              }
-            }
-            return null;
-          };
-          const sel = findNode(activePage.nodes);
+          const sel = findNodeById(activePage.nodes, selectedIds[0]);
           if (sel && sel.type === 'frame') parentFrameId = sel.id;
         }
 
@@ -189,6 +205,13 @@ export const FloatingToolbar: React.FC = () => {
   const isShapeActive = ['rectangle', 'ellipse', 'polygon', 'star', 'line', 'arrow'].includes(activeTool);
   const isPenActive = ['pen', 'pencil'].includes(activeTool);
 
+  const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
+  const selectedNodes = activePage
+    ? selectedIds.map((id) => findNodeById(activePage.nodes, id)).filter((n): n is SceneNode => Boolean(n))
+    : [];
+  const hasFrameSelected = selectedNodes.some((n) => n.type === 'frame');
+  const showContextualActions = selectedIds.length >= 1 && (selectedIds.length >= 2 || hasFrameSelected);
+
   return (
     <>
       <input
@@ -206,13 +229,14 @@ export const FloatingToolbar: React.FC = () => {
             ? { left: `${toolbarPos.x}px`, top: `${toolbarPos.y}px`, transform: 'none' }
             : { left: '50%', bottom: '24px', transform: 'translateX(-50%)' }
         }
-        className="fixed z-40 bg-[#242426]/95 backdrop-blur-xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.45)] rounded-2xl px-2 py-1.5 flex items-center gap-1 select-none text-white text-xs transition-shadow"
+        className="fixed z-40 glass-floating rounded-2xl px-2 py-1.5 flex items-center gap-1 select-none text-ui-text text-xs transition-all duration-150"
       >
         {/* Drag Grip Handle */}
         <div
           onPointerDown={handlePointerDownGrip}
-          className="cursor-grab active:cursor-grabbing p-1 text-zinc-500 hover:text-zinc-300 transition-colors flex items-center justify-center rounded"
-          title="Drag toolbar to reposition"
+          onDoubleClick={() => setToolbarPos(null)}
+          className="cursor-grab active:cursor-grabbing p-1 text-ui-muted hover:text-ui-text transition-colors duration-150 flex items-center justify-center rounded-lg"
+          title="Drag to reposition • Double-click to reset"
         >
           <GripVertical className="w-3.5 h-3.5" />
         </div>
@@ -225,10 +249,10 @@ export const FloatingToolbar: React.FC = () => {
                 setActiveTool(activeTool === 'scale' ? 'scale' : 'select');
                 setOpenMenu(null);
               }}
-              className={`p-2 rounded-l-xl flex items-center justify-center transition-all ${
+              className={`p-2 rounded-l-xl flex items-center justify-center transition-all duration-150 ${
                 activeTool === 'select' || activeTool === 'scale'
-                  ? 'bg-[#0c8ce9] text-white shadow-md'
-                  : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+                  ? 'bg-ui-accent text-white shadow-[0_2px_10px_rgba(79,140,255,0.4)]'
+                  : 'text-ui-muted hover:bg-ui-hover hover:text-ui-text'
               }`}
               title={activeTool === 'scale' ? 'Scale (K)' : 'Move (V)'}
             >
@@ -243,10 +267,10 @@ export const FloatingToolbar: React.FC = () => {
                 e.stopPropagation();
                 setOpenMenu(openMenu === 'select' ? null : 'select');
               }}
-              className={`px-1 py-2 rounded-r-xl transition-all ${
+              className={`px-1 py-2 rounded-r-xl transition-all duration-150 ${
                 activeTool === 'select' || activeTool === 'scale'
-                  ? 'bg-[#0c8ce9] text-white'
-                  : 'text-zinc-400 hover:bg-white/10 hover:text-white'
+                  ? 'bg-ui-accent text-white shadow-[0_2px_10px_rgba(79,140,255,0.4)]'
+                  : 'text-ui-muted hover:bg-ui-hover hover:text-ui-text'
               }`}
             >
               <ChevronDown className="w-3 h-3" />
@@ -254,34 +278,34 @@ export const FloatingToolbar: React.FC = () => {
           </div>
 
           {openMenu === 'select' && (
-            <div className="absolute bottom-full mb-2 left-0 w-44 bg-[#1e1e20] border border-white/10 rounded-xl shadow-2xl p-1.5 z-50 flex flex-col gap-0.5">
+            <div className="absolute bottom-full mb-2 left-0 w-44 glass-floating animate-vc-pop rounded-xl p-1.5 z-50 flex flex-col gap-0.5">
               <button
                 onClick={() => {
                   setActiveTool('select');
                   setOpenMenu(null);
                 }}
-                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors ${
-                  activeTool === 'select' ? 'bg-[#0c8ce9] text-white' : 'text-zinc-200 hover:bg-white/10'
+                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors duration-150 ${
+                  activeTool === 'select' ? 'bg-ui-accent text-white' : 'text-ui-text hover:bg-ui-hover'
                 }`}
               >
                 <span className="flex items-center gap-2">
                   <MousePointer className="w-3.5 h-3.5" /> Move
                 </span>
-                <span className="text-[10px] text-zinc-400 font-mono">V</span>
+                <span className={`text-[10px] font-mono ${activeTool === 'select' ? 'text-white/80' : 'text-ui-muted'}`}>V</span>
               </button>
               <button
                 onClick={() => {
                   setActiveTool('scale');
                   setOpenMenu(null);
                 }}
-                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors ${
-                  activeTool === 'scale' ? 'bg-[#0c8ce9] text-white' : 'text-zinc-200 hover:bg-white/10'
+                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors duration-150 ${
+                  activeTool === 'scale' ? 'bg-ui-accent text-white' : 'text-ui-text hover:bg-ui-hover'
                 }`}
               >
                 <span className="flex items-center gap-2">
                   <Maximize2 className="w-3.5 h-3.5" /> Scale
                 </span>
-                <span className="text-[10px] text-zinc-400 font-mono">K</span>
+                <span className={`text-[10px] font-mono ${activeTool === 'scale' ? 'text-white/80' : 'text-ui-muted'}`}>K</span>
               </button>
             </div>
           )}
@@ -295,10 +319,10 @@ export const FloatingToolbar: React.FC = () => {
                 setActiveTool(activeTool === 'section' ? 'section' : activeTool === 'slice' ? 'slice' : 'frame');
                 setOpenMenu(null);
               }}
-              className={`p-2 rounded-l-xl flex items-center justify-center transition-all ${
+              className={`p-2 rounded-l-xl flex items-center justify-center transition-all duration-150 ${
                 activeTool === 'frame' || activeTool === 'section' || activeTool === 'slice'
-                  ? 'bg-[#0c8ce9] text-white shadow-md'
-                  : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+                  ? 'bg-ui-accent text-white shadow-[0_2px_10px_rgba(79,140,255,0.4)]'
+                  : 'text-ui-muted hover:bg-ui-hover hover:text-ui-text'
               }`}
               title={activeTool === 'section' ? 'Section (Shift+S)' : activeTool === 'slice' ? 'Slice (S)' : 'Frame (F)'}
             >
@@ -315,10 +339,10 @@ export const FloatingToolbar: React.FC = () => {
                 e.stopPropagation();
                 setOpenMenu(openMenu === 'frame' ? null : 'frame');
               }}
-              className={`px-1 py-2 rounded-r-xl transition-all ${
+              className={`px-1 py-2 rounded-r-xl transition-all duration-150 ${
                 activeTool === 'frame' || activeTool === 'section' || activeTool === 'slice'
-                  ? 'bg-[#0c8ce9] text-white'
-                  : 'text-zinc-400 hover:bg-white/10 hover:text-white'
+                  ? 'bg-ui-accent text-white shadow-[0_2px_10px_rgba(79,140,255,0.4)]'
+                  : 'text-ui-muted hover:bg-ui-hover hover:text-ui-text'
               }`}
             >
               <ChevronDown className="w-3 h-3" />
@@ -326,8 +350,8 @@ export const FloatingToolbar: React.FC = () => {
           </div>
 
           {openMenu === 'frame' && (
-            <div className="absolute bottom-full mb-2 left-0 w-64 bg-[#1e1e20] border border-white/10 rounded-xl shadow-2xl p-1.5 z-50 flex flex-col gap-1">
-              <div className="px-2 py-1 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+            <div className="absolute bottom-full mb-2 left-0 w-64 glass-floating animate-vc-pop rounded-xl p-1.5 z-50 flex flex-col gap-1">
+              <div className="px-2 py-1 text-[10px] font-semibold text-ui-muted uppercase tracking-wider">
                 Region Tools
               </div>
               <button
@@ -335,46 +359,46 @@ export const FloatingToolbar: React.FC = () => {
                   setActiveTool('frame');
                   setOpenMenu(null);
                 }}
-                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors ${
-                  activeTool === 'frame' ? 'bg-[#0c8ce9] text-white' : 'text-zinc-200 hover:bg-white/10'
+                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors duration-150 ${
+                  activeTool === 'frame' ? 'bg-ui-accent text-white' : 'text-ui-text hover:bg-ui-hover'
                 }`}
               >
                 <span className="flex items-center gap-2">
                   <Layout className="w-3.5 h-3.5" /> Frame
                 </span>
-                <span className="text-[10px] text-zinc-400 font-mono">F</span>
+                <span className={`text-[10px] font-mono ${activeTool === 'frame' ? 'text-white/80' : 'text-ui-muted'}`}>F</span>
               </button>
               <button
                 onClick={() => {
                   setActiveTool('section');
                   setOpenMenu(null);
                 }}
-                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors ${
-                  activeTool === 'section' ? 'bg-[#0c8ce9] text-white' : 'text-zinc-200 hover:bg-white/10'
+                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors duration-150 ${
+                  activeTool === 'section' ? 'bg-ui-accent text-white' : 'text-ui-text hover:bg-ui-hover'
                 }`}
               >
                 <span className="flex items-center gap-2">
                   <LayoutGrid className="w-3.5 h-3.5" /> Section
                 </span>
-                <span className="text-[10px] text-zinc-400 font-mono">Shift+S</span>
+                <span className={`text-[10px] font-mono ${activeTool === 'section' ? 'text-white/80' : 'text-ui-muted'}`}>Shift+S</span>
               </button>
               <button
                 onClick={() => {
                   setActiveTool('slice');
                   setOpenMenu(null);
                 }}
-                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors ${
-                  activeTool === 'slice' ? 'bg-[#0c8ce9] text-white' : 'text-zinc-200 hover:bg-white/10'
+                className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between text-xs transition-colors duration-150 ${
+                  activeTool === 'slice' ? 'bg-ui-accent text-white' : 'text-ui-text hover:bg-ui-hover'
                 }`}
               >
                 <span className="flex items-center gap-2">
                   <Crop className="w-3.5 h-3.5" /> Slice
                 </span>
-                <span className="text-[10px] text-zinc-400 font-mono">S</span>
+                <span className={`text-[10px] font-mono ${activeTool === 'slice' ? 'text-white/80' : 'text-ui-muted'}`}>S</span>
               </button>
 
-              <div className="h-px bg-white/10 my-1" />
-              <div className="px-2 py-1 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+              <div className="h-px bg-ui-border my-1" />
+              <div className="px-2 py-1 text-[10px] font-semibold text-ui-muted uppercase tracking-wider">
                 Device Presets
               </div>
               {FRAME_PRESETS.map((preset) => (
@@ -384,10 +408,10 @@ export const FloatingToolbar: React.FC = () => {
                     createFrameFromPreset(preset);
                     setOpenMenu(null);
                   }}
-                  className="px-2.5 py-1.5 rounded-lg text-left hover:bg-white/10 flex items-center justify-between text-xs transition-colors"
+                  className="px-2.5 py-1.5 rounded-lg text-left hover:bg-ui-hover flex items-center justify-between text-xs transition-colors duration-150"
                 >
-                  <span className="font-medium text-zinc-200">{preset.name}</span>
-                  <span className="text-[11px] text-zinc-400">
+                  <span className="font-medium text-ui-text">{preset.name}</span>
+                  <span className="text-[11px] text-ui-muted tabular-nums">
                     {preset.width} × {preset.height}
                   </span>
                 </button>
@@ -404,10 +428,10 @@ export const FloatingToolbar: React.FC = () => {
                 setActiveTool(activeShapeTool);
                 setOpenMenu(null);
               }}
-              className={`p-2 rounded-l-xl flex items-center justify-center transition-all ${
+              className={`p-2 rounded-l-xl flex items-center justify-center transition-all duration-150 ${
                 isShapeActive
-                  ? 'bg-[#0c8ce9] text-white shadow-md'
-                  : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+                  ? 'bg-ui-accent text-white shadow-[0_2px_10px_rgba(79,140,255,0.4)]'
+                  : 'text-ui-muted hover:bg-ui-hover hover:text-ui-text'
               }`}
               title={`${activeShapeTool.toUpperCase()}`}
             >
@@ -418,10 +442,10 @@ export const FloatingToolbar: React.FC = () => {
                 e.stopPropagation();
                 setOpenMenu(openMenu === 'shape' ? null : 'shape');
               }}
-              className={`px-1 py-2 rounded-r-xl transition-all ${
+              className={`px-1 py-2 rounded-r-xl transition-all duration-150 ${
                 isShapeActive
-                  ? 'bg-[#0c8ce9] text-white'
-                  : 'text-zinc-400 hover:bg-white/10 hover:text-white'
+                  ? 'bg-ui-accent text-white shadow-[0_2px_10px_rgba(79,140,255,0.4)]'
+                  : 'text-ui-muted hover:bg-ui-hover hover:text-ui-text'
               }`}
             >
               <ChevronDown className="w-3 h-3" />
@@ -429,19 +453,19 @@ export const FloatingToolbar: React.FC = () => {
           </div>
 
           {openMenu === 'shape' && (
-            <div className="absolute bottom-full mb-2 left-0 w-52 bg-[#1e1e20] border border-white/10 rounded-xl shadow-2xl p-1.5 z-50 flex flex-col gap-0.5">
+            <div className="absolute bottom-full mb-2 left-0 w-52 glass-floating animate-vc-pop rounded-xl p-1.5 z-50 flex flex-col gap-0.5">
               <button
                 onClick={() => {
                   setActiveShapeTool('rectangle');
                   setActiveTool('rectangle');
                   setOpenMenu(null);
                 }}
-                className="px-2.5 py-1.5 rounded-lg text-left hover:bg-white/10 flex items-center justify-between transition-colors"
+                className="px-2.5 py-1.5 rounded-lg text-left text-ui-text hover:bg-ui-hover flex items-center justify-between transition-colors duration-150"
               >
                 <span className="flex items-center gap-2">
-                  <Square className="w-3.5 h-3.5 text-zinc-300" /> Rectangle
+                  <Square className="w-3.5 h-3.5 text-ui-muted" /> Rectangle
                 </span>
-                <span className="text-[10px] text-zinc-500 font-mono">R</span>
+                <span className="text-[10px] text-ui-muted font-mono">R</span>
               </button>
               <button
                 onClick={() => {
@@ -449,12 +473,12 @@ export const FloatingToolbar: React.FC = () => {
                   setActiveTool('ellipse');
                   setOpenMenu(null);
                 }}
-                className="px-2.5 py-1.5 rounded-lg text-left hover:bg-white/10 flex items-center justify-between transition-colors"
+                className="px-2.5 py-1.5 rounded-lg text-left text-ui-text hover:bg-ui-hover flex items-center justify-between transition-colors duration-150"
               >
                 <span className="flex items-center gap-2">
-                  <Circle className="w-3.5 h-3.5 text-zinc-300" /> Ellipse
+                  <Circle className="w-3.5 h-3.5 text-ui-muted" /> Ellipse
                 </span>
-                <span className="text-[10px] text-zinc-500 font-mono">O</span>
+                <span className="text-[10px] text-ui-muted font-mono">O</span>
               </button>
               <button
                 onClick={() => {
@@ -462,10 +486,10 @@ export const FloatingToolbar: React.FC = () => {
                   setActiveTool('polygon');
                   setOpenMenu(null);
                 }}
-                className="px-2.5 py-1.5 rounded-lg text-left hover:bg-white/10 flex items-center justify-between transition-colors"
+                className="px-2.5 py-1.5 rounded-lg text-left text-ui-text hover:bg-ui-hover flex items-center justify-between transition-colors duration-150"
               >
                 <span className="flex items-center gap-2">
-                  <Triangle className="w-3.5 h-3.5 text-zinc-300" /> Polygon
+                  <Triangle className="w-3.5 h-3.5 text-ui-muted" /> Polygon
                 </span>
               </button>
               <button
@@ -474,10 +498,10 @@ export const FloatingToolbar: React.FC = () => {
                   setActiveTool('star');
                   setOpenMenu(null);
                 }}
-                className="px-2.5 py-1.5 rounded-lg text-left hover:bg-white/10 flex items-center justify-between transition-colors"
+                className="px-2.5 py-1.5 rounded-lg text-left text-ui-text hover:bg-ui-hover flex items-center justify-between transition-colors duration-150"
               >
                 <span className="flex items-center gap-2">
-                  <Star className="w-3.5 h-3.5 text-zinc-300" /> Star
+                  <Star className="w-3.5 h-3.5 text-ui-muted" /> Star
                 </span>
               </button>
               <button
@@ -486,12 +510,12 @@ export const FloatingToolbar: React.FC = () => {
                   setActiveTool('line');
                   setOpenMenu(null);
                 }}
-                className="px-2.5 py-1.5 rounded-lg text-left hover:bg-white/10 flex items-center justify-between transition-colors"
+                className="px-2.5 py-1.5 rounded-lg text-left text-ui-text hover:bg-ui-hover flex items-center justify-between transition-colors duration-150"
               >
                 <span className="flex items-center gap-2">
-                  <Minus className="w-3.5 h-3.5 text-zinc-300" /> Line
+                  <Minus className="w-3.5 h-3.5 text-ui-muted" /> Line
                 </span>
-                <span className="text-[10px] text-zinc-500 font-mono">L</span>
+                <span className="text-[10px] text-ui-muted font-mono">L</span>
               </button>
               <button
                 onClick={() => {
@@ -499,18 +523,19 @@ export const FloatingToolbar: React.FC = () => {
                   setActiveTool('arrow');
                   setOpenMenu(null);
                 }}
-                className="px-2.5 py-1.5 rounded-lg text-left hover:bg-white/10 flex items-center justify-between transition-colors"
+                className="px-2.5 py-1.5 rounded-lg text-left text-ui-text hover:bg-ui-hover flex items-center justify-between transition-colors duration-150"
               >
                 <span className="flex items-center gap-2">
-                  <ArrowUpRight className="w-3.5 h-3.5 text-zinc-300" /> Arrow
+                  <ArrowUpRight className="w-3.5 h-3.5 text-ui-muted" /> Arrow
                 </span>
+                <span className="text-[10px] text-ui-muted font-mono">Shift+L</span>
               </button>
-              <div className="h-px bg-white/10 my-1" />
+              <div className="h-px bg-ui-border my-1" />
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="px-2.5 py-1.5 rounded-lg text-left hover:bg-white/10 flex items-center gap-2 transition-colors"
+                className="px-2.5 py-1.5 rounded-lg text-left text-ui-text hover:bg-ui-hover flex items-center gap-2 transition-colors duration-150"
               >
-                <ImageIcon className="w-3.5 h-3.5 text-zinc-300" /> Place Image...
+                <ImageIcon className="w-3.5 h-3.5 text-ui-muted" /> Place Image...
               </button>
             </div>
           )}
@@ -524,10 +549,10 @@ export const FloatingToolbar: React.FC = () => {
                 setActiveTool(activePenTool);
                 setOpenMenu(null);
               }}
-              className={`p-2 rounded-l-xl flex items-center justify-center transition-all ${
+              className={`p-2 rounded-l-xl flex items-center justify-center transition-all duration-150 ${
                 isPenActive
-                  ? 'bg-[#0c8ce9] text-white shadow-md'
-                  : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+                  ? 'bg-ui-accent text-white shadow-[0_2px_10px_rgba(79,140,255,0.4)]'
+                  : 'text-ui-muted hover:bg-ui-hover hover:text-ui-text'
               }`}
               title="Vector Tools (P)"
             >
@@ -542,10 +567,10 @@ export const FloatingToolbar: React.FC = () => {
                 e.stopPropagation();
                 setOpenMenu(openMenu === 'pen' ? null : 'pen');
               }}
-              className={`px-1 py-2 rounded-r-xl transition-all ${
+              className={`px-1 py-2 rounded-r-xl transition-all duration-150 ${
                 isPenActive
-                  ? 'bg-[#0c8ce9] text-white'
-                  : 'text-zinc-400 hover:bg-white/10 hover:text-white'
+                  ? 'bg-ui-accent text-white shadow-[0_2px_10px_rgba(79,140,255,0.4)]'
+                  : 'text-ui-muted hover:bg-ui-hover hover:text-ui-text'
               }`}
             >
               <ChevronDown className="w-3 h-3" />
@@ -553,19 +578,19 @@ export const FloatingToolbar: React.FC = () => {
           </div>
 
           {openMenu === 'pen' && (
-            <div className="absolute bottom-full mb-2 left-0 w-48 bg-[#1e1e20] border border-white/10 rounded-xl shadow-2xl p-1.5 z-50 flex flex-col gap-0.5">
+            <div className="absolute bottom-full mb-2 left-0 w-48 glass-floating animate-vc-pop rounded-xl p-1.5 z-50 flex flex-col gap-0.5">
               <button
                 onClick={() => {
                   setActivePenTool('pen');
                   setActiveTool('pen');
                   setOpenMenu(null);
                 }}
-                className="px-2.5 py-1.5 rounded-lg text-left hover:bg-white/10 flex items-center justify-between transition-colors"
+                className="px-2.5 py-1.5 rounded-lg text-left text-ui-text hover:bg-ui-hover flex items-center justify-between transition-colors duration-150"
               >
                 <span className="flex items-center gap-2">
-                  <PenTool className="w-3.5 h-3.5 text-zinc-300" /> Pen Tool
+                  <PenTool className="w-3.5 h-3.5 text-ui-muted" /> Pen Tool
                 </span>
-                <span className="text-[10px] text-zinc-500 font-mono">P</span>
+                <span className="text-[10px] text-ui-muted font-mono">P</span>
               </button>
               <button
                 onClick={() => {
@@ -573,12 +598,12 @@ export const FloatingToolbar: React.FC = () => {
                   setActiveTool('pencil');
                   setOpenMenu(null);
                 }}
-                className="px-2.5 py-1.5 rounded-lg text-left hover:bg-white/10 flex items-center justify-between transition-colors"
+                className="px-2.5 py-1.5 rounded-lg text-left text-ui-text hover:bg-ui-hover flex items-center justify-between transition-colors duration-150"
               >
                 <span className="flex items-center gap-2">
-                  <Pencil className="w-3.5 h-3.5 text-zinc-300" /> Pencil Tool
+                  <Pencil className="w-3.5 h-3.5 text-ui-muted" /> Pencil Tool
                 </span>
-                <span className="text-[10px] text-zinc-500 font-mono">Shift+P</span>
+                <span className="text-[10px] text-ui-muted font-mono">Shift+P</span>
               </button>
             </div>
           )}
@@ -590,10 +615,10 @@ export const FloatingToolbar: React.FC = () => {
             setActiveTool('text');
             setOpenMenu(null);
           }}
-          className={`p-2 rounded-xl flex items-center justify-center transition-all ${
+          className={`p-2 rounded-xl flex items-center justify-center transition-all duration-150 ${
             activeTool === 'text'
-              ? 'bg-[#0c8ce9] text-white shadow-md'
-              : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+              ? 'bg-ui-accent text-white shadow-[0_2px_10px_rgba(79,140,255,0.4)]'
+              : 'text-ui-muted hover:bg-ui-hover hover:text-ui-text'
           }`}
           title="Text (T)"
         >
@@ -604,7 +629,7 @@ export const FloatingToolbar: React.FC = () => {
         <button
           onClick={createComponentFromSelection}
           disabled={selectedIds.length === 0}
-          className="p-2 rounded-xl flex items-center justify-center transition-all text-zinc-300 hover:bg-white/10 hover:text-white disabled:opacity-30 disabled:pointer-events-none"
+          className="p-2 rounded-xl flex items-center justify-center transition-all duration-150 text-ui-muted hover:bg-ui-hover hover:text-ui-text disabled:opacity-30 disabled:pointer-events-none"
           title="Create Component (Ctrl+Alt+K)"
         >
           <Component className="w-4 h-4 text-purple-400" />
@@ -616,23 +641,66 @@ export const FloatingToolbar: React.FC = () => {
             setActiveTool('hand');
             setOpenMenu(null);
           }}
-          className={`p-2 rounded-xl flex items-center justify-center transition-all ${
+          className={`p-2 rounded-xl flex items-center justify-center transition-all duration-150 ${
             activeTool === 'hand'
-              ? 'bg-[#0c8ce9] text-white shadow-md'
-              : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+              ? 'bg-ui-accent text-white shadow-[0_2px_10px_rgba(79,140,255,0.4)]'
+              : 'text-ui-muted hover:bg-ui-hover hover:text-ui-text'
           }`}
           title="Hand / Pan (H or Space+Drag)"
         >
           <Hand className="w-4 h-4" />
         </button>
 
+        {/* Contextual Selection Quick Actions */}
+        {showContextualActions && (
+          <>
+            <div className="w-px h-5 bg-ui-border mx-1" />
+            <div className="flex items-center gap-0.5">
+              {selectedIds.length >= 2 && (
+                <>
+                  <button
+                    onClick={tidyUpSelected}
+                    className="p-2 rounded-xl flex items-center justify-center transition-all duration-150 text-ui-muted hover:bg-ui-hover hover:text-ui-text"
+                    title="Tidy Up (Ctrl+Alt+Shift+T)"
+                  >
+                    <LayoutGrid className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => alignSelected('hcenter')}
+                    className="p-2 rounded-xl flex items-center justify-center transition-all duration-150 text-ui-muted hover:bg-ui-hover hover:text-ui-text"
+                    title="Align Horizontal Center (Alt+H)"
+                  >
+                    <AlignCenterHorizontal className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => alignSelected('vcenter')}
+                    className="p-2 rounded-xl flex items-center justify-center transition-all duration-150 text-ui-muted hover:bg-ui-hover hover:text-ui-text"
+                    title="Align Vertical Center (Alt+V)"
+                  >
+                    <AlignCenterVertical className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+              {hasFrameSelected && (
+                <button
+                  onClick={swapFrameOrientation}
+                  className="p-2 rounded-xl flex items-center justify-center transition-all duration-150 text-ui-muted hover:bg-ui-hover hover:text-ui-text"
+                  title="Swap Frame Orientation (Portrait ↔ Landscape)"
+                >
+                  <ArrowLeftRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </>
+        )}
+
         {/* Divider */}
-        <div className="w-px h-5 bg-white/15 mx-1" />
+        <div className="w-px h-5 bg-ui-border mx-1" />
 
         {/* 8. AI Assistant */}
         <button
           onClick={openAi}
-          className="p-2 rounded-xl flex items-center justify-center transition-all text-zinc-300 hover:bg-gradient-to-r hover:from-indigo-600/30 hover:to-purple-600/30 hover:text-purple-300"
+          className="p-2 rounded-xl flex items-center justify-center transition-all duration-150 text-ui-muted hover:bg-gradient-to-r hover:from-indigo-600/25 hover:to-purple-600/25 hover:text-purple-400"
           title="AI Design Assistant (Ctrl+J)"
         >
           <Sparkles className="w-4 h-4 text-indigo-400" />
@@ -641,7 +709,7 @@ export const FloatingToolbar: React.FC = () => {
         {/* 9. MCP Command Center */}
         <button
           onClick={openMcp}
-          className="p-2 rounded-xl flex items-center justify-center transition-all text-zinc-300 hover:bg-cyan-600/20 hover:text-cyan-300"
+          className="p-2 rounded-xl flex items-center justify-center transition-all duration-150 text-ui-muted hover:bg-cyan-600/15 hover:text-cyan-400"
           title="MCP Command Center (Ctrl+M)"
         >
           <Cpu className="w-4 h-4 text-cyan-400" />
@@ -650,7 +718,7 @@ export const FloatingToolbar: React.FC = () => {
         {/* 10. Plugins */}
         <button
           onClick={openPlugins}
-          className="p-2 rounded-xl flex items-center justify-center transition-all text-zinc-300 hover:bg-amber-600/20 hover:text-amber-300"
+          className="p-2 rounded-xl flex items-center justify-center transition-all duration-150 text-ui-muted hover:bg-amber-600/15 hover:text-amber-400"
           title="Plugins Manager"
         >
           <Puzzle className="w-4 h-4 text-amber-400" />
@@ -659,7 +727,7 @@ export const FloatingToolbar: React.FC = () => {
         {/* 11. Free Icons Library */}
         <button
           onClick={openIconsLibrary}
-          className="p-2 rounded-xl flex items-center justify-center transition-all text-zinc-300 hover:bg-emerald-600/20 hover:text-emerald-300"
+          className="p-2 rounded-xl flex items-center justify-center transition-all duration-150 text-ui-muted hover:bg-emerald-600/15 hover:text-emerald-400"
           title="Free Icons Library (300+ Vector Icons)"
         >
           <LayoutGrid className="w-4 h-4 text-emerald-400" />

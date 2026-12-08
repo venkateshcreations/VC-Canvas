@@ -8,6 +8,16 @@ import {
   ComponentVariant,
 } from '../document/types';
 
+export interface ComponentPropertyInput {
+  id?: string;
+  name: string;
+  type: ComponentProperty['type'] | 'instance-swap';
+  defaultValue: string | boolean;
+  options?: string[];
+  nodeTargetId?: string;
+  nodeTargetField?: 'text' | 'visible';
+}
+
 export class ComponentEngine {
   /**
    * Convert any SceneNode into a Master Component
@@ -18,22 +28,35 @@ export class ComponentEngine {
 
     // If node already has children (Frame or Group), preserve them with parentId set to the new component
     let children: SceneNode[] = [];
-    let containerFills = node.fills || [];
-    let containerBgColor = (node as any).backgroundColor || 'transparent';
+    let containerFills: any[] = [];
+    let containerStrokes: any[] = [];
+    let containerEffects: any[] = [];
+    let containerBgColor = 'transparent';
 
     if (node.children && node.children.length > 0) {
       children = node.children.map((child) => ({
         ...child,
         parentId: node.id,
       }));
+      // Only existing Frame containers retain their own container fills/strokes/effects; groups and other wrappers remain transparent
+      const keepContainerStyles = node.type === 'frame';
+      containerFills = keepContainerStyles ? (node.fills || []) : [];
+      containerStrokes = keepContainerStyles ? (node.strokes || []) : [];
+      containerEffects = keepContainerStyles ? (node.effects || []) : [];
+      containerBgColor = keepContainerStyles ? ((node as any).backgroundColor || 'transparent') : 'transparent';
     } else {
       // For a standalone shape/text, wrap it as the primary child inside a transparent component container
       const childClone: SceneNode = JSON.parse(JSON.stringify(node));
       childClone.id = `${node.id}_inner`;
       childClone.parentId = node.id;
+      // Coordinates remain in world space matching CanvasForge architecture
+      childClone.x = node.x;
+      childClone.y = node.y;
       children = [childClone];
-      // The component container should be transparent so it doesn't draw an opaque background behind text/shapes
+      // The component container MUST be transparent with no duplicate strokes/effects
       containerFills = [];
+      containerStrokes = [];
+      containerEffects = [];
       containerBgColor = 'transparent';
     }
 
@@ -44,6 +67,8 @@ export class ComponentEngine {
       name: componentName,
       type: 'component',
       fills: containerFills,
+      strokes: containerStrokes,
+      effects: containerEffects,
       backgroundColor: containerBgColor,
       children,
       properties: [],
@@ -71,14 +96,20 @@ export class ComponentEngine {
     const deltaX = targetX - master.x;
     const deltaY = targetY - master.y;
 
-    // Clone master children and shift their coordinates to match instance position
-    const clonedChildren: SceneNode[] = master.children.map((child) => {
-      const childClone: SceneNode = JSON.parse(JSON.stringify(child));
-      childClone.x += deltaX;
-      childClone.y += deltaY;
-      childClone.parentId = instanceId;
-      return childClone;
-    });
+    // Clone master children and recursively shift their coordinates to match instance position
+    const shiftChildSubtree = (node: SceneNode, parentId: string): SceneNode => {
+      const clone: SceneNode = JSON.parse(JSON.stringify(node));
+      clone.x += deltaX;
+      clone.y += deltaY;
+      clone.parentId = parentId;
+      if (clone.children && clone.children.length > 0) {
+        clone.children = clone.children.map((c) => shiftChildSubtree(c, clone.id));
+      }
+      return clone;
+    };
+    const clonedChildren: SceneNode[] = master.children.map((child) =>
+      shiftChildSubtree(child, instanceId)
+    );
 
     // Initialize default property values from master properties
     const propertyValues: Record<string, string | boolean> = {};
@@ -272,6 +303,197 @@ export class ComponentEngine {
       overrides: updatedOverrides,
       children: applyToChild(instance.children),
     };
+  }
+
+  /**
+   * Reset all overrides on an instance and restore geometry, styles, and children from the master component
+   */
+  static resetInstanceOverrides(
+    instance: InstanceNode,
+    master: ComponentNode
+  ): InstanceNode {
+    const defaultPropertyValues: Record<string, string | boolean> = {};
+    if (master.properties) {
+      for (const prop of master.properties) {
+        defaultPropertyValues[prop.name] = prop.defaultValue;
+      }
+    }
+
+    const cleared: InstanceNode = {
+      ...instance,
+      width: master.width,
+      height: master.height,
+      fills: JSON.parse(JSON.stringify(master.fills || [])),
+      strokes: JSON.parse(JSON.stringify(master.strokes || [])),
+      effects: JSON.parse(JSON.stringify(master.effects || [])),
+      overrides: {},
+      propertyValues: defaultPropertyValues,
+    };
+
+    if ((master as any).cornerRadius !== undefined) {
+      (cleared as any).cornerRadius = JSON.parse(JSON.stringify((master as any).cornerRadius));
+    } else {
+      delete (cleared as any).cornerRadius;
+    }
+
+    return this.resolveInstance(cleared, master);
+  }
+
+  /**
+   * Push an instance's visual and child overrides back onto the Master Component
+   */
+  static pushOverridesToMain(
+    instance: InstanceNode,
+    master: ComponentNode
+  ): ComponentNode {
+    const deltaX = master.x - instance.x;
+    const deltaY = master.y - instance.y;
+    const overrides = instance.overrides || {};
+
+    const syncChildToMaster = (
+      masterChild: SceneNode,
+      instChildren: SceneNode[],
+      index: number
+    ): SceneNode => {
+      const matchingInstChild =
+        instChildren.find(
+          (c) => c.id === masterChild.id || c.id === `${masterChild.id}_inner`
+        ) || instChildren[index];
+
+      const childOverride = overrides[masterChild.id];
+      let updated: SceneNode = JSON.parse(JSON.stringify(masterChild));
+
+      if (matchingInstChild) {
+        const clonedInst: SceneNode = JSON.parse(JSON.stringify(matchingInstChild));
+        updated = {
+          ...updated,
+          ...clonedInst,
+          id: masterChild.id,
+          parentId: master.id,
+          x: clonedInst.x + deltaX,
+          y: clonedInst.y + deltaY,
+        } as SceneNode;
+
+        if (masterChild.children && clonedInst.children) {
+          updated.children = masterChild.children.map((subMaster, subIdx) =>
+            syncChildToMaster(subMaster, clonedInst.children || [], subIdx)
+          );
+        }
+      } else if (childOverride) {
+        const { x, y, ...styleOverrides } = childOverride;
+        updated = {
+          ...updated,
+          ...JSON.parse(JSON.stringify(styleOverrides)),
+        } as SceneNode;
+      }
+
+      return updated;
+    };
+
+    const updatedChildren = (master.children || []).map((mc, idx) =>
+      syncChildToMaster(mc, instance.children || [], idx)
+    );
+
+    const instRootOverride = overrides[instance.id];
+    const updatedMaster: ComponentNode = {
+      ...master,
+      width: instance.width,
+      height: instance.height,
+      fills: JSON.parse(JSON.stringify(instRootOverride?.fills || instance.fills || master.fills || [])),
+      strokes: JSON.parse(JSON.stringify(instRootOverride?.strokes || instance.strokes || master.strokes || [])),
+      effects: JSON.parse(JSON.stringify(instRootOverride?.effects || instance.effects || master.effects || [])),
+      children: updatedChildren,
+    };
+
+    if ((instance as any).cornerRadius !== undefined) {
+      (updatedMaster as any).cornerRadius = JSON.parse(
+        JSON.stringify((instance as any).cornerRadius)
+      );
+    }
+
+    return updatedMaster;
+  }
+
+  /**
+   * Swap an instance to a different Master Component while preserving matching text and fill overrides
+   */
+  static swapInstanceComponent(
+    instance: InstanceNode,
+    newMaster: ComponentNode
+  ): InstanceNode {
+    const cleanNewName = newMaster.name.replace(/^❖\s*/, '');
+    const preservedOverrides: Record<string, Partial<SceneNode>> = {};
+
+    // Collect existing text & fill overrides from instance children by name and type
+    const flatInstChildren: SceneNode[] = [];
+    const collect = (list: SceneNode[]) => {
+      for (const c of list) {
+        flatInstChildren.push(c);
+        if (c.children) collect(c.children);
+      }
+    };
+    collect(instance.children || []);
+
+    const matchChildren = (masterChildren: SceneNode[]) => {
+      for (const mc of masterChildren) {
+        const match =
+          flatInstChildren.find(
+            (ic) => ic.type === mc.type && ic.name === mc.name
+          ) ||
+          flatInstChildren.find((ic) => ic.type === mc.type);
+
+        if (match) {
+          const ov: Partial<SceneNode> = {};
+          if (mc.type === 'text' && match.type === 'text') {
+            (ov as any).text = (match as any).text;
+          }
+          if (match.fills && match.fills.length > 0) {
+            ov.fills = JSON.parse(JSON.stringify(match.fills));
+          }
+          if (Object.keys(ov).length > 0) {
+            preservedOverrides[mc.id] = ov;
+          }
+        }
+        if (mc.children) matchChildren(mc.children);
+      }
+    };
+    matchChildren(newMaster.children || []);
+
+    // Preserve matching propertyValues
+    const nextPropertyValues: Record<string, string | boolean> = {};
+    if (newMaster.properties) {
+      for (const prop of newMaster.properties) {
+        const prevVal = instance.propertyValues?.[prop.name];
+        nextPropertyValues[prop.name] =
+          prevVal !== undefined ? prevVal : prop.defaultValue;
+      }
+    }
+
+    const swappedBase: InstanceNode = {
+      ...instance,
+      componentId: newMaster.componentId || newMaster.id,
+      name: instance.name.startsWith('◇')
+        ? `◇ ${cleanNewName} Instance`
+        : instance.name,
+      width: newMaster.width,
+      height: newMaster.height,
+      fills: JSON.parse(JSON.stringify(newMaster.fills || [])),
+      strokes: JSON.parse(JSON.stringify(newMaster.strokes || [])),
+      effects: JSON.parse(JSON.stringify(newMaster.effects || [])),
+      propertyValues: nextPropertyValues,
+      variantProperties: newMaster.variantProperties
+        ? { ...newMaster.variantProperties }
+        : {},
+      overrides: preservedOverrides,
+    };
+
+    if ((newMaster as any).cornerRadius !== undefined) {
+      (swappedBase as any).cornerRadius = JSON.parse(
+        JSON.stringify((newMaster as any).cornerRadius)
+      );
+    }
+
+    return this.resolveInstance(swappedBase, newMaster);
   }
 
   /**
@@ -516,28 +738,318 @@ export class ComponentEngine {
 
     // Calculate new container dimensions with 24px padding around all variants
     const allVariants = [...variants, newVariant];
+    const bounds = this.computeComponentSetBounds(allVariants);
+    const updatedSet: ComponentSetNode = {
+      ...componentSet,
+      ...bounds,
+      children: allVariants,
+    };
+
+    return { updatedSet, newVariant };
+  }
+
+  /**
+   * Compute bounding box with 24px padding around a list of variant ComponentNodes
+   */
+  private static computeComponentSetBounds(
+    variants: ComponentNode[]
+  ): { x: number; y: number; width: number; height: number } {
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
 
-    for (const v of allVariants) {
+    for (const v of variants) {
       minX = Math.min(minX, v.x);
       minY = Math.min(minY, v.y);
       maxX = Math.max(maxX, v.x + v.width);
       maxY = Math.max(maxY, v.y + v.height);
     }
 
+    if (minX === Infinity) {
+      minX = 100;
+      minY = 100;
+      maxX = 400;
+      maxY = 400;
+    }
+
     const padding = 24;
-    const updatedSet: ComponentSetNode = {
-      ...componentSet,
+    return {
       x: Math.round(minX - padding),
       y: Math.round(minY - padding),
       width: Math.round(maxX - minX + padding * 2),
       height: Math.round(maxY - minY + padding * 2),
+    };
+  }
+
+  /**
+   * Add a component property (boolean, text, instance-swap, or variant) to a ComponentNode or ComponentSetNode
+   */
+  static addComponentProperty<T extends ComponentNode | ComponentSetNode>(
+    component: T,
+    prop: ComponentPropertyInput
+  ): T {
+    const existingProps = component.properties || [];
+    const newProp: ComponentProperty = {
+      id: prop.id || `prop_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      name: prop.name,
+      type: prop.type as ComponentProperty['type'],
+      defaultValue: prop.defaultValue,
+      ...(prop.options ? { options: prop.options } : {}),
+      ...(prop.nodeTargetId ? { nodeTargetId: prop.nodeTargetId } : {}),
+      ...(prop.nodeTargetField ? { nodeTargetField: prop.nodeTargetField } : {}),
+    };
+
+    const existingIdx = existingProps.findIndex(
+      (p) => p.id === newProp.id || p.name === newProp.name
+    );
+    const updatedProps = [...existingProps];
+    if (existingIdx >= 0) {
+      updatedProps[existingIdx] = newProp;
+    } else {
+      updatedProps.push(newProp);
+    }
+
+    return {
+      ...component,
+      properties: updatedProps,
+    };
+  }
+
+  /**
+   * Delete a component property by name from a ComponentNode or ComponentSetNode
+   */
+  static deleteComponentProperty<T extends ComponentNode | ComponentSetNode>(
+    component: T,
+    propName: string
+  ): T {
+    const existingProps = component.properties || [];
+    return {
+      ...component,
+      properties: existingProps.filter((p) => p.name !== propName),
+    };
+  }
+
+  /**
+   * Clone an existing variant inside its ComponentSetNode with an incremented variant value
+   */
+  static duplicateVariantInSet(
+    componentSet: ComponentSetNode,
+    variantId: string
+  ): { updatedSet: ComponentSetNode; newVariant: ComponentNode } | null {
+    const variants = (componentSet.children || []).filter(
+      (c) => c.type === 'component'
+    ) as ComponentNode[];
+
+    const source = variants.find((v) => v.id === variantId);
+    if (!source) return null;
+
+    const newVariantId = `comp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const sourceProps = { ...(source.variantProperties || {}) };
+    const propKeys = Object.keys(sourceProps);
+    const primaryKey = propKeys[0] || 'Property 1';
+    const baseVal = sourceProps[primaryKey] || 'Variant 1';
+
+    // Increment trailing number if present, otherwise append ' 2', ensuring uniqueness in set
+    const incrementValue = (val: string): string => {
+      const match = val.match(/^(.*?)(\d+)$/);
+      let prefix = match ? match[1] : `${val} `;
+      let num = match ? parseInt(match[2], 10) + 1 : 2;
+      let candidate = `${prefix}${num}`;
+      const existingValues = new Set(
+        variants.map((v) => v.variantProperties?.[primaryKey]).filter(Boolean)
+      );
+      while (existingValues.has(candidate)) {
+        num += 1;
+        candidate = `${prefix}${num}`;
+      }
+      return candidate;
+    };
+
+    const nextVal = incrementValue(baseVal);
+    const nextVariantProps: Record<string, string> = {
+      ...sourceProps,
+      [primaryKey]: nextVal,
+    };
+    const nextName = Object.entries(nextVariantProps)
+      .map(([k, v]) => `${k}=${v}`)
+      .join(', ');
+
+    let lowestBottom = componentSet.y + 24;
+    for (const v of variants) {
+      lowestBottom = Math.max(lowestBottom, v.y + v.height);
+    }
+    const newX = source.x;
+    const newY = lowestBottom + 20;
+    const deltaX = newX - source.x;
+    const deltaY = newY - source.y;
+
+    const cloneChildSubtree = (node: SceneNode, parentId: string): SceneNode => {
+      const clone: SceneNode = JSON.parse(JSON.stringify(node));
+      clone.id = `${node.id}_dup_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`;
+      clone.parentId = parentId;
+      clone.x += deltaX;
+      clone.y += deltaY;
+      if (clone.children && clone.children.length > 0) {
+        clone.children = clone.children.map((c) => cloneChildSubtree(c, clone.id));
+      }
+      return clone;
+    };
+
+    const clonedChildren = (source.children || []).map((c) =>
+      cloneChildSubtree(c, newVariantId)
+    );
+
+    const newVariant: ComponentNode = {
+      ...JSON.parse(JSON.stringify(source)),
+      id: newVariantId,
+      componentId: newVariantId,
+      componentSetId: componentSet.id,
+      parentId: componentSet.id,
+      name: nextName,
+      variantProperties: nextVariantProps,
+      x: newX,
+      y: newY,
+      children: clonedChildren,
+    };
+
+    const allVariants = [...variants, newVariant];
+    const bounds = this.computeComponentSetBounds(allVariants);
+    const updatedProperties = (componentSet.properties || []).map((p) => {
+      if (p.name === primaryKey && p.type === 'variant') {
+        const opts = new Set(p.options || []);
+        opts.add(nextVal);
+        return { ...p, options: Array.from(opts) };
+      }
+      return p;
+    });
+
+    const updatedSet: ComponentSetNode = {
+      ...componentSet,
+      ...bounds,
+      properties: updatedProperties,
       children: allVariants,
     };
 
     return { updatedSet, newVariant };
+  }
+
+  /**
+   * Delete a variant from its ComponentSetNode if at least 2 variants remain after deletion
+   */
+  static deleteVariantFromSet(
+    componentSet: ComponentSetNode,
+    variantId: string
+  ): ComponentSetNode | null {
+    const variants = (componentSet.children || []).filter(
+      (c) => c.type === 'component'
+    ) as ComponentNode[];
+
+    if (variants.length <= 2) return null;
+    const exists = variants.some((v) => v.id === variantId);
+    if (!exists) return null;
+
+    const remaining = variants.filter((v) => v.id !== variantId);
+    const bounds = this.computeComponentSetBounds(remaining);
+
+    const updatedProperties = (componentSet.properties || []).map((p) => {
+      if (p.type === 'variant') {
+        const remainingOpts = Array.from(
+          new Set(
+            remaining
+              .map((v) => v.variantProperties?.[p.name])
+              .filter((val): val is string => Boolean(val))
+          )
+        );
+        return {
+          ...p,
+          options: remainingOpts,
+          defaultValue: remainingOpts[0] ?? p.defaultValue,
+        };
+      }
+      return p;
+    });
+
+    return {
+      ...componentSet,
+      ...bounds,
+      properties: updatedProperties,
+      children: remaining,
+    };
+  }
+
+  /**
+   * Rename a variant property key across a ComponentSetNode and all its variant children
+   */
+  static renameVariantPropertyInSet(
+    componentSet: ComponentSetNode,
+    oldKey: string,
+    newKey: string
+  ): ComponentSetNode {
+    const trimmedNew = newKey.trim();
+    if (!trimmedNew || oldKey === trimmedNew) return componentSet;
+
+    const updatedProperties = (componentSet.properties || []).map((p) =>
+      p.name === oldKey ? { ...p, name: trimmedNew } : p
+    );
+
+    const updatedChildren = (componentSet.children || []).map((child) => {
+      if (child.type !== 'component') return child;
+      const comp = child as ComponentNode;
+      const prevProps = comp.variantProperties || {};
+      const nextProps: Record<string, string> = {};
+      for (const [k, v] of Object.entries(prevProps)) {
+        nextProps[k === oldKey ? trimmedNew : k] = v;
+      }
+      const nextName =
+        Object.entries(nextProps)
+          .map(([k, v]) => `${k}=${v}`)
+          .join(', ') || comp.name;
+      return {
+        ...comp,
+        variantProperties: nextProps,
+        name: nextName,
+      };
+    });
+
+    return {
+      ...componentSet,
+      properties: updatedProperties,
+      children: updatedChildren,
+    };
+  }
+
+  /**
+   * Remove a variant property key from a ComponentSetNode and all its variant children
+   */
+  static removeVariantPropertyFromSet(
+    componentSet: ComponentSetNode,
+    propKey: string
+  ): ComponentSetNode {
+    const updatedProperties = (componentSet.properties || []).filter(
+      (p) => p.name !== propKey
+    );
+
+    const updatedChildren = (componentSet.children || []).map((child) => {
+      if (child.type !== 'component') return child;
+      const comp = child as ComponentNode;
+      const nextProps: Record<string, string> = { ...(comp.variantProperties || {}) };
+      delete nextProps[propKey];
+      const nextName =
+        Object.entries(nextProps)
+          .map(([k, v]) => `${k}=${v}`)
+          .join(', ') || comp.name;
+      return {
+        ...comp,
+        variantProperties: nextProps,
+        name: nextName,
+      };
+    });
+
+    return {
+      ...componentSet,
+      properties: updatedProperties,
+      children: updatedChildren,
+    };
   }
 }

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Type,
   Eye,
@@ -9,7 +10,6 @@ import {
   RotateCw,
   Play,
   Share2,
-  Code as CodeIcon,
   Copy,
   Check,
   ShieldCheck,
@@ -32,9 +32,18 @@ import {
   AlignJustify,
   Underline,
   Strikethrough,
+  Move,
+  ExternalLink,
+  X,
+  ArrowUpRight,
+  RotateCcw,
+  Upload,
+  Link2,
+  Unlink2,
+  ArrowLeftRight,
+  LayoutGrid,
 } from 'lucide-react';
 import { useDocumentStore } from '../../core/document/DocumentStore';
-import { CodeGenerator, CodeExportFormat } from '../../core/code/CodeGenerator';
 import { AccessibilityEngine } from '../../core/a11y/AccessibilityEngine';
 import {
   SceneNode,
@@ -69,8 +78,10 @@ import { FigmaEffectsMenu } from '../inspector/FigmaEffectsMenu';
 import { FigmaLayoutGuideModal } from '../inspector/FigmaLayoutGuideModal';
 import { FRAME_PRESETS } from '../../core/layout/framePresets';
 import { PrototypeEngine } from '../../core/prototype/PrototypeEngine';
+import { ANIMATION_PRESETS } from '../../core/prototype/AnimationPresets';
 import { TransformManager } from '../../core/canvas/TransformManager';
 import { WindowPlayIcon } from '../prototype/FloatingPreview';
+import { FONT_CATALOG, FONT_GROUPS, loadFont, preloadPopularFonts } from '../../core/fonts/FontLibrary';
 
 // Figma-identical Alignment & Flip SVG Icons
 const AlignLeftIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
@@ -153,6 +164,116 @@ const DistributeVerticalIcon: React.FC<{ className?: string }> = ({ className = 
   </svg>
 );
 
+const normalizeHex = (color: string): string | null => {
+  const trimmed = color.trim();
+  const hex = trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
+  if (/^#[0-9a-fA-F]{6}$/.test(hex)) return hex.toUpperCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(hex)) {
+    const [, r, g, b] = hex;
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  return null;
+};
+
+const collectSelectionColors = (nodes: SceneNode[]): string[] => {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  const visit = (list: SceneNode[]) => {
+    for (const node of list) {
+      if (Array.isArray(node.fills)) {
+        for (const fill of node.fills) {
+          if (fill.visible !== false && fill.color) {
+            const norm = normalizeHex(fill.color);
+            if (norm && !seen.has(norm)) {
+              seen.add(norm);
+              result.push(norm);
+            }
+          }
+        }
+      }
+      if (Array.isArray(node.strokes)) {
+        for (const stroke of node.strokes) {
+          if (stroke.visible !== false && stroke.color) {
+            const norm = normalizeHex(stroke.color);
+            if (norm && !seen.has(norm)) {
+              seen.add(norm);
+              result.push(norm);
+            }
+          }
+        }
+      }
+      if ('children' in node && Array.isArray(node.children) && node.children.length > 0) {
+        visit(node.children);
+      }
+    }
+  };
+
+  visit(nodes);
+  return result;
+};
+
+interface SelectionColorRowProps {
+  hex: string;
+  onReplace: (oldHex: string, newHex: string) => void;
+}
+
+const SelectionColorRow: React.FC<SelectionColorRowProps> = ({ hex, onReplace }) => {
+  const [draft, setDraft] = useState(hex.replace('#', ''));
+
+  useEffect(() => {
+    setDraft(hex.replace('#', ''));
+  }, [hex]);
+
+  const commitDraft = () => {
+    const norm = normalizeHex(draft);
+    if (norm && norm !== hex) {
+      onReplace(hex, norm);
+    } else {
+      setDraft(hex.replace('#', ''));
+    }
+  };
+
+  return (
+    <div className="flex items-center justify-between gap-2 bg-zinc-800/50 p-1.5 rounded-lg border border-white/5">
+      <div className="flex items-center gap-2 flex-1 min-w-0">
+        <label
+          style={{ backgroundColor: hex }}
+          className="relative w-6 h-6 rounded border border-white/20 hover:scale-105 hover:ring-2 hover:ring-blue-400 transition-all shrink-0 shadow-sm cursor-pointer"
+          title={`Replace ${hex} across selection`}
+        >
+          <input
+            type="color"
+            value={hex}
+            onChange={(e) => onReplace(hex, e.target.value.toUpperCase())}
+            className="sr-only"
+          />
+        </label>
+        <div className="flex items-center gap-0.5 flex-1 min-w-0">
+          <span className="text-[11px] font-mono text-zinc-500">#</span>
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value.toUpperCase())}
+            onBlur={commitDraft}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                commitDraft();
+                (e.target as HTMLInputElement).blur();
+              } else if (e.key === 'Escape') {
+                setDraft(hex.replace('#', ''));
+                (e.target as HTMLInputElement).blur();
+              }
+            }}
+            maxLength={6}
+            className="w-20 bg-transparent font-mono text-xs text-zinc-200 outline-none uppercase"
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
 // Scrubbable Number Input with <---> Drag Scrubbing & Hidden Native Spinners
 interface ScrubbableNumberInputProps {
   label: React.ReactNode;
@@ -188,30 +309,46 @@ const ScrubbableNumberInput: React.FC<ScrubbableNumberInputProps> = ({
   }, [value]);
 
   const handlePointerDown = (e: React.PointerEvent) => {
+    e.preventDefault();
     isDragging.current = true;
     startX.current = e.clientX;
     startVal.current = typeof value === 'number' ? value : 0;
-    try {
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    } catch {}
-  };
+    document.body.style.cursor = 'ew-resize';
+    document.body.style.userSelect = 'none';
 
-  const handlePointerMove = (e: React.PointerEvent) => {
-    if (!isDragging.current) return;
-    const dx = e.clientX - startX.current;
-    const factor = e.shiftKey ? 10 : 1;
-    let next = startVal.current + Math.round(dx / 2) * step * factor;
-    if (min !== undefined) next = Math.max(min, next);
-    if (max !== undefined) next = Math.min(max, next);
-    onChange(next);
-  };
+    const onPointerMove = (ev: PointerEvent) => {
+      if (!isDragging.current) return;
+      const dx = ev.clientX - startX.current;
+      const factor = ev.shiftKey ? 10 : ev.altKey ? 0.1 : 1;
+      let next = startVal.current + Math.round((dx / 2) * factor * step);
+      if (min !== undefined) next = Math.max(min, next);
+      if (max !== undefined) next = Math.min(max, next);
+      onChange(next);
+    };
 
-  const handlePointerUp = (e: React.PointerEvent) => {
-    if (isDragging.current) {
+    const onPointerUp = () => {
       isDragging.current = false;
-      try {
-        (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-      } catch {}
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const current = typeof value === 'number' ? value : 0;
+      const factor = e.shiftKey ? 10 : 1;
+      const delta = (e.key === 'ArrowUp' ? 1 : -1) * step * factor;
+      let next = current + delta;
+      if (min !== undefined) next = Math.max(min, next);
+      if (max !== undefined) next = Math.min(max, next);
+      onChange(next);
+      setLocalVal(String(Math.round(next)));
     }
   };
 
@@ -241,16 +378,17 @@ const ScrubbableNumberInput: React.FC<ScrubbableNumberInputProps> = ({
 
   return (
     <div className={`flex flex-col gap-1 ${className}`}>
-      <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2 py-1.5 focus-within:border-[#0c8ce9] transition-colors">
-        {/* Scrubbable label with horizontal resize cursor */}
+      <div className="flex items-center bg-canvas-bg/50 border border-ui-border rounded-lg px-2 py-1.5 focus-within:border-ui-accent/70 transition-colors group">
+        {/* Scrubbable label with horizontal resize cursor & <--> indicator */}
         <div
           onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          className="text-zinc-400 font-mono text-xs select-none cursor-ew-resize hover:text-white flex items-center gap-0.5 pr-1.5 shrink-0"
-          title="Drag horizontally <---> to adjust value"
+          className="text-ui-muted font-mono text-xs select-none cursor-ew-resize hover:text-ui-text flex items-center gap-1 pr-1.5 shrink-0"
+          title="Drag horizontally <---> to increase/decrease (Shift for 10x, Alt for 0.1x)"
         >
           {label}
+          <span className="text-[10px] text-ui-muted font-bold tracking-tighter opacity-70 group-hover:opacity-100 group-hover:text-ui-accent transition-opacity">
+            &lt;-&gt;
+          </span>
         </div>
         <input
           type={isMixed && localVal === 'Mixed' ? 'text' : 'number'}
@@ -261,11 +399,12 @@ const ScrubbableNumberInput: React.FC<ScrubbableNumberInputProps> = ({
           onFocus={() => {
             if (localVal === 'Mixed') setLocalVal('');
           }}
+          onKeyDown={handleKeyDown}
           onChange={handleInputChange}
           onBlur={handleBlur}
-          className="w-full bg-transparent text-right outline-none font-mono text-zinc-100 text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          className="w-full bg-transparent text-right outline-none font-mono tabular-nums text-ui-text text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
         />
-        {unit && !isMixed && <span className="text-zinc-400 text-xs ml-0.5 select-none">{unit}</span>}
+        {unit && !isMixed && <span className="text-ui-muted text-xs ml-0.5 select-none">{unit}</span>}
       </div>
 
       {/* Visual Slider Bar if slider is enabled */}
@@ -282,6 +421,98 @@ const ScrubbableNumberInput: React.FC<ScrubbableNumberInputProps> = ({
           />
         </div>
       )}
+    </div>
+  );
+};
+
+interface TearOffSectionProps {
+  id: string;
+  title: string;
+  detachedPos?: { x: number; y: number };
+  onDetach: (id: string) => void;
+  onDock: (id: string) => void;
+  onStartDrag: (id: string, e: React.MouseEvent) => void;
+  headerRight?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}
+
+const TearOffSection: React.FC<TearOffSectionProps> = ({
+  id,
+  title,
+  detachedPos,
+  onDetach,
+  onDock,
+  onStartDrag,
+  headerRight,
+  className = 'p-3 flex flex-col gap-2.5',
+  children,
+}) => {
+  if (detachedPos) {
+    return (
+      <>
+        <div className="px-3 py-2 border-b border-white/5 flex items-center justify-between gap-2 bg-zinc-900/40">
+          <span className="text-[11px] text-zinc-400 italic truncate">
+            {title} is floating on canvas
+          </span>
+          <button
+            onClick={() => onDock(id)}
+            className="px-2 py-0.5 text-[10px] font-medium text-blue-400 hover:text-blue-300 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 rounded transition-colors shrink-0"
+          >
+            Dock Back
+          </button>
+        </div>
+        {typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              style={{ left: detachedPos.x, top: detachedPos.y, width: 280, zIndex: 55 }}
+              className="fixed glass-floating animate-vc-pop rounded-xl flex flex-col max-h-[80vh] text-xs text-ui-text"
+            >
+              <div
+                onMouseDown={(e) => onStartDrag(id, e)}
+                className="px-3 py-2 border-b border-ui-border flex items-center justify-between cursor-grab active:cursor-grabbing select-none bg-ui-bg/60 rounded-t-xl shrink-0"
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Move className="w-3 h-3 text-zinc-400 shrink-0" />
+                  <span className="text-[11px] font-semibold text-zinc-200 truncate">{title}</span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0" onMouseDown={(e) => e.stopPropagation()}>
+                  {headerRight}
+                  <button
+                    onClick={() => onDock(id)}
+                    className="p-1 text-zinc-400 hover:text-white hover:bg-white/10 rounded transition-colors"
+                    title="Dock Back to Inspector"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div className="p-3 flex flex-col gap-2.5 overflow-y-auto custom-scrollbar">
+                {children}
+              </div>
+            </div>,
+            document.body
+          )}
+      </>
+    );
+  }
+
+  return (
+    <div className={className}>
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-semibold text-zinc-300">{title}</span>
+        <div className="flex items-center gap-1">
+          {headerRight}
+          <button
+            onClick={() => onDetach(id)}
+            className="p-1 text-zinc-500 hover:text-zinc-200 hover:bg-white/10 rounded transition-colors"
+            title={`Tear off ${title} onto canvas`}
+          >
+            <ExternalLink className="w-3 h-3" />
+          </button>
+        </div>
+      </div>
+      {children}
     </div>
   );
 };
@@ -313,6 +544,10 @@ export const RightInspector: React.FC = () => {
     addVariantToSelected,
     updateVariantProperties,
     swapInstanceVariant,
+    goToMainComponent,
+    resetSelectedInstanceOverrides,
+    pushSelectedOverridesToMain,
+    swapSelectedInstanceComponent,
     flattenSelected,
     maskSelected,
     activeTool,
@@ -322,12 +557,21 @@ export const RightInspector: React.FC = () => {
     setActiveInspectorTab,
     activeInteractionModal,
     setActiveInteractionModal,
+    alignSelected,
+    distributeSelected,
+    tidyUpSelected,
+    swapFrameOrientation,
+    replaceSelectionColor,
+    editingPathNodeId,
+    setEditingPathNodeId,
+    simplifySelectedPath,
+    reverseSelectedPath,
+    outlineStrokeSelected,
   } = useDocumentStore();
 
   const inspectorTab = activeInspectorTab;
   const setInspectorTab = setActiveInspectorTab;
-  const [codeFormat, setCodeFormat] = useState<CodeExportFormat>('tailwind');
-  const [copiedCode, setCopiedCode] = useState(false);
+  const [lockAspectRatio, setLockAspectRatio] = useState(false);
   const [simulateFocus, setSimulateFocus] = useState(false);
   const [expandedRadii, setExpandedRadii] = useState(false);
   const [expandedPadding, setExpandedPadding] = useState(false);
@@ -368,6 +612,80 @@ export const RightInspector: React.FC = () => {
     return () => window.removeEventListener('mousedown', handleOutsideClick);
   }, [isPlayMenuOpen]);
 
+  // Preload popular Google Fonts on mount
+  useEffect(() => {
+    preloadPopularFonts();
+  }, []);
+
+  // Tear-Off Draggable Canvas Panels state & global drag handlers
+  const [detachedPanels, setDetachedPanels] = useState<Record<string, { x: number; y: number }>>({});
+  const draggingPanelRef = useRef<{
+    id: string;
+    startMouseX: number;
+    startMouseY: number;
+    startPanelX: number;
+    startPanelY: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      const drag = draggingPanelRef.current;
+      if (!drag) return;
+      const dx = e.clientX - drag.startMouseX;
+      const dy = e.clientY - drag.startMouseY;
+      const nextX = Math.max(8, Math.min(window.innerWidth - 288, drag.startPanelX + dx));
+      const nextY = Math.max(8, Math.min(window.innerHeight - 60, drag.startPanelY + dy));
+      setDetachedPanels((prev) => {
+        if (!prev[drag.id]) return prev;
+        return { ...prev, [drag.id]: { x: nextX, y: nextY } };
+      });
+    };
+    const handleMouseUp = () => {
+      draggingPanelRef.current = null;
+    };
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, []);
+
+  const handleDetachPanel = (id: string) => {
+    setDetachedPanels((prev) => {
+      if (prev[id]) return prev;
+      const count = Object.keys(prev).length;
+      return {
+        ...prev,
+        [id]: {
+          x: Math.max(24, window.innerWidth - 560 - (count % 3) * 24),
+          y: Math.min(window.innerHeight - 240, 100 + (count % 5) * 36),
+        },
+      };
+    });
+  };
+
+  const handleDockPanel = (id: string) => {
+    setDetachedPanels((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
+
+  const handleStartPanelDrag = (id: string, e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    const pos = detachedPanels[id];
+    if (!pos) return;
+    draggingPanelRef.current = {
+      id,
+      startMouseX: e.clientX,
+      startMouseY: e.clientY,
+      startPanelX: pos.x,
+      startPanelY: pos.y,
+    };
+  };
+
   const allFrames = PrototypeEngine.getAllFrames(doc);
   const activePage = doc.pages.find((p) => p.id === doc.activePageId) || doc.pages[0];
 
@@ -390,6 +708,29 @@ export const RightInspector: React.FC = () => {
   const isSingle = selectedNodes.length === 1;
   const hasSelection = selectedNodes.length > 0;
   const primaryNode = selectedNodes[0] || null;
+
+  const handleAddDefaultClickInteraction = () => {
+    if (!primaryNode) return;
+    const defaultTargetFrameId =
+      allFrames.find((f) => f.id !== primaryNode.id && f.id !== primaryNode.parentId)?.id ||
+      allFrames[0]?.id;
+    const newInteraction: PrototypeInteraction = {
+      id: `interaction_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      trigger: 'click',
+      action: 'navigate',
+      targetFrameId: defaultTargetFrameId,
+      transition: 'smart-animate',
+      duration: 300,
+      easing: 'ease-out',
+    };
+    addInteraction(primaryNode.id, newInteraction);
+    setActiveInteractionModal({
+      sourceNodeId: primaryNode.id,
+      interactionId: newInteraction.id,
+      screenX: window.innerWidth - 320,
+      screenY: 120,
+    });
+  };
   const selectedNode = isSingle ? primaryNode : null;
 
   const textNodes = selectedNodes.filter((n) => n.type === 'text') as TextNode[];
@@ -589,14 +930,26 @@ export const RightInspector: React.FC = () => {
   };
 
   const handleUpdateW = (newW: number) => {
+    const clampedW = Math.max(1, newW);
     for (const n of selectedNodes) {
-      updateNode(n.id, { width: Math.max(1, newW) });
+      if (lockAspectRatio && n.width > 0) {
+        const nextH = Math.max(1, Math.round(clampedW * (n.height / n.width)));
+        updateNode(n.id, { width: clampedW, height: nextH });
+      } else {
+        updateNode(n.id, { width: clampedW });
+      }
     }
   };
 
   const handleUpdateH = (newH: number) => {
+    const clampedH = Math.max(1, newH);
     for (const n of selectedNodes) {
-      updateNode(n.id, { height: Math.max(1, newH) });
+      if (lockAspectRatio && n.height > 0) {
+        const nextW = Math.max(1, Math.round(clampedH * (n.width / n.height)));
+        updateNode(n.id, { width: nextW, height: clampedH });
+      } else {
+        updateNode(n.id, { height: clampedH });
+      }
     }
   };
 
@@ -625,6 +978,18 @@ export const RightInspector: React.FC = () => {
   const allSameFontSize = textNodes.length > 0 && textNodes.every((t) => t.fontSize === primaryText.fontSize);
   const displayFontSize = allSameFontSize && primaryText ? primaryText.fontSize : 'Mixed';
   const displayFontFamily = primaryText?.fontFamily || 'Inter, sans-serif';
+  const matchedFont = FONT_CATALOG.find(
+    (f) =>
+      f.family === displayFontFamily ||
+      f.name.toLowerCase() === displayFontFamily.split(',')[0].replace(/['"]/g, '').trim().toLowerCase()
+  );
+  const selectFontValue = matchedFont ? matchedFont.family : displayFontFamily;
+
+  useEffect(() => {
+    if (primaryText?.fontFamily) {
+      loadFont(primaryText.fontFamily);
+    }
+  }, [primaryText?.fontFamily]);
   const displayFontWeight = primaryText?.fontWeight || 400;
   const displayTextAlign = primaryText?.textAlign || 'left';
   const displayLineHeight = primaryText?.lineHeight ?? 0;
@@ -772,6 +1137,7 @@ export const RightInspector: React.FC = () => {
   const isRect = primaryNode?.type === 'rectangle';
   const isPoly = primaryNode?.type === 'polygon';
   const isStar = primaryNode?.type === 'star';
+  const isPath = primaryNode?.type === 'path';
   const isArrow = primaryNode?.type === 'arrow';
   const isText = primaryNode?.type === 'text';
   const isImage = primaryNode?.type === 'image';
@@ -781,22 +1147,22 @@ export const RightInspector: React.FC = () => {
   const isInst = primaryNode?.type === 'instance';
 
   return (
-    <aside className="w-72 bg-[#1e1e20] border-l border-white/10 flex flex-col select-none text-xs text-zinc-200 z-30 h-full relative font-sans">
-      {/* 1. TOP HEADER (Avatar, Play, Share) - Exact Figma UI */}
-      <div className="h-11 px-3 border-b border-white/10 flex items-center justify-between shrink-0 bg-[#252528]">
+    <aside className="w-72 glass-panel border-l border-ui-border flex flex-col select-none text-xs text-ui-text z-30 h-full relative font-sans">
+      {/* 1. TOP HEADER (Avatar, Play, Share) */}
+      <div className="h-11 px-3 border-b border-ui-border flex items-center justify-between shrink-0 bg-ui-bg/60">
         {/* User avatar badge */}
         <div className="flex items-center gap-1.5 cursor-pointer">
           <div className="w-6 h-6 rounded-full bg-amber-500 text-white font-bold flex items-center justify-center text-[11px] shadow-sm">
             V
           </div>
-          <ChevronDown className="w-3 h-3 text-zinc-400" />
+          <ChevronDown className="w-3 h-3 text-ui-muted" />
         </div>
 
         {/* Action buttons (Play & Share) */}
         <div className="flex items-center gap-2">
-          {/* Play / Preview Split Button with Dropdown (Exact Figma Parity) */}
+          {/* Play / Preview Split Button with Dropdown */}
           <div className="relative" ref={playMenuRef}>
-            <div className="flex items-center bg-zinc-800 border border-white/10 rounded-lg overflow-hidden hover:bg-zinc-700 transition-colors">
+            <div className="flex items-center bg-ui-panel/80 border border-ui-border rounded-lg overflow-hidden hover:bg-ui-hover transition-colors">
               <button
                 onClick={() => {
                   if (presentationMode === 'present') {
@@ -805,7 +1171,7 @@ export const RightInspector: React.FC = () => {
                     openPreview();
                   }
                 }}
-                className="p-1.5 px-2 text-zinc-200 hover:text-white flex items-center gap-1 transition-colors"
+                className="p-1.5 px-2 text-ui-text flex items-center gap-1 transition-colors"
                 title={
                   presentationMode === 'present'
                     ? 'Present Prototype (Ctrl+Alt+Enter)'
@@ -820,18 +1186,18 @@ export const RightInspector: React.FC = () => {
               </button>
               <button
                 onClick={() => setIsPlayMenuOpen((prev) => !prev)}
-                className={`p-1.5 border-l border-white/10 text-zinc-400 hover:text-white transition-colors ${
-                  isPlayMenuOpen ? 'bg-zinc-700 text-[#0c8ce9]' : ''
+                className={`p-1.5 border-l border-ui-border text-ui-muted hover:text-ui-text transition-colors ${
+                  isPlayMenuOpen ? 'bg-ui-hover text-ui-accent' : ''
                 }`}
                 title="Presentation options"
               >
-                <ChevronDown className={`w-2.5 h-2.5 transition-transform ${isPlayMenuOpen ? 'rotate-180 text-[#0c8ce9]' : ''}`} />
+                <ChevronDown className={`w-2.5 h-2.5 transition-transform ${isPlayMenuOpen ? 'rotate-180 text-ui-accent' : ''}`} />
               </button>
             </div>
 
-            {/* Dropdown Menu (Exact match to Figma snapshot) */}
+            {/* Dropdown Menu */}
             {isPlayMenuOpen && (
-              <div className="absolute right-0 top-full mt-1.5 w-56 bg-[#18181b] border border-white/15 rounded-xl shadow-2xl p-1 text-xs select-none z-50 backdrop-blur-md font-sans">
+              <div className="absolute right-0 top-full mt-1.5 w-56 glass-floating animate-vc-pop rounded-xl p-1.5 text-xs select-none z-50 font-sans">
                 {/* Present Option */}
                 <button
                   onClick={() => {
@@ -841,8 +1207,8 @@ export const RightInspector: React.FC = () => {
                   }}
                   className={`w-full px-2.5 py-1.5 flex items-center justify-between rounded-lg transition-colors text-left ${
                     presentationMode === 'present'
-                      ? 'bg-[#0c8ce9] text-white font-medium'
-                      : 'text-zinc-200 hover:bg-white/10'
+                      ? 'bg-ui-accent text-white font-medium'
+                      : 'text-ui-text hover:bg-ui-hover'
                   }`}
                 >
                   <div className="flex items-center gap-2">
@@ -852,7 +1218,7 @@ export const RightInspector: React.FC = () => {
                     <Play className="w-3.5 h-3.5 fill-transparent stroke-[1.8]" />
                     <span>Present</span>
                   </div>
-                  <span className={`text-[11px] font-mono ${presentationMode === 'present' ? 'text-white/80' : 'text-zinc-400'}`}>
+                  <span className={`text-[11px] font-mono ${presentationMode === 'present' ? 'text-white/80' : 'text-ui-muted'}`}>
                     Ctrl+Alt+⏎
                   </span>
                 </button>
@@ -866,8 +1232,8 @@ export const RightInspector: React.FC = () => {
                   }}
                   className={`w-full px-2.5 py-1.5 flex items-center justify-between rounded-lg transition-colors text-left mt-0.5 ${
                     presentationMode === 'preview'
-                      ? 'bg-[#0c8ce9] text-white font-medium'
-                      : 'text-zinc-200 hover:bg-white/10'
+                      ? 'bg-ui-accent text-white font-medium'
+                      : 'text-ui-text hover:bg-ui-hover'
                   }`}
                 >
                   <div className="flex items-center gap-2">
@@ -877,7 +1243,7 @@ export const RightInspector: React.FC = () => {
                     <WindowPlayIcon className="w-3.5 h-3.5" />
                     <span>Preview</span>
                   </div>
-                  <span className={`text-[11px] font-mono ${presentationMode === 'preview' ? 'text-white/80' : 'text-zinc-400'}`}>
+                  <span className={`text-[11px] font-mono ${presentationMode === 'preview' ? 'text-white/80' : 'text-ui-muted'}`}>
                     ⇧Space
                   </span>
                 </button>
@@ -885,35 +1251,35 @@ export const RightInspector: React.FC = () => {
             )}
           </div>
 
-          {/* Blue Share button */}
+          {/* Primary Share button */}
           <button
             onClick={openExport}
-            className="px-3 py-1 bg-[#0c8ce9] hover:bg-[#007be5] text-white font-semibold rounded-lg text-xs shadow-md transition-all active:scale-95"
+            className="px-3 py-1 studio-btn-primary font-semibold rounded-lg text-xs"
           >
             Share
           </button>
         </div>
       </div>
 
-      {/* 2. TABS ROW: Design | Prototype & Zoom dropdown */}
-      <div className="flex items-center justify-between px-3 border-b border-white/10 bg-[#1e1e20] text-xs shrink-0">
-        <div className="flex items-center gap-4">
+      {/* 2. TABS ROW: Segmented Pill Control (Design | Prototype) & Zoom dropdown */}
+      <div className="flex items-center justify-between gap-2 px-2.5 py-2 border-b border-ui-border bg-ui-bg/60 text-xs shrink-0">
+        <div className="flex-1 flex items-center gap-1 bg-canvas-bg/70 p-1 rounded-xl border border-ui-border">
           <button
             onClick={() => setInspectorTab('design')}
-            className={`py-2.5 font-medium transition-colors border-b-2 ${
+            className={`flex-1 py-1 rounded-lg font-medium transition-all duration-150 ${
               inspectorTab === 'design'
-                ? 'border-white text-white font-semibold'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                ? 'bg-ui-panel text-ui-text shadow-sm'
+                : 'text-ui-muted hover:text-ui-text'
             }`}
           >
             Design
           </button>
           <button
             onClick={() => setInspectorTab('prototype')}
-            className={`py-2.5 font-medium transition-colors border-b-2 ${
+            className={`flex-1 py-1 rounded-lg font-medium transition-all duration-150 ${
               inspectorTab === 'prototype'
-                ? 'border-white text-white font-semibold'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                ? 'bg-ui-panel text-ui-text shadow-sm'
+                : 'text-ui-muted hover:text-ui-text'
             }`}
           >
             Prototype
@@ -921,25 +1287,25 @@ export const RightInspector: React.FC = () => {
         </div>
 
         {/* Zoom selector e.g. 38% ⌵ */}
-        <div className="flex items-center gap-1 text-zinc-400 hover:text-zinc-200 cursor-pointer text-[11px]">
+        <div className="flex items-center gap-1 bg-canvas-bg/50 border border-ui-border rounded-lg px-2 py-1 text-ui-muted hover:text-ui-text cursor-pointer text-[11px] shrink-0">
           <select
             value={Math.round(viewport.zoom * 100)}
             onChange={(e) => setViewport({ zoom: Number(e.target.value) / 100 })}
-            className="bg-transparent outline-none cursor-pointer text-zinc-300 font-mono text-[11px]"
+            className="bg-transparent outline-none cursor-pointer text-ui-text font-mono tabular-nums text-[11px]"
           >
-            <option value="25" className="bg-[#1e1e20]">25%</option>
-            <option value="38" className="bg-[#1e1e20]">38%</option>
-            <option value="50" className="bg-[#1e1e20]">50%</option>
-            <option value="75" className="bg-[#1e1e20]">75%</option>
-            <option value="100" className="bg-[#1e1e20]">100%</option>
-            <option value="150" className="bg-[#1e1e20]">150%</option>
-            <option value="200" className="bg-[#1e1e20]">200%</option>
+            <option value="25" className="bg-ui-panel text-ui-text">25%</option>
+            <option value="38" className="bg-ui-panel text-ui-text">38%</option>
+            <option value="50" className="bg-ui-panel text-ui-text">50%</option>
+            <option value="75" className="bg-ui-panel text-ui-text">75%</option>
+            <option value="100" className="bg-ui-panel text-ui-text">100%</option>
+            <option value="150" className="bg-ui-panel text-ui-text">150%</option>
+            <option value="200" className="bg-ui-panel text-ui-text">200%</option>
           </select>
         </div>
       </div>
 
       {/* 3. INSPECTOR BODY */}
-      <div className="flex-1 overflow-y-auto divide-y divide-white/10">
+      <div className="flex-1 overflow-y-auto divide-y divide-ui-border">
         {!hasSelection ? (
           /* When creating a frame or no selection: Show Device Presets and Page Settings */
           <div className="p-3.5 flex flex-col gap-4">
@@ -960,10 +1326,10 @@ export const RightInspector: React.FC = () => {
                           <button
                             key={preset.id}
                             onClick={() => createFrameFromPreset(preset)}
-                            className="flex items-center justify-between p-2 rounded-lg bg-zinc-800/40 hover:bg-zinc-700/60 border border-white/5 transition-colors text-left"
+                            className="flex items-center justify-between p-2 rounded-xl bg-ui-bg/70 hover:bg-ui-hover border border-ui-border transition-colors text-left"
                           >
-                            <span className="text-xs text-zinc-200 font-medium">{preset.name}</span>
-                            <span className="text-[10px] font-mono text-zinc-400">
+                            <span className="text-xs text-ui-text font-medium">{preset.name}</span>
+                            <span className="text-[10px] font-mono tabular-nums text-ui-muted">
                               {preset.width} × {preset.height}
                             </span>
                           </button>
@@ -980,7 +1346,7 @@ export const RightInspector: React.FC = () => {
                 </div>
 
                 {/* Canvas Background Color Picker */}
-                <div className="p-3 rounded-lg bg-zinc-800/50 border border-white/5 flex flex-col gap-2.5">
+                <div className="p-3 rounded-xl bg-ui-bg/70 border border-ui-border flex flex-col gap-2.5 shadow-sm">
                   <div className="flex items-center justify-between">
                     <span className="text-zinc-400 text-xs">Canvas Color</span>
                     <div className="flex items-center gap-2">
@@ -1051,39 +1417,113 @@ export const RightInspector: React.FC = () => {
           </div>
         ) : inspectorTab === 'prototype' ? (
           /* Prototype tab */
-          <div className="p-3.5 flex flex-col gap-3">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">
-              <span>Interactions</span>
+          <TearOffSection
+            id="prototype"
+            title="Prototype"
+            detachedPos={detachedPanels['prototype']}
+            onDetach={handleDetachPanel}
+            onDock={handleDockPanel}
+            onStartDrag={handleStartPanelDrag}
+            className="p-3.5 flex flex-col gap-3"
+            headerRight={
               <button
-                onClick={() => {
-                  if (!primaryNode) return;
-                  const newInteraction: PrototypeInteraction = {
-                    id: `interaction_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-                    trigger: 'click',
-                    action: 'navigate',
-                    targetFrameId: allFrames[0]?.id,
-                    transition: 'smart-animate',
-                    duration: 300,
-                    easing: 'ease-out',
-                  };
-                  addInteraction(primaryNode.id, newInteraction);
-                  setActiveInteractionModal({
-                    sourceNodeId: primaryNode.id,
-                    interactionId: newInteraction.id,
-                    screenX: window.innerWidth - 320,
-                    screenY: 120,
-                  });
-                }}
+                onClick={handleAddDefaultClickInteraction}
                 className="p-1 text-zinc-400 hover:text-white rounded hover:bg-white/5 transition-colors"
                 title="Add Interaction (+)"
               >
                 <Plus className="w-4 h-4" />
               </button>
+            }
+          >
+            {/* Prominent Quick Action Bar: Present & Preview */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                onClick={() => openPrototype()}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-[#0c8ce9] hover:bg-[#0d99ff] text-white font-medium text-[11px] shadow-sm transition-colors"
+                title="Present Prototype (Ctrl+Alt+Enter)"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span className="truncate">Present</span>
+              </button>
+              <button
+                onClick={() => openPreview()}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-white/10 text-zinc-200 hover:text-white font-medium text-[11px] transition-colors"
+                title="Preview (Shift+Space)"
+              >
+                <WindowPlayIcon className="w-3.5 h-3.5" />
+                <span className="truncate">Preview</span>
+              </button>
+            </div>
+            <div className="flex items-center justify-between text-[10px] text-zinc-500 px-0.5 -mt-1.5">
+              <span>Present: <kbd className="font-mono text-zinc-400">Ctrl+Alt+Enter</kbd></span>
+              <span>Preview: <kbd className="font-mono text-zinc-400">Shift+Space</kbd></span>
             </div>
 
+            <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+              Interactions
+            </div>
+
+            {primaryNode && (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-medium text-zinc-400 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-[#0c8ce9]" />
+                    One-Click Animation Presets
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {ANIMATION_PRESETS.filter((p) =>
+                    ['hover-lift', 'spring-pop', 'gentle-fade', 'slide-reveal'].includes(p.id)
+                  ).map((preset) => (
+                    <button
+                      key={preset.id}
+                      onClick={() => {
+                        const newInteraction: PrototypeInteraction = {
+                          id: `interaction_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+                          trigger: preset.trigger,
+                          action: 'navigate',
+                          targetFrameId: allFrames[0]?.id,
+                          transition: preset.transition,
+                          duration: preset.duration,
+                          easing: preset.easing,
+                          ...(preset.direction ? { direction: preset.direction } : {}),
+                          ...(preset.delay !== undefined ? { delay: preset.delay } : {}),
+                        };
+                        addInteraction(primaryNode.id, newInteraction);
+                      }}
+                      title={`${preset.description} (${preset.trigger} · ${preset.duration}ms)`}
+                      className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-zinc-800/70 hover:bg-zinc-700/90 border border-white/10 hover:border-[#0c8ce9]/60 text-[11px] text-zinc-200 hover:text-white transition-all text-left"
+                    >
+                      <span className="truncate font-medium">{preset.name}</span>
+                      <span className="text-[9px] font-mono text-zinc-400 ml-1 shrink-0">{preset.duration}ms</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {(!primaryNode || !primaryNode.interactions || primaryNode.interactions.length === 0) ? (
-              <div className="p-4 rounded-lg bg-zinc-800/30 border border-white/5 text-center text-zinc-500 text-xs">
-                {primaryNode ? 'Select layer and click "+" or drag wire on canvas to add interaction.' : 'Select a frame or layer to configure interactions.'}
+              <div className="p-3.5 rounded-lg bg-zinc-800/40 border border-white/10 flex flex-col gap-2.5 text-center">
+                {primaryNode ? (
+                  <>
+                    <div className="text-[11px] text-zinc-300 font-medium">
+                      Wire this layer to another screen
+                    </div>
+                    <p className="text-[11px] text-zinc-400 leading-relaxed">
+                      Add a click trigger below, pick an animation preset, or drag the blue prototype handle on the canvas to link to a target frame.
+                    </p>
+                    <button
+                      onClick={handleAddDefaultClickInteraction}
+                      className="w-full py-1.5 px-3 rounded-lg bg-[#0c8ce9]/20 hover:bg-[#0c8ce9]/30 border border-[#0c8ce9]/50 text-[#38bdf8] hover:text-white font-medium text-xs flex items-center justify-center transition-colors"
+                    >
+                      <span>+ Add Click Interaction</span>
+                    </button>
+                  </>
+                ) : (
+                  <p className="text-xs text-zinc-400 leading-relaxed">
+                    Select any frame, button, or layer on the canvas to add click interactions, or press <kbd className="px-1 py-0.5 bg-zinc-800 rounded text-zinc-300 font-mono text-[10px]">Ctrl+Alt+Enter</kbd> to present your prototype.
+                  </p>
+                )}
               </div>
             ) : (
               primaryNode.interactions.map((interaction, idx) => (
@@ -1153,7 +1593,55 @@ export const RightInspector: React.FC = () => {
                 </div>
               ))
             )}
-          </div>
+
+            {/* Scroll Behavior (Figma Prototyping) */}
+            {primaryNode && (isFrame || primaryNode.parentId) && (
+              <div className="pt-2 border-t border-white/10 flex flex-col gap-2.5">
+                <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
+                  Scroll Behavior
+                </div>
+
+                {isFrame && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[10px] text-zinc-400 font-medium">Overflow scrolling</span>
+                    <select
+                      value={(primaryNode as FrameNode).overflowScrolling || 'none'}
+                      onChange={(e) =>
+                        updateNode(primaryNode.id, {
+                          overflowScrolling: e.target.value as 'none' | 'vertical' | 'horizontal' | 'both',
+                        } as any)
+                      }
+                      className="w-full bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#0c8ce9] cursor-pointer"
+                    >
+                      <option value="none" className="bg-zinc-800">No scrolling</option>
+                      <option value="vertical" className="bg-zinc-800">Vertical</option>
+                      <option value="horizontal" className="bg-zinc-800">Horizontal</option>
+                      <option value="both" className="bg-zinc-800">Both directions</option>
+                    </select>
+                  </div>
+                )}
+
+                {primaryNode.parentId && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[10px] text-zinc-400 font-medium">Position</span>
+                    <select
+                      value={primaryNode.scrollBehavior || 'scrolls'}
+                      onChange={(e) =>
+                        updateNode(primaryNode.id, {
+                          scrollBehavior: e.target.value as 'scrolls' | 'fixed' | 'sticky',
+                        } as any)
+                      }
+                      className="w-full bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#0c8ce9] cursor-pointer"
+                    >
+                      <option value="scrolls" className="bg-zinc-800">Scrolls with parent</option>
+                      <option value="fixed" className="bg-zinc-800">Fixed (stay in place)</option>
+                      <option value="sticky" className="bg-zinc-800">Sticky (stop at top edge)</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
+          </TearOffSection>
         ) : (
           /* Design Tab (Exact Match to Figma Snapshot - Both Single and Multi Selection Active) */
           <>
@@ -1198,18 +1686,18 @@ export const RightInspector: React.FC = () => {
                 ) : (
                   <>
                     <button
-                      onClick={() => setInspectorTab(inspectorTab === 'code' ? 'design' : 'code')}
-                      className={`p-1 rounded hover:bg-white/10 ${inspectorTab === 'code' ? 'text-blue-400' : ''}`}
-                      title="Design-to-Code"
-                    >
-                      <CodeIcon className="w-3.5 h-3.5" />
-                    </button>
-                    <button
                       onClick={createComponentFromSelection}
                       className="p-1 rounded hover:bg-white/10 hover:text-purple-400"
                       title="Create Component"
                     >
                       <Component className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={maskSelected}
+                      className={`p-1 rounded hover:bg-white/10 ${primaryNode?.isMask ? 'text-emerald-400 bg-emerald-500/15' : 'hover:text-white'}`}
+                      title={primaryNode?.isMask ? 'Remove Mask (Ctrl+Alt+M)' : 'Use as Mask (Ctrl+Alt+M)'}
+                    >
+                      <Crop className="w-3.5 h-3.5" />
                     </button>
                   </>
                 )}
@@ -1222,6 +1710,81 @@ export const RightInspector: React.FC = () => {
                 </button>
               </div>
             </div>
+
+            {/* Align & Arrange Quick Bar */}
+            {hasSelection && (
+              <div className="px-3 py-2 border-b border-white/5 flex items-center justify-between gap-1 bg-[#1e1e21]">
+                <div className="flex items-center gap-0.5 text-zinc-400">
+                  <button
+                    onClick={() => alignSelected('left')}
+                    className="p-1.5 rounded hover:bg-white/10 hover:text-white transition-colors"
+                    title="Align Left"
+                  >
+                    <AlignLeftIcon />
+                  </button>
+                  <button
+                    onClick={() => alignSelected('hcenter')}
+                    className="p-1.5 rounded hover:bg-white/10 hover:text-white transition-colors"
+                    title="Align Horizontal Center (Alt+H)"
+                  >
+                    <AlignCenterHorizontalIcon />
+                  </button>
+                  <button
+                    onClick={() => alignSelected('right')}
+                    className="p-1.5 rounded hover:bg-white/10 hover:text-white transition-colors"
+                    title="Align Right"
+                  >
+                    <AlignRightIcon />
+                  </button>
+                  <button
+                    onClick={() => alignSelected('top')}
+                    className="p-1.5 rounded hover:bg-white/10 hover:text-white transition-colors"
+                    title="Align Top"
+                  >
+                    <AlignTopIcon />
+                  </button>
+                  <button
+                    onClick={() => alignSelected('vcenter')}
+                    className="p-1.5 rounded hover:bg-white/10 hover:text-white transition-colors"
+                    title="Align Vertical Center (Alt+V)"
+                  >
+                    <AlignCenterVerticalIcon />
+                  </button>
+                  <button
+                    onClick={() => alignSelected('bottom')}
+                    className="p-1.5 rounded hover:bg-white/10 hover:text-white transition-colors"
+                    title="Align Bottom"
+                  >
+                    <AlignBottomIcon />
+                  </button>
+                </div>
+                {isMulti && (
+                  <div className="flex items-center gap-0.5 text-zinc-400 pl-1 border-l border-white/10">
+                    <button
+                      onClick={() => distributeSelected('horizontal')}
+                      className="p-1.5 rounded hover:bg-white/10 hover:text-white transition-colors"
+                      title="Distribute Horizontal"
+                    >
+                      <DistributeHorizontalIcon />
+                    </button>
+                    <button
+                      onClick={() => distributeSelected('vertical')}
+                      className="p-1.5 rounded hover:bg-white/10 hover:text-white transition-colors"
+                      title="Distribute Vertical"
+                    >
+                      <DistributeVerticalIcon />
+                    </button>
+                    <button
+                      onClick={tidyUpSelected}
+                      className="p-1.5 rounded hover:bg-white/10 hover:text-white transition-colors"
+                      title="Tidy Up (Ctrl+Alt+Shift+T)"
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Quick Multi-Selection Action: Combine as variants */}
             {isMulti && (
@@ -1401,6 +1964,20 @@ export const RightInspector: React.FC = () => {
               }
 
               const siblingVariants = compSet ? (compSet.children.filter((c) => c.type === 'component') as ComponentNode[]) : [];
+              const allComponents: ComponentNode[] = [];
+              const collectAllComponents = (list: SceneNode[]) => {
+                for (const item of list) {
+                  if (item.type === 'component') {
+                    allComponents.push(item as ComponentNode);
+                  }
+                  if (item.children) {
+                    collectAllComponents(item.children);
+                  }
+                }
+              };
+              for (const p of doc.pages) {
+                collectAllComponents(p.nodes);
+              }
 
               return (
                 <div className="p-3 bg-purple-950/20 border-b border-purple-500/20 flex flex-col gap-2.5">
@@ -1418,6 +1995,27 @@ export const RightInspector: React.FC = () => {
                     </button>
                   </div>
                   <span className="text-zinc-200 font-medium text-xs truncate">{inst.name}</span>
+
+                  {/* Swap Component Dropdown */}
+                  {allComponents.length > 0 && (
+                    <div className="flex flex-col gap-1 pt-1 border-t border-purple-500/20">
+                      <div className="flex items-center justify-between text-xs gap-2">
+                        <span className="text-purple-300 font-medium shrink-0">Swap Component</span>
+                        <select
+                          value={inst.componentId}
+                          onChange={(e) => swapSelectedInstanceComponent(e.target.value)}
+                          className="bg-zinc-800 border border-purple-500/30 rounded px-2 py-1 text-zinc-200 text-xs focus:border-purple-400 outline-none max-w-[140px] truncate"
+                          title="Swap this instance to another component"
+                        >
+                          {allComponents.map((comp) => (
+                            <option key={comp.id} value={comp.componentId || comp.id} className="bg-zinc-800">
+                              {comp.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Variant Selector Dropdown if part of a Component Set */}
                   {compSet && siblingVariants.length > 0 && (
@@ -1439,34 +2037,53 @@ export const RightInspector: React.FC = () => {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-2 gap-2 mt-1">
+                  <div className="grid grid-cols-2 gap-1.5 mt-1">
                     <button
-                      onClick={() => insertComponentInstance(inst.componentId)}
-                      className="flex items-center justify-center gap-1.5 py-1.5 px-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-xs font-medium transition-all shadow-sm"
-                      title="Duplicate this component instance"
+                      onClick={() => goToMainComponent()}
+                      className="flex items-center justify-center gap-1 py-1.5 px-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-lg text-[11px] font-medium border border-white/10 transition-all truncate"
+                      title="Go to Main Component"
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Duplicate +</span>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                      <span className="truncate">Go to Main</span>
                     </button>
                     <button
-                      onClick={() => {
-                        if (masterComp) {
-                          setSelectedIds([masterComp.id]);
-                        }
-                      }}
-                      className="flex items-center justify-center gap-1 py-1.5 px-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg text-xs font-medium border border-white/10 transition-all truncate"
+                      onClick={() => insertComponentInstance(inst.componentId)}
+                      className="flex items-center justify-center gap-1 py-1.5 px-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-[11px] font-medium transition-all shadow-sm"
+                      title="Duplicate this component instance"
                     >
-                      <span>Main Component</span>
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Duplicate</span>
+                    </button>
+                    <button
+                      onClick={() => resetSelectedInstanceOverrides()}
+                      className="flex items-center justify-center gap-1 py-1.5 px-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white rounded-lg text-[11px] font-medium border border-white/10 transition-all truncate"
+                      title="Reset all instance overrides"
+                    >
+                      <RotateCcw className="w-3 h-3 shrink-0" />
+                      <span className="truncate">Reset Overrides</span>
+                    </button>
+                    <button
+                      onClick={() => pushSelectedOverridesToMain()}
+                      className="flex items-center justify-center gap-1 py-1.5 px-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white rounded-lg text-[11px] font-medium border border-white/10 transition-all truncate"
+                      title="Push instance overrides to Main Component"
+                    >
+                      <Upload className="w-3 h-3 shrink-0" />
+                      <span className="truncate">Push to Main</span>
                     </button>
                   </div>
                 </div>
               );
             })()}
 
-            {/* SECTION 1: POSITION (Alignment, X/Y, Rotation/Flip) */}
-            <div className="p-3 flex flex-col gap-2.5">
-              <span className="text-[11px] font-semibold text-zinc-300">Position</span>
-
+            {/* SECTION 1 & 2: TRANSFORM (Position, Alignment, Dimensions W/H) */}
+            <TearOffSection
+              id="transform"
+              title="Transform"
+              detachedPos={detachedPanels['transform']}
+              onDetach={handleDetachPanel}
+              onDock={handleDockPanel}
+              onStartDrag={handleStartPanelDrag}
+            >
               {/* Alignment & Distribute Spacing Icons (Exact Figma 8-icon Grid) */}
               <div className="grid grid-cols-8 gap-1 bg-zinc-800/40 p-1 rounded-lg border border-white/5 text-zinc-400">
                 <button onClick={alignLeft} className="p-1 flex items-center justify-center hover:bg-white/10 hover:text-white rounded" title="Align Left">
@@ -1529,14 +2146,6 @@ export const RightInspector: React.FC = () => {
                   </button>
                 </div>
               </div>
-            </div>
-
-            {/* SECTION 2: LAYOUT (Resizing, Dimensions W/H, Spacing) */}
-            <div className="p-3 flex flex-col gap-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-zinc-300">Layout</span>
-                <Layout className="w-3.5 h-3.5 text-zinc-400" />
-              </div>
 
               {/* Resizing segment toggle: Fixed | Hug | Fill matching Figma */}
               <div className="grid grid-cols-3 gap-1 bg-zinc-800/40 p-1 rounded-lg border border-white/5 text-[10px] text-zinc-400 text-center font-medium">
@@ -1551,20 +2160,48 @@ export const RightInspector: React.FC = () => {
                 </button>
               </div>
 
-              {/* Dimensions W & H with Scrubbable Dragging & Mixed Support */}
-              <div className="grid grid-cols-2 gap-2">
-                <ScrubbableNumberInput
-                  label="W"
-                  value={displayW}
-                  onChange={handleUpdateW}
-                  min={1}
-                />
-                <ScrubbableNumberInput
-                  label="H"
-                  value={displayH}
-                  onChange={handleUpdateH}
-                  min={1}
-                />
+              {/* Dimensions W & H with Lock Aspect Ratio Toggle */}
+              <div className="flex items-center gap-1.5">
+                <div className="flex-1 min-w-0">
+                  <ScrubbableNumberInput
+                    label="W"
+                    value={displayW}
+                    onChange={handleUpdateW}
+                    min={1}
+                  />
+                </div>
+                <button
+                  onClick={() => setLockAspectRatio((prev) => !prev)}
+                  className={`p-1.5 rounded-lg border transition-colors shrink-0 ${
+                    lockAspectRatio
+                      ? 'bg-[#0c8ce9]/20 border-[#0c8ce9]/60 text-[#0c8ce9]'
+                      : 'bg-zinc-800/40 border-white/5 text-zinc-400 hover:text-white hover:bg-white/10'
+                  }`}
+                  title={lockAspectRatio ? 'Unlock aspect ratio' : 'Lock aspect ratio'}
+                >
+                  {lockAspectRatio ? (
+                    <Link2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <Unlink2 className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                <div className="flex-1 min-w-0">
+                  <ScrubbableNumberInput
+                    label="H"
+                    value={displayH}
+                    onChange={handleUpdateH}
+                    min={1}
+                  />
+                </div>
+                {isFrame && (
+                  <button
+                    onClick={swapFrameOrientation}
+                    className="p-1.5 rounded-lg border bg-zinc-800/40 border-white/5 text-zinc-400 hover:text-white hover:bg-white/10 transition-colors shrink-0"
+                    title="Swap Orientation (Portrait ↔ Landscape)"
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
               {/* Spacing (Horizontal & Vertical) if Multi-selection */}
@@ -1580,18 +2217,27 @@ export const RightInspector: React.FC = () => {
                   </div>
                 </div>
               )}
+            </TearOffSection>
 
-              {/* Flow Buttons (None, Vertical, Horizontal, Grid) if Frame */}
-              {isFrame && (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between text-[11px] text-zinc-400 font-medium">
-                    <span>Auto Layout Flow</span>
-                    {((primaryNode as FrameNode).layoutMode || 'none') !== 'none' && (
-                      <span className="text-[10px] text-emerald-400 font-mono bg-emerald-950/40 px-1.5 py-0.5 rounded border border-emerald-500/20">
-                        Active
-                      </span>
-                    )}
-                  </div>
+            {/* SECTION: AUTO LAYOUT (If Frame) */}
+            {isFrame && (
+              <TearOffSection
+                id="autolayout"
+                title="Auto Layout"
+                detachedPos={detachedPanels['autolayout']}
+                onDetach={handleDetachPanel}
+                onDock={handleDockPanel}
+                onStartDrag={handleStartPanelDrag}
+                headerRight={
+                  ((primaryNode as FrameNode).layoutMode || 'none') !== 'none' ? (
+                    <span className="text-[10px] text-emerald-400 font-mono bg-emerald-950/40 px-1.5 py-0.5 rounded border border-emerald-500/20">
+                      Active
+                    </span>
+                  ) : (
+                    <Layout className="w-3.5 h-3.5 text-zinc-400" />
+                  )
+                }
+              >
                   <div className="grid grid-cols-4 gap-1 bg-zinc-800/40 p-1 rounded-lg border border-white/5 text-xs text-zinc-400">
                     {(
                       [
@@ -1705,12 +2351,10 @@ export const RightInspector: React.FC = () => {
                       </div>
                     </div>
                   )}
-                </div>
-              )}
 
-              {/* Checkbox: Clip Content if Frame */}
-              {isFrame && (
-                <label className="flex items-center gap-2 cursor-pointer mt-1 text-xs text-zinc-300">
+              {/* Checkbox: Clip Content & Show Label if Frame */}
+              <div className="flex items-center justify-between gap-2 mt-1">
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-zinc-300">
                   <input
                     type="checkbox"
                     checked={(primaryNode as FrameNode).clipContent ?? true}
@@ -1719,8 +2363,39 @@ export const RightInspector: React.FC = () => {
                   />
                   <span>Clip content</span>
                 </label>
-              )}
-            </div>
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={(primaryNode as FrameNode).showLabel ?? true}
+                    onChange={(e) => updateNode(primaryNode.id, { showLabel: e.target.checked })}
+                    className="w-3.5 h-3.5 rounded accent-[#0c8ce9]"
+                  />
+                  <span>Show label</span>
+                </label>
+              </div>
+            </TearOffSection>
+            )}
+
+            {/* Mask Controls when selected node is a Mask */}
+            {!isMulti && primaryNode?.isMask && (
+              <div className="px-3 py-2 border-b border-white/10 bg-emerald-950/20 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-emerald-300 flex items-center gap-1.5">
+                  <Crop className="w-3 h-3" />
+                  Mask Type
+                </span>
+                <select
+                  value={primaryNode.maskType || 'vector'}
+                  onChange={(e) =>
+                    useDocumentStore.getState().setMaskType(primaryNode.id, e.target.value as 'vector' | 'alpha' | 'luminance')
+                  }
+                  className="bg-zinc-800 border border-white/15 rounded px-2 py-0.5 text-[11px] text-zinc-100 outline-none cursor-pointer"
+                >
+                  <option value="vector">Vector</option>
+                  <option value="alpha">Alpha</option>
+                  <option value="luminance">Luminance</option>
+                </select>
+              </div>
+            )}
 
             {/* SECTION 3: APPEARANCE (Opacity & Corner Radius with Horizontal Sliders <--->) */}
             <div className="p-3 flex flex-col gap-2.5">
@@ -1756,13 +2431,135 @@ export const RightInspector: React.FC = () => {
               </div>
             </div>
 
+            {/* SECTION: POLYGON (Single Polygon selected) */}
+            {isSingle && isPoly && (
+              <TearOffSection
+                id="polygon"
+                title="Polygon"
+                detachedPos={detachedPanels['polygon']}
+                onDetach={handleDetachPanel}
+                onDock={handleDockPanel}
+                onStartDrag={handleStartPanelDrag}
+                className="p-3 flex flex-col gap-3"
+              >
+                <ScrubbableNumberInput
+                  label="Sides"
+                  value={(primaryNode as PolygonNode).sides ?? 3}
+                  onChange={(val) =>
+                    updateNode(primaryNode.id, {
+                      sides: Math.max(3, Math.min(24, Math.round(val))),
+                    })
+                  }
+                  min={3}
+                  max={24}
+                  step={1}
+                  slider={true}
+                />
+              </TearOffSection>
+            )}
+
+            {/* SECTION: STAR (Single Star selected) */}
+            {isSingle && isStar && (
+              <TearOffSection
+                id="star"
+                title="Star"
+                detachedPos={detachedPanels['star']}
+                onDetach={handleDetachPanel}
+                onDock={handleDockPanel}
+                onStartDrag={handleStartPanelDrag}
+                className="p-3 flex flex-col gap-3"
+              >
+                <ScrubbableNumberInput
+                  label="Points"
+                  value={(primaryNode as StarNode).points ?? 5}
+                  onChange={(val) =>
+                    updateNode(primaryNode.id, {
+                      points: Math.max(3, Math.min(24, Math.round(val))),
+                    })
+                  }
+                  min={3}
+                  max={24}
+                  step={1}
+                  slider={true}
+                />
+                <ScrubbableNumberInput
+                  label="Inner Radius"
+                  value={Math.round(((primaryNode as StarNode).innerRadiusRatio ?? 0.38) * 100)}
+                  onChange={(val) =>
+                    updateNode(primaryNode.id, {
+                      innerRadiusRatio: Math.max(10, Math.min(90, Math.round(val))) / 100,
+                    })
+                  }
+                  min={10}
+                  max={90}
+                  step={1}
+                  unit="%"
+                  slider={true}
+                />
+              </TearOffSection>
+            )}
+
+            {/* SECTION: VECTOR PATH (Single Path selected) */}
+            {isSingle && isPath && (
+              <TearOffSection
+                id="vector-path"
+                title="Vector Path"
+                detachedPos={detachedPanels['vector-path']}
+                onDetach={handleDetachPanel}
+                onDock={handleDockPanel}
+                onStartDrag={handleStartPanelDrag}
+                className="p-3 flex flex-col gap-2"
+              >
+                <button
+                  onClick={() =>
+                    setEditingPathNodeId(
+                      editingPathNodeId === primaryNode.id ? null : primaryNode.id
+                    )
+                  }
+                  className={`w-full py-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors ${
+                    editingPathNodeId === primaryNode.id
+                      ? 'bg-ui-accent/20 border-ui-accent text-ui-accent'
+                      : 'bg-zinc-800/60 border-white/10 text-zinc-200 hover:bg-zinc-700/60'
+                  }`}
+                >
+                  {editingPathNodeId === primaryNode.id ? 'Done Editing Points' : 'Edit Points'}
+                </button>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    onClick={simplifySelectedPath}
+                    className="py-1.5 px-2 rounded-lg border bg-zinc-800/60 border-white/10 text-zinc-200 hover:bg-zinc-700/60 text-xs transition-colors"
+                  >
+                    Simplify
+                  </button>
+                  <button
+                    onClick={reverseSelectedPath}
+                    className="py-1.5 px-2 rounded-lg border bg-zinc-800/60 border-white/10 text-zinc-200 hover:bg-zinc-700/60 text-xs transition-colors"
+                  >
+                    Reverse
+                  </button>
+                </div>
+                <button
+                  onClick={outlineStrokeSelected}
+                  className="w-full py-1.5 px-2.5 rounded-lg border bg-zinc-800/60 border-white/10 text-zinc-200 hover:bg-zinc-700/60 text-xs transition-colors flex items-center justify-between"
+                >
+                  <span>Outline Stroke</span>
+                  <span className="text-[10px] text-zinc-400">Ctrl+Alt+O</span>
+                </button>
+              </TearOffSection>
+            )}
+
             {/* SECTION: TYPOGRAPHY (When Text Nodes are selected - Single or Multiple!) */}
             {hasTextNodes && (
-              <div className="p-3 flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-zinc-300">Typography</span>
-                  <Type className="w-3.5 h-3.5 text-zinc-400" />
-                </div>
+              <TearOffSection
+                id="typography"
+                title="Typography"
+                detachedPos={detachedPanels['typography']}
+                onDetach={handleDetachPanel}
+                onDock={handleDockPanel}
+                onStartDrag={handleStartPanelDrag}
+                className="p-3 flex flex-col gap-3"
+                headerRight={<Type className="w-3.5 h-3.5 text-zinc-400" />}
+              >
 
                 {/* Single text layer content editor */}
                 {isSingle && isText && (
@@ -1783,22 +2580,22 @@ export const RightInspector: React.FC = () => {
                   <span className="text-[10px] text-zinc-400 font-medium">Font Family</span>
                   <div className="flex items-center bg-zinc-800/70 border border-white/10 rounded-lg px-2.5 py-1.5 focus-within:border-[#0c8ce9]">
                     <select
-                      value={displayFontFamily}
-                      onChange={(e) => handleUpdateTextProps({ fontFamily: e.target.value })}
+                      value={selectFontValue}
+                      onChange={(e) => {
+                        loadFont(e.target.value);
+                        handleUpdateTextProps({ fontFamily: e.target.value });
+                      }}
                       className="w-full bg-transparent text-zinc-100 text-xs outline-none cursor-pointer truncate"
                     >
-                      <option value="Inter, sans-serif" className="bg-zinc-800">Inter (Default)</option>
-                      <option value="Roboto, sans-serif" className="bg-zinc-800">Roboto</option>
-                      <option value="'SF Pro Display', -apple-system, sans-serif" className="bg-zinc-800">SF Pro Display</option>
-                      <option value="'Poppins', sans-serif" className="bg-zinc-800">Poppins</option>
-                      <option value="'Montserrat', sans-serif" className="bg-zinc-800">Montserrat</option>
-                      <option value="'Open Sans', sans-serif" className="bg-zinc-800">Open Sans</option>
-                      <option value="'Lato', sans-serif" className="bg-zinc-800">Lato</option>
-                      <option value="'Playfair Display', serif" className="bg-zinc-800">Playfair Display (Serif)</option>
-                      <option value="'Fira Code', monospace" className="bg-zinc-800">Fira Code (Code)</option>
-                      <option value="'JetBrains Mono', monospace" className="bg-zinc-800">JetBrains Mono</option>
-                      <option value="monospace" className="bg-zinc-800">System Monospace</option>
-                      <option value="serif" className="bg-zinc-800">System Serif</option>
+                      {FONT_GROUPS.map((group) => (
+                        <optgroup key={group.category} label={group.label} className="bg-zinc-900 text-zinc-400">
+                          {group.fonts.map((font) => (
+                            <option key={font.name} value={font.family} className="bg-zinc-800 text-zinc-100">
+                              {font.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -2047,13 +2844,19 @@ export const RightInspector: React.FC = () => {
                     })}
                   </div>
                 </div>
-              </div>
+              </TearOffSection>
             )}
 
             {/* SECTION 4: FILL */}
-            <div className="p-3 flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-zinc-300">Fill</span>
+            <TearOffSection
+              id="fills"
+              title="Fill"
+              detachedPos={detachedPanels['fills']}
+              onDetach={handleDetachPanel}
+              onDock={handleDockPanel}
+              onStartDrag={handleStartPanelDrag}
+              className="p-3 flex flex-col gap-2"
+              headerRight={
                 <button
                   onClick={addFill}
                   className="p-1 text-zinc-400 hover:text-white hover:bg-white/10 rounded transition-colors"
@@ -2061,7 +2864,8 @@ export const RightInspector: React.FC = () => {
                 >
                   <Plus className="w-4 h-4" />
                 </button>
-              </div>
+              }
+            >
 
               {isMulti && !allFillsMatch ? (
                 <div className="text-[11px] text-zinc-400 py-1 flex items-center justify-between">
@@ -2115,12 +2919,18 @@ export const RightInspector: React.FC = () => {
                   </div>
                 ))
               )}
-            </div>
+            </TearOffSection>
 
             {/* SECTION 5: STROKE */}
-            <div className="p-3 flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-zinc-300">Stroke</span>
+            <TearOffSection
+              id="strokes"
+              title="Stroke"
+              detachedPos={detachedPanels['strokes']}
+              onDetach={handleDetachPanel}
+              onDock={handleDockPanel}
+              onStartDrag={handleStartPanelDrag}
+              className="p-3 flex flex-col gap-2"
+              headerRight={
                 <button
                   onClick={addStroke}
                   className="p-1 text-zinc-400 hover:text-white hover:bg-white/10 rounded transition-colors"
@@ -2128,7 +2938,8 @@ export const RightInspector: React.FC = () => {
                 >
                   <Plus className="w-4 h-4" />
                 </button>
-              </div>
+              }
+            >
 
               {(!primaryNode?.strokes || primaryNode.strokes.length === 0) ? (
                 <div className="text-[11px] text-zinc-500 py-1">No strokes applied</div>
@@ -2156,7 +2967,7 @@ export const RightInspector: React.FC = () => {
                         max="50"
                         value={stroke.width || 1}
                         onChange={(e) => updateStroke(idx, { width: Math.max(1, Number(e.target.value)) })}
-                        className="w-12 bg-zinc-800 border border-white/10 rounded px-1.5 py-0.5 text-xs text-right font-mono"
+                        className="w-12 bg-canvas-bg/50 border border-ui-border focus:border-ui-accent/70 rounded-lg px-1.5 py-0.5 text-xs text-right font-mono tabular-nums text-ui-text outline-none transition-colors"
                       />
                     </div>
                     <button
@@ -2169,12 +2980,49 @@ export const RightInspector: React.FC = () => {
                   </div>
                 ))
               )}
-            </div>
+            </TearOffSection>
+
+            {/* SECTION: SELECTION COLORS */}
+            {(() => {
+              const hasContainerChildren = selectedNodes.some(
+                (n) => 'children' in n && Array.isArray(n.children) && n.children.length > 0
+              );
+              if (!isMulti && !hasContainerChildren) return null;
+              const selectionColors = collectSelectionColors(selectedNodes);
+              if (selectionColors.length === 0) return null;
+              return (
+                <TearOffSection
+                  id="selection-colors"
+                  title="Selection colors"
+                  detachedPos={detachedPanels['selection-colors']}
+                  onDetach={handleDetachPanel}
+                  onDock={handleDockPanel}
+                  onStartDrag={handleStartPanelDrag}
+                  className="p-3 flex flex-col gap-2"
+                >
+                  <div className="flex flex-col gap-1.5">
+                    {selectionColors.map((hex) => (
+                      <SelectionColorRow
+                        key={hex}
+                        hex={hex}
+                        onReplace={replaceSelectionColor}
+                      />
+                    ))}
+                  </div>
+                </TearOffSection>
+              );
+            })()}
 
             {/* SECTION 6: EFFECTS */}
-            <div className="p-3 flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-zinc-300">Effects</span>
+            <TearOffSection
+              id="effects"
+              title="Effects"
+              detachedPos={detachedPanels['effects']}
+              onDetach={handleDetachPanel}
+              onDock={handleDockPanel}
+              onStartDrag={handleStartPanelDrag}
+              className="p-3 flex flex-col gap-2"
+              headerRight={
                 <button
                   onClick={() => {
                     setIsEffectsMenuOpen(true);
@@ -2185,7 +3033,8 @@ export const RightInspector: React.FC = () => {
                 >
                   <Plus className="w-4 h-4" />
                 </button>
-              </div>
+              }
+            >
 
               {(!primaryNode?.effects || primaryNode.effects.length === 0) ? (
                 <div className="text-[11px] text-zinc-500 py-1">No effects applied</div>
@@ -2209,7 +3058,7 @@ export const RightInspector: React.FC = () => {
                   </div>
                 ))
               )}
-            </div>
+            </TearOffSection>
 
             {/* SECTION 7: LAYOUT GUIDE */}
             <div className="p-3 flex flex-col gap-2">
@@ -2252,9 +3101,15 @@ export const RightInspector: React.FC = () => {
             </div>
 
             {/* SECTION 8: EXPORT */}
-            <div className="p-3 flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-zinc-300">Export</span>
+            <TearOffSection
+              id="export"
+              title="Export"
+              detachedPos={detachedPanels['export']}
+              onDetach={handleDetachPanel}
+              onDock={handleDockPanel}
+              onStartDrag={handleStartPanelDrag}
+              className="p-3 flex flex-col gap-2"
+              headerRight={
                 <button
                   onClick={openExport}
                   className="p-1 text-zinc-400 hover:text-white hover:bg-white/10 rounded transition-colors"
@@ -2262,8 +3117,16 @@ export const RightInspector: React.FC = () => {
                 >
                   <Plus className="w-4 h-4" />
                 </button>
-              </div>
-            </div>
+              }
+            >
+              <button
+                onClick={openExport}
+                className="w-full py-1.5 px-2.5 rounded-lg bg-zinc-800/70 hover:bg-zinc-800 border border-white/10 text-[11px] text-zinc-200 flex items-center justify-between transition-colors"
+              >
+                <span>Export {isMulti ? `${selectedNodes.length} layers` : primaryNode?.name || 'selection'}</span>
+                <span className="text-[10px] text-zinc-400 font-mono">PNG / SVG / PDF</span>
+              </button>
+            </TearOffSection>
           </>
         )}
       </div>
@@ -2285,6 +3148,12 @@ export const RightInspector: React.FC = () => {
           onClose={() => setActiveColorPicker(null)}
           color={activeColorPicker.color}
           opacity={activeColorPicker.opacity}
+          fill={activeColorPicker.type === 'fill' ? primaryNode?.fills?.[activeColorPicker.index] : undefined}
+          onPaintChange={
+            activeColorPicker.type === 'fill'
+              ? (updates) => updateFill(activeColorPicker.index, updates)
+              : undefined
+          }
           onChange={(newHex, newAlpha) => {
             if (activeColorPicker.type === 'fill') {
               updateFill(activeColorPicker.index, { color: newHex, opacity: newAlpha / 100 });

@@ -1,6 +1,11 @@
 import { ViewportTransform } from '../document/types';
 import { CoordinateTransform } from './CoordinateTransform';
 
+export interface RulerRangeHighlight {
+  start: number; // World coordinate start (x or y)
+  end: number;   // World coordinate end (x+w or y+h)
+}
+
 export class RulerRenderer {
   public static readonly RULER_THICKNESS = 20;
 
@@ -21,14 +26,15 @@ export class RulerRenderer {
   }
 
   /**
-   * Render Top Horizontal Ruler
+   * Render Top Horizontal Ruler with live cursor tick and active selection/shape span highlight
    */
   static renderHorizontal(
     ctx: CanvasRenderingContext2D,
     width: number,
     viewport: ViewportTransform,
     cursorWorldX: number,
-    isDarkTheme: boolean
+    isDarkTheme: boolean,
+    highlightRange?: RulerRangeHighlight | null
   ) {
     const height = this.RULER_THICKNESS;
     const { panX, zoom } = viewport;
@@ -38,6 +44,18 @@ export class RulerRenderer {
     // Background
     ctx.fillStyle = isDarkTheme ? '#232323' : '#f0f0f0';
     ctx.fillRect(0, 0, width, height);
+
+    // Active shape / selection span highlight (Figma & FigCraft behavior)
+    if (highlightRange) {
+      const sStart = Math.round(highlightRange.start * zoom + panX);
+      const sEnd = Math.round(highlightRange.end * zoom + panX);
+      const spanLeft = Math.max(this.RULER_THICKNESS, Math.min(sStart, sEnd));
+      const spanRight = Math.min(width, Math.max(sStart, sEnd));
+      if (spanRight > spanLeft) {
+        ctx.fillStyle = 'rgba(13, 153, 255, 0.22)';
+        ctx.fillRect(spanLeft, 0, spanRight - spanLeft, height);
+      }
+    }
 
     // Border
     ctx.strokeStyle = isDarkTheme ? '#333333' : '#d8d8d8';
@@ -71,9 +89,33 @@ export class RulerRenderer {
       }
     }
 
+    // Active range edge ticks & coordinate badges
+    if (highlightRange) {
+      const sStart = Math.round(highlightRange.start * zoom + panX);
+      const sEnd = Math.round(highlightRange.end * zoom + panX);
+      ctx.strokeStyle = '#0d99ff';
+      ctx.lineWidth = 1.5;
+      for (const edgeSx of [sStart, sEnd]) {
+        if (edgeSx >= this.RULER_THICKNESS && edgeSx <= width) {
+          ctx.beginPath();
+          ctx.moveTo(edgeSx + 0.5, 0);
+          ctx.lineTo(edgeSx + 0.5, height);
+          ctx.stroke();
+        }
+      }
+      ctx.font = '600 9px Inter, monospace';
+      ctx.fillStyle = '#38bdf8';
+      if (sStart >= this.RULER_THICKNESS && sStart <= width - 24) {
+        ctx.fillText(`${Math.round(highlightRange.start)}`, sStart + 3, 10);
+      }
+      if (sEnd >= this.RULER_THICKNESS && sEnd <= width - 24 && Math.abs(sEnd - sStart) > 28) {
+        ctx.fillText(`${Math.round(highlightRange.end)}`, sEnd + 3, 10);
+      }
+    }
+
     // Cursor indicator
     const cursorSx = Math.round(cursorWorldX * zoom + panX);
-    if (cursorSx >= 0 && cursorSx <= width) {
+    if (cursorSx >= this.RULER_THICKNESS && cursorSx <= width) {
       ctx.strokeStyle = '#0d99ff';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -86,14 +128,15 @@ export class RulerRenderer {
   }
 
   /**
-   * Render Left Vertical Ruler
+   * Render Left Vertical Ruler with live cursor tick and active selection/shape span highlight
    */
   static renderVertical(
     ctx: CanvasRenderingContext2D,
     height: number,
     viewport: ViewportTransform,
     cursorWorldY: number,
-    isDarkTheme: boolean
+    isDarkTheme: boolean,
+    highlightRange?: RulerRangeHighlight | null
   ) {
     const width = this.RULER_THICKNESS;
     const { panY, zoom } = viewport;
@@ -103,6 +146,18 @@ export class RulerRenderer {
     // Background
     ctx.fillStyle = isDarkTheme ? '#232323' : '#f0f0f0';
     ctx.fillRect(0, 0, width, height);
+
+    // Active shape / selection span highlight
+    if (highlightRange) {
+      const sStart = Math.round(highlightRange.start * zoom + panY);
+      const sEnd = Math.round(highlightRange.end * zoom + panY);
+      const spanTop = Math.max(this.RULER_THICKNESS, Math.min(sStart, sEnd));
+      const spanBottom = Math.min(height, Math.max(sStart, sEnd));
+      if (spanBottom > spanTop) {
+        ctx.fillStyle = 'rgba(13, 153, 255, 0.22)';
+        ctx.fillRect(0, spanTop, width, spanBottom - spanTop);
+      }
+    }
 
     // Border
     ctx.strokeStyle = isDarkTheme ? '#333333' : '#d8d8d8';
@@ -140,9 +195,25 @@ export class RulerRenderer {
       }
     }
 
+    // Active range edge ticks
+    if (highlightRange) {
+      const sStart = Math.round(highlightRange.start * zoom + panY);
+      const sEnd = Math.round(highlightRange.end * zoom + panY);
+      ctx.strokeStyle = '#0d99ff';
+      ctx.lineWidth = 1.5;
+      for (const edgeSy of [sStart, sEnd]) {
+        if (edgeSy >= this.RULER_THICKNESS && edgeSy <= height) {
+          ctx.beginPath();
+          ctx.moveTo(0, edgeSy + 0.5);
+          ctx.lineTo(width, edgeSy + 0.5);
+          ctx.stroke();
+        }
+      }
+    }
+
     // Cursor indicator
     const cursorSy = Math.round(cursorWorldY * zoom + panY);
-    if (cursorSy >= 0 && cursorSy <= height) {
+    if (cursorSy >= this.RULER_THICKNESS && cursorSy <= height) {
       ctx.strokeStyle = '#0d99ff';
       ctx.lineWidth = 1.5;
       ctx.beginPath();

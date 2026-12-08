@@ -69,7 +69,7 @@ export function createDefaultProject(name: string = 'Untitled Project'): CanvasF
                 opacity: 1,
                 visible: true,
                 locked: false,
-                text: 'CanvasForge Studio',
+                text: 'VC-Canvas Studio',
                 fontSize: 18,
                 fontFamily: 'Inter, sans-serif',
                 fontWeight: 700,
@@ -258,7 +258,7 @@ export function createDefaultProject(name: string = 'Untitled Project'): CanvasF
                 opacity: 1,
                 visible: true,
                 locked: false,
-                text: 'CanvasForge Mobile',
+                text: 'VC-Canvas Mobile',
                 fontSize: 24,
                 fontFamily: 'Inter, sans-serif',
                 fontWeight: 700,
@@ -295,7 +295,7 @@ export function createDefaultProject(name: string = 'Untitled Project'): CanvasF
     designTokens: DEFAULT_DESIGN_TOKENS,
     metadata: {
       author: 'User',
-      description: 'Standard CanvasForge starter project',
+      description: 'Standard VC-Canvas Studio starter project',
       canvasforgeVersion: '1.0.0',
     },
   };

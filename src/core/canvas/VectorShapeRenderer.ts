@@ -27,6 +27,35 @@ export class VectorShapeRenderer {
     }
     return img;
   }
+
+  /**
+   * Draw an image fill clipped to the currently active Canvas2D path (object-fit: cover)
+   */
+  public static drawImageFill(
+    ctx: CanvasRenderingContext2D,
+    imageUrl: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    opacity: number = 1
+  ): void {
+    if (!imageUrl || width <= 0 || height <= 0) return;
+    const img = this.preloadImage(imageUrl);
+    if (!img.complete || img.naturalWidth <= 0) return;
+
+    const scale = Math.max(width / img.naturalWidth, height / img.naturalHeight);
+    const dw = img.naturalWidth * scale;
+    const dh = img.naturalHeight * scale;
+    const dx = x + (width - dw) / 2;
+    const dy = y + (height - dh) / 2;
+
+    ctx.save();
+    ctx.globalAlpha = ctx.globalAlpha * opacity;
+    ctx.clip();
+    ctx.drawImage(img, dx, dy, dw, dh);
+    ctx.restore();
+  }
   /**
    * Draw regular polygon (e.g. 3 sides = triangle, 5 sides = pentagon, 6 sides = hexagon)
    */
@@ -52,6 +81,12 @@ export class VectorShapeRenderer {
 
     for (const fill of node.fills) {
       if (!fill.visible) continue;
+      if (fill.type === 'image' && fill.imageUrl) {
+        VectorShapeRenderer.drawImageFill(ctx, fill.imageUrl, node.x, node.y, node.width, node.height, fill.opacity ?? 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = ctx.globalAlpha * (fill.opacity ?? 1);
       ctx.fillStyle = PaintEffectsEngine.getFillStyle(
         ctx,
         fill,
@@ -61,6 +96,7 @@ export class VectorShapeRenderer {
         node.height
       );
       ctx.fill();
+      ctx.restore();
     }
 
     for (const stroke of node.strokes) {
@@ -102,6 +138,12 @@ export class VectorShapeRenderer {
 
     for (const fill of node.fills) {
       if (!fill.visible) continue;
+      if (fill.type === 'image' && fill.imageUrl) {
+        VectorShapeRenderer.drawImageFill(ctx, fill.imageUrl, node.x, node.y, node.width, node.height, fill.opacity ?? 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = ctx.globalAlpha * (fill.opacity ?? 1);
       ctx.fillStyle = PaintEffectsEngine.getFillStyle(
         ctx,
         fill,
@@ -111,6 +153,7 @@ export class VectorShapeRenderer {
         node.height
       );
       ctx.fill();
+      ctx.restore();
     }
 
     for (const stroke of node.strokes) {
@@ -210,6 +253,8 @@ export class VectorShapeRenderer {
     if (path2d) {
       for (const fill of node.fills) {
         if (!fill.visible) continue;
+        ctx.save();
+        ctx.globalAlpha = ctx.globalAlpha * (fill.opacity ?? 1);
         ctx.fillStyle = PaintEffectsEngine.getFillStyle(
           ctx,
           fill,
@@ -219,6 +264,7 @@ export class VectorShapeRenderer {
           node.height
         );
         ctx.fill(path2d);
+        ctx.restore();
       }
       for (const stroke of node.strokes) {
         if (!stroke.visible) continue;

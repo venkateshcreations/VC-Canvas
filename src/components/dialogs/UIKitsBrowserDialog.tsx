@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Search,
@@ -19,15 +19,22 @@ import { CoordinateTransform } from '../../core/canvas/CoordinateTransform';
 interface UIKitsBrowserDialogProps {
   isOpen: boolean;
   onClose: () => void;
+  initialKitId?: string | null;
 }
 
-export const UIKitsBrowserDialog: React.FC<UIKitsBrowserDialogProps> = ({ isOpen, onClose }) => {
+export const UIKitsBrowserDialog: React.FC<UIKitsBrowserDialogProps> = ({ isOpen, onClose, initialKitId = null }) => {
   const { document: doc, addNode, viewport, setSelectedIds } = useDocumentStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'ios' | 'android' | 'web' | 'system' | 'wireframe'>('all');
-  const [activeKitId, setActiveKitId] = useState<string | null>(null);
+  const [activeKitId, setActiveKitId] = useState<string | null>(initialKitId);
   const [installedKits, setInstalledKits] = useState<Set<string>>(new Set());
   const [addedComponentId, setAddedComponentId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveKitId(initialKitId ?? null);
+    }
+  }, [isOpen, initialKitId]);
 
   if (!isOpen) return null;
 
@@ -122,12 +129,12 @@ export const UIKitsBrowserDialog: React.FC<UIKitsBrowserDialogProps> = ({ isOpen
 
           <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto shrink-0 text-xs">
             {[
-              { id: 'all', label: 'All Kits' },
-              { id: 'ios', label: 'iOS & iPadOS' },
-              { id: 'android', label: 'Material 3' },
-              { id: 'web', label: 'Web SaaS' },
-              { id: 'system', label: 'Design Systems' },
-              { id: 'wireframe', label: 'Wireframes' },
+              { id: 'all', label: 'All' },
+              { id: 'ios', label: 'iOS' },
+              { id: 'android', label: 'Android' },
+              { id: 'web', label: 'Web' },
+              { id: 'system', label: 'System' },
+              { id: 'wireframe', label: 'Wireframe' },
             ].map((cat) => (
               <button
                 key={cat.id}
@@ -135,9 +142,9 @@ export const UIKitsBrowserDialog: React.FC<UIKitsBrowserDialogProps> = ({ isOpen
                   setSelectedCategory(cat.id as any);
                   setActiveKitId(null);
                 }}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors shrink-0 ${
+                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all duration-150 active:scale-[0.98] shrink-0 ${
                   selectedCategory === cat.id
-                    ? 'bg-[#0c8ce9] text-white'
+                    ? 'bg-[#0c8ce9] text-white shadow-sm'
                     : 'bg-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700'
                 }`}
               >
@@ -181,7 +188,7 @@ export const UIKitsBrowserDialog: React.FC<UIKitsBrowserDialogProps> = ({ isOpen
                 {activeKit.components.map((comp) => (
                   <div
                     key={comp.id}
-                    className="p-4 bg-zinc-800/60 border border-white/10 rounded-xl flex flex-col justify-between hover:border-white/20 transition-all group"
+                    className="p-4 bg-zinc-800/60 border border-white/10 rounded-xl flex flex-col justify-between hover:border-white/25 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-150 group"
                   >
                     <div>
                       <div className="flex items-center justify-between mb-2">
@@ -206,7 +213,7 @@ export const UIKitsBrowserDialog: React.FC<UIKitsBrowserDialogProps> = ({ isOpen
                       <span className="text-[10px] text-zinc-500">Click or Drag to Canvas</span>
                       <button
                         onClick={() => handleAddComponentToCanvas(comp)}
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all duration-150 active:scale-[0.98] ${
                           addedComponentId === comp.id
                             ? 'bg-emerald-600 text-white'
                             : 'bg-[#0c8ce9] hover:bg-[#0b7cd0] text-white'
@@ -228,7 +235,7 @@ export const UIKitsBrowserDialog: React.FC<UIKitsBrowserDialogProps> = ({ isOpen
                 return (
                   <div
                     key={kit.id}
-                    className="bg-zinc-800/60 border border-white/10 rounded-2xl overflow-hidden hover:border-white/25 hover:shadow-xl transition-all flex flex-col justify-between group"
+                    className="bg-zinc-800/60 border border-white/10 rounded-2xl overflow-hidden hover:border-white/25 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-150 flex flex-col justify-between group"
                   >
                     {/* Banner Card Header */}
                     <div
@@ -240,7 +247,7 @@ export const UIKitsBrowserDialog: React.FC<UIKitsBrowserDialogProps> = ({ isOpen
                           {kit.badge}
                         </span>
                         <span className="text-[10px] font-semibold text-white/90 drop-shadow">
-                          {kit.componentsCount} components
+                          {kit.components.length} components
                         </span>
                       </div>
                       <h4 className="text-base font-extrabold text-white drop-shadow-md z-10 leading-tight">
@@ -260,7 +267,7 @@ export const UIKitsBrowserDialog: React.FC<UIKitsBrowserDialogProps> = ({ isOpen
                       <div className="flex items-center gap-2 pt-3 border-t border-white/10">
                         <button
                           onClick={() => setActiveKitId(kit.id)}
-                          className="flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold bg-zinc-700/80 hover:bg-zinc-600 text-white transition-colors text-center"
+                          className="flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold bg-zinc-700/80 hover:bg-zinc-600 text-white transition-all duration-150 active:scale-[0.98] text-center"
                         >
                           Browse Components
                         </button>
@@ -268,7 +275,7 @@ export const UIKitsBrowserDialog: React.FC<UIKitsBrowserDialogProps> = ({ isOpen
                         <button
                           onClick={() => handleInstallKit(kit)}
                           title="Install all components onto canvas"
-                          className={`p-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                          className={`p-1.5 rounded-lg text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
                             isInstalled
                               ? 'bg-emerald-600 text-white'
                               : 'bg-[#0c8ce9] hover:bg-[#0b7cd0] text-white'

@@ -101,8 +101,8 @@ export const PluginManagerDialog: React.FC<PluginManagerDialogProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 select-none">
-      <div className="bg-ui-panel border border-ui-border rounded-lg shadow-2xl w-full max-w-3xl h-[80vh] overflow-hidden flex flex-col text-xs text-ui-text">
+    <div className="fixed inset-0 z-50 backdrop-blur-md bg-black/60 flex items-center justify-center p-4 select-none">
+      <div className="glass-floating animate-vc-pop rounded-2xl w-full max-w-3xl h-[80vh] overflow-hidden flex flex-col text-xs text-ui-text">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-ui-border flex items-center justify-between bg-ui-bg">
           <div className="flex items-center gap-2.5">
@@ -117,7 +117,7 @@ export const PluginManagerDialog: React.FC<PluginManagerDialogProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-ui-muted">
-                Install, execute, and extend CanvasForge Studio with sandboxed JavaScript plugins
+                Install, execute, and extend VC-Canvas Studio with sandboxed JavaScript plugins
               </p>
             </div>
           </div>
@@ -282,7 +282,7 @@ export const PluginManagerDialog: React.FC<PluginManagerDialogProps> = ({
                 <button
                   onClick={handleInstallJson}
                   disabled={!manifestJson.trim()}
-                  className="px-4 py-2 bg-ui-accent hover:bg-ui-accent-hover text-white rounded font-medium flex items-center gap-1.5 text-xs transition-colors shadow-sm disabled:opacity-50"
+                  className="px-4 py-2 studio-btn-primary rounded-lg font-medium flex items-center gap-1.5 text-xs disabled:opacity-50"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Install Plugin</span>
@@ -295,7 +295,7 @@ export const PluginManagerDialog: React.FC<PluginManagerDialogProps> = ({
           {activeTab === 'docs' && (
             <div className="flex flex-col gap-4 leading-relaxed text-xs text-ui-muted">
               <div>
-                <h4 className="font-semibold text-ui-text text-sm mb-1">CanvasForge Plugin SDK API</h4>
+                <h4 className="font-semibold text-ui-text text-sm mb-1">VC-Canvas Plugin SDK API</h4>
                 <p>
                   Plugins run inside a sandboxed execution context with permissions requested upfront in the manifest.
                 </p>

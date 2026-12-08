@@ -16,7 +16,7 @@ const STORAGE_KEY_PERMISSIONS = 'canvasforge_mcp_permissions';
 export const DEFAULT_SERVERS: MCPServerConfig[] = [
   {
     id: 'builtin_design_tools',
-    name: 'CanvasForge Design Engine',
+    name: 'VC-Canvas Design Engine',
     description: 'Built-in local MCP server for color harmony, WCAG contrast calculation, and token generation',
     transport: 'stdio',
     enabled: true,
@@ -39,7 +39,7 @@ export const DEFAULT_SERVERS: MCPServerConfig[] = [
     name: 'Remote Design Tokens API',
     description: 'HTTP streamable endpoint for enterprise design systems',
     transport: 'http',
-    url: 'https://mcp.canvasforge.local/api/tokens',
+    url: 'https://mcp.vccanvas.local/api/tokens',
     enabled: false,
     autoConnect: false,
     timeoutMs: 30000,
@@ -100,6 +100,14 @@ export class MCPManager {
 
     if (!configs || configs.length === 0) {
       configs = [...DEFAULT_SERVERS];
+    } else {
+      // Ensure code-defined default servers are preserved even if localStorage was saved earlier
+      const existingIds = new Set(configs.map((c) => c.id));
+      for (const def of DEFAULT_SERVERS) {
+        if (!existingIds.has(def.id)) {
+          configs.push(def);
+        }
+      }
     }
 
     for (const conf of configs) {
@@ -330,6 +338,80 @@ export class MCPManager {
       this.notifyStateChange();
       throw err;
     }
+  }
+
+  /**
+   * Ping / test connectivity to a specific server and measure round-trip latency
+   */
+  public async pingServer(id: string): Promise<{ ok: boolean; latencyMs: number; message: string }> {
+    const client = this.clients.get(id);
+    if (!client) {
+      return { ok: false, latencyMs: 0, message: 'Server not found' };
+    }
+
+    const start = Date.now();
+    try {
+      const ok = client.status === 'connected' ? true : await this.connectServer(id);
+      const latencyMs = Math.max(1, Date.now() - start);
+      if (!ok) {
+        return { ok: false, latencyMs, message: 'Connection failed or unreachable' };
+      }
+      return {
+        ok: true,
+        latencyMs,
+        message: `Pong (${client.tools.length} tools ready)`,
+      };
+    } catch (err: any) {
+      return {
+        ok: false,
+        latencyMs: Math.max(1, Date.now() - start),
+        message: err?.message || 'Ping failed',
+      };
+    }
+  }
+
+  /**
+   * Generate ready-to-paste mcpServers JSON for external AI tools (Claude Desktop, Cursor, VS Code)
+   */
+  public getClientConfigSnippet(client: 'claude' | 'cursor' | 'vscode'): string {
+    const mcpServers: Record<string, Record<string, any>> = {};
+
+    for (const mcpClient of this.clients.values()) {
+      const cfg = mcpClient.config;
+      if (!cfg.command && !cfg.url) continue;
+
+      const slug = cfg.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || cfg.id;
+
+      if (cfg.transport === 'stdio' && cfg.command) {
+        const entry: Record<string, any> = {
+          command: cfg.command,
+          args: cfg.args || [],
+        };
+        if (cfg.env && Object.keys(cfg.env).length > 0) {
+          entry.env = cfg.env;
+        }
+        if (client === 'vscode') {
+          entry.type = 'stdio';
+        }
+        mcpServers[slug] = entry;
+      } else if (cfg.transport === 'http' && cfg.url) {
+        const entry: Record<string, any> = {
+          url: cfg.url,
+        };
+        if (cfg.headers && Object.keys(cfg.headers).length > 0) {
+          entry.headers = cfg.headers;
+        }
+        if (client === 'vscode') {
+          entry.type = 'http';
+        }
+        mcpServers[slug] = entry;
+      }
+    }
+
+    return JSON.stringify({ mcpServers }, null, 2);
   }
 
   /**

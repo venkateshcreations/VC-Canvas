@@ -16,6 +16,9 @@ import {
   Clock,
   Search,
   ExternalLink,
+  Copy,
+  Check,
+  Activity,
 } from 'lucide-react';
 import { MCPManager } from '../../core/mcp/MCPManager';
 import { MCPServerConfig, MCPTool, MCPToolCallRecord, MCPLogMessage } from '../../core/mcp/types';
@@ -51,9 +54,21 @@ export const MCPCommandCenterDialog: React.FC<MCPCommandCenterDialogProps> = ({
   const [newServerArgs, setNewServerArgs] = useState('');
   const [newServerUrl, setNewServerUrl] = useState('');
 
+  // Ping & Client Config Copy State
+  const [pingResults, setPingResults] = useState<
+    Record<string, { loading?: boolean; ok?: boolean; latencyMs?: number; message?: string }>
+  >({});
+  const [copiedClient, setCopiedClient] = useState<'claude' | 'cursor' | 'vscode' | null>(null);
+
   // Sync with MCP Manager updates
   useEffect(() => {
     if (!isOpen) return;
+
+    // Immediately sync latest state on open (so startup auto-connected servers show live status)
+    setServers(mcpManager.getServers());
+    setTools(mcpManager.getAllTools());
+    setHistory([...mcpManager.history]);
+    setLogs([...mcpManager.logs]);
 
     const unsubscribe = mcpManager.subscribe(() => {
       setServers(mcpManager.getServers());
@@ -98,6 +113,81 @@ export const MCPCommandCenterDialog: React.FC<MCPCommandCenterDialogProps> = ({
     setNewServerUrl('');
   };
 
+  const SERVER_TEMPLATES: {
+    id: string;
+    label: string;
+    name: string;
+    description: string;
+    transport: 'stdio' | 'http';
+    command?: string;
+    args?: string;
+    url?: string;
+  }[] = [
+    {
+      id: 'stdio',
+      label: 'Local STDIO',
+      name: 'Local STDIO MCP Server',
+      description: 'Run a local MCP server over standard input/output',
+      transport: 'stdio',
+      command: 'npx',
+      args: '-y @modelcontextprotocol/server-everything',
+    },
+    {
+      id: 'http',
+      label: 'HTTP/SSE Stream',
+      name: 'Remote HTTP/SSE MCP',
+      description: 'Connect to a streamable HTTP or SSE MCP endpoint',
+      transport: 'http',
+      url: 'http://localhost:3001/mcp',
+    },
+    {
+      id: 'sqlite',
+      label: 'SQLite Assets',
+      name: 'SQLite Design Assets',
+      description: 'Query local SQLite database for tokens & assets',
+      transport: 'stdio',
+      command: 'npx',
+      args: '-y @modelcontextprotocol/server-sqlite --db ./design_assets.db',
+    },
+    {
+      id: 'filesystem',
+      label: 'Filesystem',
+      name: 'Local Workspace Filesystem',
+      description: 'Read/write local project files via MCP',
+      transport: 'stdio',
+      command: 'npx',
+      args: '-y @modelcontextprotocol/server-filesystem ./',
+    },
+  ];
+
+  const handleApplyTemplate = (tpl: (typeof SERVER_TEMPLATES)[number]) => {
+    setIsAddingServer(true);
+    setNewServerName(tpl.name);
+    setNewServerDesc(tpl.description);
+    setNewServerTransport(tpl.transport);
+    setNewServerCommand(tpl.command || 'npx');
+    setNewServerArgs(tpl.args || '');
+    setNewServerUrl(tpl.url || '');
+  };
+
+  const handleCopyClientConfig = async (client: 'claude' | 'cursor' | 'vscode') => {
+    const snippet = mcpManager.getClientConfigSnippet(client);
+    try {
+      await navigator.clipboard?.writeText(snippet);
+    } catch {}
+    setCopiedClient(client);
+    setTimeout(() => setCopiedClient((prev) => (prev === client ? null : prev)), 2000);
+  };
+
+  const handlePingServer = async (serverId: string) => {
+    setPingResults((prev) => ({ ...prev, [serverId]: { loading: true } }));
+    const res = await mcpManager.pingServer(serverId);
+    setPingResults((prev) => ({
+      ...prev,
+      [serverId]: { loading: false, ok: res.ok, latencyMs: res.latencyMs, message: res.message },
+    }));
+  };
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'connected':
@@ -138,8 +228,8 @@ export const MCPCommandCenterDialog: React.FC<MCPCommandCenterDialogProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 select-none">
-      <div className="bg-ui-panel border border-ui-border rounded-lg shadow-2xl w-full max-w-4xl h-[85vh] overflow-hidden flex flex-col text-xs text-ui-text">
+    <div className="fixed inset-0 z-50 backdrop-blur-md bg-black/60 flex items-center justify-center p-4 select-none">
+      <div className="glass-floating animate-vc-pop rounded-2xl w-full max-w-4xl h-[85vh] overflow-hidden flex flex-col text-xs text-ui-text">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-ui-border flex items-center justify-between bg-ui-bg">
           <div className="flex items-center gap-2.5">
@@ -206,11 +296,56 @@ export const MCPCommandCenterDialog: React.FC<MCPCommandCenterDialogProps> = ({
                 </span>
                 <button
                   onClick={() => setIsAddingServer(true)}
-                  className="px-3 py-1.5 bg-ui-accent hover:bg-ui-accent-hover text-white rounded font-medium flex items-center gap-1.5 text-xs transition-colors shadow-sm"
+                  className="px-3 py-1.5 studio-btn-primary rounded-lg font-medium flex items-center gap-1.5 text-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Server</span>
                 </button>
+              </div>
+
+              {/* Quick-Add Templates & External Client Config Export */}
+              <div className="p-3 rounded-lg bg-ui-bg border border-ui-border flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] text-ui-muted uppercase font-semibold mr-1">
+                    Quick Templates:
+                  </span>
+                  {SERVER_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      onClick={() => handleApplyTemplate(tpl)}
+                      className="px-2 py-1 rounded bg-ui-panel border border-ui-border hover:border-ui-accent/50 text-[11px] text-ui-text transition-colors"
+                    >
+                      + {tpl.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] text-ui-muted uppercase font-semibold mr-1">
+                    Copy Client Config:
+                  </span>
+                  {(
+                    [
+                      { id: 'claude', label: 'Claude Desktop' },
+                      { id: 'cursor', label: 'Cursor' },
+                      { id: 'vscode', label: 'VS Code' },
+                    ] as const
+                  ).map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => handleCopyClientConfig(c.id)}
+                      className="px-2 py-1 rounded bg-ui-panel border border-ui-border hover:border-ui-accent/50 text-[11px] text-ui-muted hover:text-ui-text flex items-center gap-1 transition-colors"
+                      title={`Copy mcpServers JSON for ${c.label}`}
+                    >
+                      {copiedClient === c.id ? (
+                        <Check className="w-3 h-3 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                      <span>{copiedClient === c.id ? 'Copied!' : c.label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Add Server Modal / Card */}
@@ -295,7 +430,7 @@ export const MCPCommandCenterDialog: React.FC<MCPCommandCenterDialogProps> = ({
                     </button>
                     <button
                       onClick={handleAddServer}
-                      className="px-4 py-1 bg-ui-accent hover:bg-ui-accent-hover text-white rounded font-medium"
+                      className="px-4 py-1 studio-btn-primary rounded-lg font-medium"
                     >
                       Save Server
                     </button>
@@ -307,6 +442,7 @@ export const MCPCommandCenterDialog: React.FC<MCPCommandCenterDialogProps> = ({
               <div className="grid grid-cols-1 gap-3">
                 {servers.map((srv) => {
                   const isBuiltin = srv.config.id.startsWith('builtin');
+                  const ping = pingResults[srv.config.id];
                   return (
                     <div
                       key={srv.config.id}
@@ -317,12 +453,23 @@ export const MCPCommandCenterDialog: React.FC<MCPCommandCenterDialogProps> = ({
                           <Server className="w-4 h-4 text-ui-muted" />
                         </div>
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-semibold text-ui-text">{srv.config.name}</span>
                             <span className="text-[10px] px-1.5 py-0.5 rounded bg-ui-panel border border-ui-border text-ui-muted uppercase font-mono">
                               {srv.config.transport}
                             </span>
                             {getStatusBadge(srv.status)}
+                            {ping && !ping.loading && (
+                              <span
+                                className={`text-[10px] px-2 py-0.5 rounded-full border font-mono ${
+                                  ping.ok
+                                    ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
+                                    : 'bg-red-950/40 border-red-500/30 text-red-300'
+                                }`}
+                              >
+                                {ping.ok ? `${ping.latencyMs}ms • ${ping.message}` : ping.message}
+                              </span>
+                            )}
                           </div>
                           {srv.config.description && (
                             <p className="text-[11px] text-ui-muted mt-0.5">{srv.config.description}</p>
@@ -341,6 +488,16 @@ export const MCPCommandCenterDialog: React.FC<MCPCommandCenterDialogProps> = ({
 
                       {/* Controls */}
                       <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => handlePingServer(srv.config.id)}
+                          disabled={ping?.loading}
+                          className="px-2 py-1 rounded bg-ui-panel border border-ui-border hover:border-ui-accent/50 text-[11px] text-ui-muted hover:text-ui-text flex items-center gap-1 disabled:opacity-50"
+                          title="Test / Ping Server"
+                        >
+                          <Activity className={`w-3 h-3 ${ping?.loading ? 'animate-pulse text-amber-400' : ''}`} />
+                          <span>{ping?.loading ? 'Pinging...' : 'Test / Ping'}</span>
+                        </button>
+
                         {srv.status === 'connected' ? (
                           <button
                             onClick={() => mcpManager.disconnectServer(srv.config.id)}
@@ -352,7 +509,7 @@ export const MCPCommandCenterDialog: React.FC<MCPCommandCenterDialogProps> = ({
                         ) : (
                           <button
                             onClick={() => mcpManager.connectServer(srv.config.id)}
-                            className="px-2.5 py-1 rounded bg-ui-accent hover:bg-ui-accent-hover text-white font-medium flex items-center gap-1.5 shadow-sm"
+                            className="px-2.5 py-1 rounded-lg studio-btn-primary font-medium flex items-center gap-1.5"
                             title="Connect Server"
                           >
                             <Power className="w-3.5 h-3.5" />
@@ -424,7 +581,7 @@ export const MCPCommandCenterDialog: React.FC<MCPCommandCenterDialogProps> = ({
 
                       <button
                         onClick={() => setSelectedToolForExec(tool)}
-                        className="px-3 py-1.5 bg-ui-accent hover:bg-ui-accent-hover text-white rounded font-medium flex items-center gap-1.5 text-xs transition-colors shadow-sm shrink-0"
+                        className="px-3 py-1.5 studio-btn-primary rounded-lg font-medium flex items-center gap-1.5 text-xs shrink-0"
                       >
                         <Play className="w-3 h-3" />
                         <span>Execute</span>

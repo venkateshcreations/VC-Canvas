@@ -22,8 +22,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ isOpen, onClose 
   ]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-xl bg-ui-panel border border-ui-border rounded-lg shadow-2xl overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 backdrop-blur-md bg-black/60 flex items-center justify-center p-4">
+      <div className="w-full max-w-xl glass-floating animate-vc-pop rounded-2xl overflow-hidden flex flex-col">
         <div className="flex items-center justify-between px-4 py-3 border-b border-ui-border">
           <div className="flex items-center gap-2">
             <Cpu className="w-4 h-4 text-ui-accent" />
@@ -67,7 +67,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ isOpen, onClose 
                     No artificial call limits. STDIO and HTTP transports supported.
                   </p>
                 </div>
-                <button className="px-2.5 py-1 bg-ui-accent hover:bg-ui-accent-hover text-white rounded flex items-center gap-1 font-medium text-xs">
+                <button className="px-2.5 py-1 studio-btn-primary rounded-lg flex items-center gap-1 font-medium text-xs">
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Server</span>
                 </button>
@@ -116,7 +116,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({ isOpen, onClose 
         <div className="px-4 py-3 border-t border-ui-border flex justify-end">
           <button
             onClick={onClose}
-            className="px-3 py-1.5 bg-ui-accent hover:bg-ui-accent-hover text-white rounded text-xs font-medium"
+            className="px-3 py-1.5 studio-btn-primary rounded-lg text-xs font-medium"
           >
             Done
           </button>

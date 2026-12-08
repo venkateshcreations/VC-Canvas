@@ -784,7 +784,7 @@ export const IconsLibraryDialog: React.FC<IconsLibraryDialogProps> = ({ isOpen, 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm select-none animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-md bg-black/60 select-none animate-in fade-in duration-150"
       onDragOver={(e) => {
         e.preventDefault();
         setIsDraggingOver(true);
@@ -796,7 +796,7 @@ export const IconsLibraryDialog: React.FC<IconsLibraryDialogProps> = ({ isOpen, 
         handleFileUpload(e.dataTransfer.files);
       }}
     >
-      <div className="relative w-[780px] max-h-[88vh] bg-[#141417] border border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-zinc-100">
+      <div className="relative w-[780px] max-h-[88vh] glass-floating animate-vc-pop rounded-2xl flex flex-col overflow-hidden text-zinc-100">
         {/* Drag & Drop Overlay */}
         {isDraggingOver && (
           <div className="absolute inset-0 z-50 bg-blue-600/90 backdrop-blur-sm flex flex-col items-center justify-center border-2 border-dashed border-white text-white p-6 animate-in fade-in duration-100">
@@ -1218,8 +1218,8 @@ export const IconsLibraryDialog: React.FC<IconsLibraryDialogProps> = ({ isOpen, 
 
         {/* Online URL Import Modal */}
         {isUrlModalOpen && (
-          <div className="absolute inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-6 animate-in fade-in duration-100">
-            <div className="w-[440px] bg-[#1a1a1e] border border-white/15 rounded-xl shadow-2xl p-5 flex flex-col text-zinc-100">
+          <div className="absolute inset-0 z-50 backdrop-blur-md bg-black/60 flex items-center justify-center p-6 animate-in fade-in duration-100">
+            <div className="w-[440px] glass-floating animate-vc-pop rounded-2xl p-5 flex flex-col text-zinc-100">
               <div className="flex items-center justify-between pb-3 border-b border-white/10">
                 <div className="flex items-center gap-2">
                   <Globe className="w-4 h-4 text-emerald-400" />
@@ -1294,7 +1294,7 @@ export const IconsLibraryDialog: React.FC<IconsLibraryDialogProps> = ({ isOpen, 
                 </button>
                 <button
                   onClick={handleAddUrlIcon}
-                  className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs text-white font-medium transition-colors flex items-center gap-1.5"
+                  className="px-4 py-1.5 rounded-lg studio-btn-primary text-xs font-medium flex items-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add to Library

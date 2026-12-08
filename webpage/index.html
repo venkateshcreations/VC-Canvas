@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CanvasForge Studio — Modern Offline-First Vector Design Suite & Prototyping Engine</title>
-  <meta name="description" content="CanvasForge Studio is a high-performance, offline-first vector design suite and interactive prototyping engine created by Venkatesh Ammireddy. Featuring native Model Context Protocol (MCP) integration, built-in AI Design Assistant, and 100% local privacy.">
+  <title>VC-Canvas Studio — Modern Offline-First Vector Design Suite & Prototyping Engine</title>
+  <meta name="description" content="VC-Canvas Studio is a high-performance, offline-first vector design suite and interactive prototyping engine created by Venkatesh Ammireddy. Featuring native Model Context Protocol (MCP) integration, built-in AI Design Assistant, and 100% local privacy.">
   <link rel="icon" type="image/svg+xml" href="images/favicon.svg">
   <link rel="alternate icon" type="image/png" href="images/icon.png">
 
@@ -70,46 +70,47 @@
   <style>
     /* Ultra-fine Dot Grid Canvas Pattern */
     .bg-canvas-dots {
-      background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+      background-image: radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
       background-size: 24px 24px;
     }
 
-    /* Refined Glassmorphic Cards (Matching Logo & Linear/Raycast Aesthetic) */
+    /* Refined Luxury Glassmorphic Cards (Linear / Raycast / VC-Record Aesthetic) */
     .glass-card {
-      background: rgba(18, 20, 29, 0.75);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(13, 15, 22, 0.72);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
     }
     .glass-card:hover {
-      border-color: rgba(139, 92, 246, 0.35);
-      box-shadow: 0 16px 40px -12px rgba(99, 102, 241, 0.2);
+      border-color: rgba(139, 92, 246, 0.4);
+      box-shadow: 0 20px 48px -12px rgba(99, 102, 241, 0.22);
     }
 
     /* Chromatic Ambient Lighting Glows (Inspired by the Logo Prism) */
     .glow-violet {
-      background: radial-gradient(circle, rgba(139, 92, 246, 0.16) 0%, rgba(0, 0, 0, 0) 70%);
+      background: radial-gradient(circle, rgba(139, 92, 246, 0.18) 0%, rgba(0, 0, 0, 0) 70%);
     }
     .glow-indigo {
-      background: radial-gradient(circle, rgba(99, 102, 241, 0.18) 0%, rgba(0, 0, 0, 0) 70%);
+      background: radial-gradient(circle, rgba(99, 102, 241, 0.16) 0%, rgba(0, 0, 0, 0) 70%);
     }
     .glow-sky {
-      background: radial-gradient(circle, rgba(56, 189, 248, 0.15) 0%, rgba(0, 0, 0, 0) 70%);
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.14) 0%, rgba(0, 0, 0, 0) 70%);
     }
     .glow-fuchsia {
-      background: radial-gradient(circle, rgba(236, 72, 153, 0.14) 0%, rgba(0, 0, 0, 0) 70%);
+      background: radial-gradient(circle, rgba(236, 72, 153, 0.13) 0%, rgba(0, 0, 0, 0) 70%);
     }
 
     /* Custom Scrollbar */
     ::-webkit-scrollbar {
-      width: 7px;
-      height: 7px;
+      width: 6px;
+      height: 6px;
     }
     ::-webkit-scrollbar-track {
-      background: #09090b;
+      background: #07080b;
     }
     ::-webkit-scrollbar-thumb {
-      background: #27272a;
+      background: #232530;
       border-radius: 4px;
     }
     ::-webkit-scrollbar-thumb:hover {
@@ -118,80 +119,95 @@
   </style>
 </head>
 
-<body id="top" class="bg-dark-950 text-gray-100 font-sans selection:bg-violet-600 selection:text-white overflow-x-hidden relative bg-canvas-dots">
+<body id="top" class="bg-[#07080b] text-gray-100 font-sans selection:bg-violet-600 selection:text-white overflow-x-hidden relative bg-canvas-dots antialiased">
 
   <!-- Ambient Chromatic Dispersion Glows (Matching Logo Palette) -->
-  <div class="fixed top-0 left-1/3 w-[800px] h-[800px] glow-violet rounded-full blur-3xl pointer-events-none -z-10 animate-pulse-glow"></div>
-  <div class="fixed top-1/4 right-0 w-[700px] h-[700px] glow-sky rounded-full blur-3xl pointer-events-none -z-10 animate-float-slow"></div>
-  <div class="fixed bottom-10 left-[-100px] w-[650px] h-[650px] glow-fuchsia rounded-full blur-3xl pointer-events-none -z-10"></div>
-  <div class="fixed bottom-1/3 right-1/4 w-[600px] h-[600px] glow-indigo rounded-full blur-3xl pointer-events-none -z-10"></div>
+  <div class="fixed top-0 left-1/3 w-[850px] h-[850px] glow-violet rounded-full blur-3xl pointer-events-none -z-10 animate-pulse-glow"></div>
+  <div class="fixed top-1/4 right-0 w-[750px] h-[750px] glow-sky rounded-full blur-3xl pointer-events-none -z-10 animate-float-slow"></div>
+  <div class="fixed bottom-10 left-[-100px] w-[700px] h-[700px] glow-fuchsia rounded-full blur-3xl pointer-events-none -z-10"></div>
+  <div class="fixed bottom-1/3 right-1/4 w-[650px] h-[650px] glow-indigo rounded-full blur-3xl pointer-events-none -z-10"></div>
 
-  <!-- 1. Redesigned Floating Capsule Island Header -->
-  <div class="fixed top-4 left-0 right-0 z-50 px-4 sm:px-6 pointer-events-none">
-    <div class="max-w-5xl mx-auto flex items-center justify-between pointer-events-auto px-4 py-2.5 rounded-full bg-dark-900/85 backdrop-blur-2xl border border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.65)] transition-all">
+  <!-- 1. Floating Dynamic Island Navigation (Modern Studio Luxury Aesthetic) -->
+  <header class="fixed top-4 inset-x-0 mx-auto w-[94%] max-w-6xl z-50 transition-all duration-300">
+    <div class="relative bg-[#0c0d15]/80 hover:bg-[#0c0d15]/90 backdrop-blur-2xl rounded-2xl sm:rounded-full border border-white/[0.12] shadow-[0_16px_40px_rgba(0,0,0,0.65),0_0_24px_rgba(139,92,246,0.15)] px-4 sm:px-6 py-2.5 flex items-center justify-between transition-all before:absolute before:inset-x-12 before:top-0 before:h-[1px] before:bg-gradient-to-r before:from-transparent before:via-sky-400/50 before:to-transparent">
       
-      <!-- Brand Logo & Name (Crisp Logo Prism Vector) -->
+      <!-- Brand Logo & Identification (VC-Canvas Studio Logo) -->
       <a href="#top" class="flex items-center gap-2.5 group shrink-0">
-        <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-violet-600 via-indigo-600 to-sky-400 p-[1.5px] shadow-md shadow-violet-500/25 group-hover:scale-105 transition-transform">
-          <div class="w-full h-full bg-dark-950 rounded-[10px] flex items-center justify-center overflow-hidden">
-            <svg viewBox="0 0 512 512" class="w-5 h-5">
+        <div class="relative w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-400 via-indigo-600 to-violet-600 p-[1.5px] shadow-md shadow-violet-500/30 group-hover:shadow-violet-500/50 group-hover:scale-105 transition-all">
+          <div class="w-full h-full bg-[#0a0b10] rounded-[10px] flex items-center justify-center overflow-hidden">
+            <svg viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6">
               <defs>
-                <linearGradient id="nav-prism" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#38bdf8"/>
-                  <stop offset="50%" stop-color="#6366f1"/>
-                  <stop offset="100%" stop-color="#a855f7"/>
+                <linearGradient id="nav-vcc-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#161b2a"/>
+                  <stop offset="100%" stop-color="#0a0c12"/>
                 </linearGradient>
-                <linearGradient id="nav-glow" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#0ea5e9"/>
-                  <stop offset="100%" stop-color="#ec4899"/>
+                <linearGradient id="nav-vcc-v" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#38bdf8"/>
+                  <stop offset="100%" stop-color="#6366f1"/>
+                </linearGradient>
+                <linearGradient id="nav-vcc-c" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#818cf8"/>
+                  <stop offset="100%" stop-color="#c084fc"/>
                 </linearGradient>
               </defs>
-              <polygon points="128,140 384,140 320,240 192,240" fill="url(#nav-prism)"/>
-              <polygon points="192,240 320,240 256,380" fill="url(#nav-glow)"/>
-              <circle cx="256" cy="240" r="34" fill="#ffffff"/>
+              <rect x="20" y="20" width="472" height="472" rx="112" fill="url(#nav-vcc-bg)" stroke="rgba(255,255,255,0.16)" stroke-width="14"/>
+              <path d="M114 162 L198 354 L268 196" stroke="url(#nav-vcc-v)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M390 186 C362 152 308 152 280 186 C252 220 252 292 280 326 C308 360 362 360 390 326" stroke="url(#nav-vcc-c)" stroke-width="46" stroke-linecap="round"/>
+              <circle cx="114" cy="162" r="14" fill="#ffffff" stroke="#38bdf8" stroke-width="7"/>
+              <circle cx="198" cy="354" r="14" fill="#ffffff" stroke="#6366f1" stroke-width="7"/>
+              <circle cx="390" cy="186" r="13" fill="#ffffff" stroke="#818cf8" stroke-width="7"/>
+              <circle cx="390" cy="326" r="13" fill="#ffffff" stroke="#c084fc" stroke-width="7"/>
             </svg>
           </div>
         </div>
-        <div class="flex items-baseline gap-1.5">
-          <span class="text-sm font-bold tracking-tight text-white group-hover:text-violet-300 transition-colors">
-            CanvasForge
+        <div class="flex items-center gap-1.5">
+          <span class="text-sm font-black tracking-tight text-white group-hover:text-violet-300 transition-colors">
+            VC-Canvas
           </span>
-          <span class="text-xs font-semibold text-violet-400">Studio</span>
+          <span class="text-[9px] font-bold tracking-wider px-1.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30 font-mono">
+            STUDIO
+          </span>
         </div>
       </a>
 
-      <!-- Center Nav Links in a Sleek Pill Tray -->
-      <nav class="hidden md:flex items-center gap-1 bg-white/[0.04] p-1 rounded-full border border-white/5 text-xs font-medium text-zinc-300">
-        <a href="#features" class="px-3.5 py-1.5 rounded-full hover:text-white hover:bg-white/10 transition-all">Features</a>
-        <a href="#showcase" class="px-3.5 py-1.5 rounded-full hover:text-white hover:bg-white/10 transition-all">Interface Tour</a>
-        <a href="#mcp" class="px-3.5 py-1.5 rounded-full hover:text-white hover:bg-white/10 transition-all">MCP Protocol</a>
-        <a href="#shortcuts" class="px-3.5 py-1.5 rounded-full hover:text-white hover:bg-white/10 transition-all">Shortcuts</a>
-        <a href="#creator" class="px-3.5 py-1.5 rounded-full hover:text-white hover:bg-white/10 transition-all">Creator</a>
+      <!-- Center Floating Pill Nav Items -->
+      <nav class="hidden lg:flex items-center gap-1 text-xs font-medium text-zinc-300 bg-white/[0.03] border border-white/[0.06] rounded-full px-2 py-1 shadow-inner">
+        <a href="#features" class="px-3 py-1 rounded-full hover:text-white hover:bg-white/[0.08] transition-all">Features</a>
+        <a href="#showcase" class="px-3 py-1 rounded-full hover:text-white hover:bg-white/[0.08] transition-all">Interface</a>
+        <a href="#mcp" class="px-3 py-1 rounded-full hover:text-white hover:bg-white/[0.08] transition-all">MCP Protocol</a>
+        <a href="#interactive-preview" class="px-3 py-1 rounded-full text-violet-200 hover:text-white hover:bg-violet-500/20 transition-all flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>Prototype</span>
+        </a>
+        <a href="#shortcuts" class="px-3 py-1 rounded-full hover:text-white hover:bg-white/[0.08] transition-all">Shortcuts</a>
+        <a href="#architecture" class="px-3 py-1 rounded-full hover:text-white hover:bg-white/[0.08] transition-all">Architecture</a>
+        <a href="#creator" class="px-3 py-1 rounded-full hover:text-white hover:bg-white/[0.08] transition-all">Creator</a>
       </nav>
 
-      <!-- Right Action Controls (Clean, Refined Coming Soon CTAs) -->
+      <!-- Right Action Controls -->
       <div class="flex items-center gap-2 shrink-0">
-        <!-- GitHub Icon Button -->
-        <button onclick="showComingSoonModal('GitHub Repository')"
-           class="p-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 border border-transparent hover:border-white/10 transition-all cursor-pointer flex items-center justify-center"
+        <!-- GitHub Pill Button -->
+        <button onclick="showComingSoonModal('GitHub Public Repository')"
+           class="hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold text-zinc-300 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 hover:border-violet-500/40 transition-all cursor-pointer shadow-sm group"
            title="Star on GitHub (Coming Soon)">
-          <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+          <svg class="w-3.5 h-3.5 fill-current text-zinc-400 group-hover:text-white transition-colors" viewBox="0 0 24 24">
             <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
           </svg>
+          <span>Star</span>
+          <span class="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-white/10 text-zinc-300">Soon</span>
         </button>
 
-        <!-- Windows CTA Button with Delicate Soon Pill -->
-        <button onclick="showComingSoonModal('Windows Desktop Release')"
-           class="flex items-center gap-2 pl-3.5 pr-2 py-1.5 rounded-full text-xs font-semibold bg-gradient-to-r from-violet-600 via-indigo-600 to-sky-500 text-white shadow-md shadow-violet-600/30 hover:shadow-violet-600/50 hover:scale-[1.02] active:scale-95 transition-all cursor-pointer">
-          <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+        <!-- Windows Download CTA Button -->
+        <button onclick="showComingSoonModal('Windows Desktop Release (x64)')"
+           class="flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold bg-gradient-to-r from-violet-600 via-indigo-600 to-sky-500 hover:from-violet-500 hover:via-indigo-500 hover:to-sky-400 text-white shadow-md shadow-violet-600/30 hover:shadow-violet-600/50 hover:scale-[1.03] active:scale-95 transition-all cursor-pointer">
+          <svg class="w-3 h-3 fill-current" viewBox="0 0 24 24">
             <path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/>
           </svg>
-          <span>Windows</span>
-          <span class="text-[9px] uppercase font-mono px-2 py-0.5 rounded-full bg-black/40 text-purple-200 border border-white/20">Soon</span>
+          <span>Windows Release</span>
         </button>
 
         <!-- Mobile Drawer Toggle -->
-        <button onclick="toggleMobileMenu()" class="md:hidden p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Toggle Navigation Menu">
+        <button onclick="toggleMobileMenu()" class="lg:hidden p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer" aria-label="Toggle Navigation Menu">
           <svg id="hamburger-icon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
           </svg>
@@ -203,16 +219,21 @@
 
     </div>
 
-    <!-- Mobile Drawer Dropdown -->
-    <div id="mobile-menu" class="hidden md:hidden max-w-5xl mx-auto mt-2 p-4 rounded-2xl bg-dark-900/95 backdrop-blur-2xl border border-white/10 shadow-2xl transition-all">
-      <div class="flex flex-col gap-2.5 text-xs font-medium text-zinc-300">
+    <!-- Mobile Drawer Dropdown Card -->
+    <div id="mobile-menu" class="hidden lg:hidden mt-2 rounded-2xl border border-white/15 p-4 bg-[#0c0e17]/95 backdrop-blur-2xl shadow-2xl">
+      <div class="flex flex-col gap-1.5 text-xs font-medium text-zinc-300">
         <a href="#features" onclick="toggleMobileMenu()" class="px-3 py-2 rounded-xl hover:bg-white/5 hover:text-white transition-colors">Features</a>
         <a href="#showcase" onclick="toggleMobileMenu()" class="px-3 py-2 rounded-xl hover:bg-white/5 hover:text-white transition-colors">Interface Tour</a>
         <a href="#mcp" onclick="toggleMobileMenu()" class="px-3 py-2 rounded-xl hover:bg-white/5 hover:text-white transition-colors">MCP Protocol</a>
+        <a href="#interactive-preview" onclick="toggleMobileMenu()" class="px-3 py-2 rounded-xl hover:bg-white/5 hover:text-white transition-colors flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span>Prototype Engine</span>
+        </a>
         <a href="#shortcuts" onclick="toggleMobileMenu()" class="px-3 py-2 rounded-xl hover:bg-white/5 hover:text-white transition-colors">Shortcuts</a>
+        <a href="#architecture" onclick="toggleMobileMenu()" class="px-3 py-2 rounded-xl hover:bg-white/5 hover:text-white transition-colors">Architecture</a>
         <a href="#creator" onclick="toggleMobileMenu()" class="px-3 py-2 rounded-xl hover:bg-white/5 hover:text-white transition-colors">Creator</a>
-        <div class="pt-2 border-t border-white/10 flex items-center justify-between">
-          <button onclick="toggleMobileMenu(); showComingSoonModal('GitHub Repository');" class="text-xs text-zinc-400 hover:text-white flex items-center gap-1.5">
+        <div class="pt-3 mt-1 border-t border-white/10 flex items-center justify-between">
+          <button onclick="toggleMobileMenu(); showComingSoonModal('GitHub Public Repository');" class="text-xs text-zinc-300 hover:text-white flex items-center gap-2">
             <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
             <span>GitHub Repository</span>
           </button>
@@ -220,10 +241,10 @@
         </div>
       </div>
     </div>
-  </div>
+  </header>
 
   <!-- 2. Hero Section (Breathable, Ethereal & Clean) -->
-  <section class="pt-28 sm:pt-36 pb-24 px-6 relative overflow-hidden">
+  <section class="pt-32 sm:pt-40 pb-24 px-6 relative overflow-hidden">
     <div class="max-w-6xl mx-auto text-center flex flex-col items-center">
       
       <!-- Top Announcement Pill -->
@@ -253,7 +274,7 @@
           <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
             <path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/>
           </svg>
-          <span>Get CanvasForge Studio (Windows x64)</span>
+          <span>Get VC-Canvas Studio (Windows x64)</span>
           <span class="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-black/40 text-purple-200 border border-white/20">Coming Soon</span>
         </button>
 
@@ -294,7 +315,7 @@
           <div class="h-9 bg-[#11131a] border-b border-white/10 flex items-center justify-between px-4 select-none">
             <div class="flex items-center gap-2.5">
               <img src="images/icon.png" class="w-4 h-4 rounded-sm">
-              <span class="text-xs text-zinc-300 font-medium font-sans">CanvasForge Studio — Desktop 1440 · Design Without Limits</span>
+              <span class="text-xs text-zinc-300 font-medium font-sans">VC-Canvas Studio — AI Workspace Studio · Infinite Vector Canvas</span>
             </div>
             <div class="flex items-center gap-2 text-zinc-500 text-xs">
               <span class="hover:text-white cursor-pointer px-2">─</span>
@@ -304,8 +325,8 @@
           </div>
 
           <!-- Active App Screenshot -->
-          <div class="relative group cursor-pointer" onclick="openLightbox('images/img-1.png', 'CanvasForge Studio — Infinite Vector Canvas')">
-            <img src="images/img-1.png" alt="CanvasForge Studio Workspace" class="w-full h-auto object-cover block">
+          <div class="relative group cursor-pointer" onclick="openLightbox('images/img-1.png', 'VC-Canvas Studio — Infinite Vector Canvas')">
+            <img src="images/img-1.png" alt="VC-Canvas Studio Workspace" class="w-full h-auto object-cover block">
             <div class="absolute inset-0 bg-violet-600/10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
               <span class="px-4 py-2 rounded-full bg-dark-950/90 text-violet-300 text-xs font-semibold backdrop-blur-md border border-violet-500/30 shadow-lg flex items-center gap-2">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"/></svg>
@@ -476,22 +497,22 @@
 
         <button onclick="switchTab('icons')" id="tab-icons"
           class="tab-btn px-5 py-2.5 rounded-full text-xs font-semibold text-zinc-400 hover:text-white bg-dark-850/80 hover:bg-dark-800 border border-white/5 transition-all cursor-pointer">
-          2. Icons Library (300+)
+          2. Icons &amp; Graphics Library
         </button>
 
         <button onclick="switchTab('ai')" id="tab-ai"
           class="tab-btn px-5 py-2.5 rounded-full text-xs font-semibold text-zinc-400 hover:text-white bg-dark-850/80 hover:bg-dark-800 border border-white/5 transition-all cursor-pointer">
-          3. AI Design Assistant
+          3. Assets &amp; Components
         </button>
 
         <button onclick="switchTab('precision')" id="tab-precision"
           class="tab-btn px-5 py-2.5 rounded-full text-xs font-semibold text-zinc-400 hover:text-white bg-dark-850/80 hover:bg-dark-800 border border-white/5 transition-all cursor-pointer">
-          4. Precision Inspection
+          4. MCP &amp; Preferences
         </button>
 
         <button onclick="switchTab('mcp-tab')" id="tab-mcp-tab"
           class="tab-btn px-5 py-2.5 rounded-full text-xs font-semibold text-zinc-400 hover:text-white bg-dark-850/80 hover:bg-dark-800 border border-white/5 transition-all cursor-pointer">
-          5. MCP Command Center
+          5. Interactive Prototyping
         </button>
       </div>
 
@@ -500,7 +521,7 @@
         
         <!-- Tab Content 1: Canvas -->
         <div id="content-canvas" class="tab-content block">
-          <div class="rounded-2xl overflow-hidden border border-white/10 bg-dark-950 shadow-inner group relative cursor-pointer" onclick="openLightbox('images/img-1.png', 'CanvasForge Studio — Infinite Vector Canvas')">
+          <div class="rounded-2xl overflow-hidden border border-white/10 bg-dark-950 shadow-inner group relative cursor-pointer" onclick="openLightbox('images/img-1.png', 'VC-Canvas Studio — Infinite Vector Canvas')">
             <img src="images/img-1.png" alt="Infinite Vector Canvas" class="w-full h-auto object-cover">
             <div class="absolute inset-0 bg-violet-600/10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
               <span class="px-4 py-2 rounded-full bg-dark-950/90 text-violet-300 text-xs font-semibold backdrop-blur-md border border-violet-500/30 shadow-lg">
@@ -521,8 +542,8 @@
 
         <!-- Tab Content 2: Icons -->
         <div id="content-icons" class="tab-content hidden">
-          <div class="rounded-2xl overflow-hidden border border-white/10 bg-dark-950 shadow-inner group relative cursor-pointer" onclick="openLightbox('images/img-2.png', 'CanvasForge Studio — 300+ Vector Icons & SVG Import')">
-            <img src="images/img-2.png" alt="Free Icons & Graphics Library" class="w-full h-auto object-cover">
+          <div class="rounded-2xl overflow-hidden border border-white/10 bg-dark-950 shadow-inner group relative cursor-pointer" onclick="openLightbox('images/img-2.png', 'VC-Canvas Studio — Icons & Graphics Library')">
+            <img src="images/img-2.png" alt="Icons & Graphics Library" class="w-full h-auto object-cover">
             <div class="absolute inset-0 bg-violet-600/10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
               <span class="px-4 py-2 rounded-full bg-dark-950/90 text-violet-300 text-xs font-semibold backdrop-blur-md border border-violet-500/30 shadow-lg">
                 🔍 Click to zoom full resolution
@@ -532,18 +553,18 @@
           <div class="mt-6 flex flex-wrap items-center justify-between gap-4 text-xs">
             <div class="flex items-center gap-3">
               <span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold border border-emerald-500/30">Asset Ecosystem</span>
-              <span class="text-zinc-300 font-medium">300+ categorized vector icons, custom SVG/PNG upload, and color palette styling</span>
+              <span class="text-zinc-300 font-medium">153+ built-in Lucide vector icons, custom SVG/PNG import, and color &amp; stroke controls</span>
             </div>
             <div class="text-zinc-400 font-mono">
-              Categories: <span class="text-emerald-400 font-bold">Navigation • Commerce • Media • Edit</span>
+              Categories: <span class="text-emerald-400 font-bold">General • Navigation • Commerce • Design &amp; Code</span>
             </div>
           </div>
         </div>
 
-        <!-- Tab Content 3: AI Assistant -->
+        <!-- Tab Content 3: Assets & Components -->
         <div id="content-ai" class="tab-content hidden">
-          <div class="rounded-2xl overflow-hidden border border-white/10 bg-dark-950 shadow-inner group relative cursor-pointer" onclick="openLightbox('images/img-3.png', 'CanvasForge Studio — AI Design Assistant')">
-            <img src="images/img-3.png" alt="AI Design Assistant" class="w-full h-auto object-cover">
+          <div class="rounded-2xl overflow-hidden border border-white/10 bg-dark-950 shadow-inner group relative cursor-pointer" onclick="openLightbox('images/img-3.png', 'VC-Canvas Studio — Assets & Ready Components')">
+            <img src="images/img-3.png" alt="Assets and Ready Components Library" class="w-full h-auto object-cover">
             <div class="absolute inset-0 bg-violet-600/10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
               <span class="px-4 py-2 rounded-full bg-dark-950/90 text-violet-300 text-xs font-semibold backdrop-blur-md border border-violet-500/30 shadow-lg">
                 🔍 Click to zoom full resolution
@@ -552,40 +573,19 @@
           </div>
           <div class="mt-6 flex flex-wrap items-center justify-between gap-4 text-xs">
             <div class="flex items-center gap-3">
-              <span class="px-3 py-1 rounded-full bg-fuchsia-500/20 text-fuchsia-300 font-semibold border border-fuchsia-500/30">Generative AI</span>
-              <span class="text-zinc-300 font-medium">Natural language design prompting, instant layout presets, and offline synthesis</span>
+              <span class="px-3 py-1 rounded-full bg-fuchsia-500/20 text-fuchsia-300 font-semibold border border-fuchsia-500/30">Component Library</span>
+              <span class="text-zinc-300 font-medium">82+ Auto-Layout-ready UI components including Buttons, Headers, and Sidebars &amp; Panels</span>
             </div>
             <div class="text-zinc-400 font-mono">
-              Preset Actions: <span class="text-fuchsia-400 font-bold">Landing Hero • Feature Grid • Pricing Cards</span>
+              Ready Packs: <span class="text-fuchsia-400 font-bold">Buttons • Headers • Sidebars • Design System</span>
             </div>
           </div>
         </div>
 
-        <!-- Tab Content 4: Precision -->
+        <!-- Tab Content 4: MCP & Preferences -->
         <div id="content-precision" class="tab-content hidden">
-          <div class="rounded-2xl overflow-hidden border border-white/10 bg-dark-950 shadow-inner group relative cursor-pointer" onclick="openLightbox('images/img-4.png', 'CanvasForge Studio — Vector Precision & Inspector')">
-            <img src="images/img-4.png" alt="Precision Vector Inspection" class="w-full h-auto object-cover">
-            <div class="absolute inset-0 bg-violet-600/10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-              <span class="px-4 py-2 rounded-full bg-dark-950/90 text-violet-300 text-xs font-semibold backdrop-blur-md border border-violet-500/30 shadow-lg">
-                🔍 Click to zoom full resolution
-              </span>
-            </div>
-          </div>
-          <div class="mt-6 flex flex-wrap items-center justify-between gap-4 text-xs">
-            <div class="flex items-center gap-3">
-              <span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/30">Precision Tooling</span>
-              <span class="text-zinc-300 font-medium">Dimension badges, scrubbable &lt;--&gt; inspector inputs, rules, and alignment snaps</span>
-            </div>
-            <div class="text-zinc-400 font-mono">
-              Figma Parity: <span class="text-amber-400 font-bold">Scrubbable Inputs • Auto-Layout Flow</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Tab Content 5: MCP -->
-        <div id="content-mcp-tab" class="tab-content hidden">
-          <div class="rounded-2xl overflow-hidden border border-white/10 bg-dark-950 shadow-inner group relative cursor-pointer" onclick="openLightbox('images/img-5.png', 'CanvasForge Studio — Model Context Protocol Command Center')">
-            <img src="images/img-5.png" alt="MCP Command Center" class="w-full h-auto object-cover">
+          <div class="rounded-2xl overflow-hidden border border-white/10 bg-dark-950 shadow-inner group relative cursor-pointer" onclick="openLightbox('images/img-4.png', 'VC-Canvas Studio — MCP & Preferences')">
+            <img src="images/img-4.png" alt="MCP & Preferences Dialog" class="w-full h-auto object-cover">
             <div class="absolute inset-0 bg-violet-600/10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
               <span class="px-4 py-2 rounded-full bg-dark-950/90 text-violet-300 text-xs font-semibold backdrop-blur-md border border-violet-500/30 shadow-lg">
                 🔍 Click to zoom full resolution
@@ -595,16 +595,140 @@
           <div class="mt-6 flex flex-wrap items-center justify-between gap-4 text-xs">
             <div class="flex items-center gap-3">
               <span class="px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 font-semibold border border-indigo-500/30">Protocol Ecosystem</span>
-              <span class="text-zinc-300 font-medium">Connect external AI agents, discover server tools, and inspect execution logs</span>
+              <span class="text-zinc-300 font-medium">Native Model Context Protocol servers with STDIO &amp; HTTP transports and zero call limits</span>
             </div>
             <div class="text-zinc-400 font-mono">
-              Status: <span class="text-emerald-400 font-bold">Active JSON-RPC Bridge</span>
+              Status: <span class="text-emerald-400 font-bold">Local Design Assets MCP Ready</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab Content 5: Interactive Prototyping & Vertical Templates -->
+        <div id="content-mcp-tab" class="tab-content hidden">
+          <div class="rounded-2xl overflow-hidden border border-white/10 bg-dark-950 shadow-inner group relative cursor-pointer" onclick="openLightbox('images/img-5.png', 'VC-Canvas Studio — Interactive Prototyping & Vertical Templates')">
+            <img src="images/img-5.png" alt="Interactive Prototyping & Vertical Templates" class="w-full h-auto object-cover">
+            <div class="absolute inset-0 bg-violet-600/10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+              <span class="px-4 py-2 rounded-full bg-dark-950/90 text-violet-300 text-xs font-semibold backdrop-blur-md border border-violet-500/30 shadow-lg">
+                🔍 Click to zoom full resolution
+              </span>
+            </div>
+          </div>
+          <div class="mt-6 flex flex-wrap items-center justify-between gap-4 text-xs">
+            <div class="flex items-center gap-3">
+              <span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/30">Prototype &amp; Templates</span>
+              <span class="text-zinc-300 font-medium">8 built-in multi-screen vertical templates with interactive On-Click, Smart Animate &amp; Overlay flows</span>
+            </div>
+            <div class="text-zinc-400 font-mono">
+              Verticals: <span class="text-amber-400 font-bold">FinTech • SaaS • Healthcare • Travel • EdTech • AI Studio</span>
             </div>
           </div>
         </div>
 
       </div>
 
+    </div>
+  </section>
+
+  <!-- 4.5. Live Interactive Prototype & Variant Engine Showcase -->
+  <section id="interactive-preview" class="scroll-mt-24 py-20 px-6 border-t border-white/5 relative overflow-hidden">
+    <div class="max-w-6xl mx-auto">
+      <div class="text-center max-w-2xl mx-auto mb-14">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/10 text-emerald-300 text-xs font-semibold mb-3 border border-emerald-500/25">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          <span>Figma-Parity Interactive Components</span>
+        </div>
+        <h2 class="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">Real-Time Interactive Prototypes</h2>
+        <p class="text-sm text-zinc-400 mt-3">
+          Component set variants with hover, click, press, and delay triggers work seamlessly inside artboard frames with 60 FPS non-destructive state resolution.
+        </p>
+      </div>
+
+      <!-- Interactive Playground Container -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        
+        <!-- Left: Interactive Sandbox Canvas Frame -->
+        <div class="lg:col-span-7 glass-card rounded-3xl p-6 sm:p-8 border border-white/10 relative overflow-hidden group">
+          <div class="flex items-center justify-between pb-4 border-b border-white/10 text-xs font-mono text-zinc-400">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-rose-500/80"></span>
+              <span class="w-3 h-3 rounded-full bg-amber-500/80"></span>
+              <span class="w-3 h-3 rounded-full bg-emerald-500/80"></span>
+              <span class="ml-2 font-sans font-semibold text-zinc-200">Interactive Frame · Desktop 1440 Preview</span>
+            </div>
+            <span class="text-[11px] text-violet-400 font-bold">Shift+Space Preview Mode</span>
+          </div>
+
+          <!-- Live Interactive Component Demonstration -->
+          <div class="py-12 px-4 flex flex-col items-center justify-center text-center relative">
+            <p class="text-xs font-mono text-zinc-400 mb-6">Hover or click the interactive component below to see the variant swap in action:</p>
+
+            <!-- Interactive Component Box with Smooth Transitions matching user's Figma setup -->
+            <div id="interactive-demo-card"
+                 onmouseenter="demoHoverEnter()"
+                 onmouseleave="demoHoverLeave()"
+                 onclick="demoToggleActive()"
+                 class="w-48 h-48 rounded-2xl bg-[#181a20] border-2 border-white/10 shadow-2xl flex flex-col items-center justify-center cursor-pointer transition-all duration-200 select-none relative group/btn">
+              
+              <!-- Badge label above -->
+              <span id="demo-variant-tag" class="absolute -top-3 left-4 px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-purple-950/80 text-purple-300 border border-purple-500/40">
+                ❖ Property 1=Default
+              </span>
+
+              <!-- Inner Visual Graphic -->
+              <div id="demo-inner-dot" class="w-16 h-16 rounded-full bg-[#10b981] shadow-lg shadow-emerald-500/30 transition-all duration-200 flex items-center justify-center text-white text-xl font-bold">
+                ✓
+              </div>
+
+              <span id="demo-state-label" class="mt-4 text-xs font-bold text-zinc-200 tracking-wide font-sans">
+                Default State
+              </span>
+              <span id="demo-sub-label" class="text-[10px] text-zinc-400 font-mono mt-0.5">
+                Hover or Click me
+              </span>
+            </div>
+
+            <!-- Wire Indicator Pill -->
+            <div class="mt-6 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-900/30 border border-purple-500/30 text-purple-300 text-[11px] font-mono">
+              <span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
+              <span>Trigger: <strong class="text-white">While hovering</strong> ➔ Action: <strong class="text-purple-200">Change to Variant 2</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Technical Highlights & Dev Mode -->
+        <div class="lg:col-span-5 flex flex-col gap-4">
+          <div class="glass-card rounded-2xl p-5 border border-white/10">
+            <div class="flex items-center gap-3 mb-2">
+              <div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm">❖</div>
+              <h3 class="text-sm font-bold text-white">Component Sets & Master Instances</h3>
+            </div>
+            <p class="text-xs text-zinc-400 leading-relaxed">
+              Instances in nested frames automatically inherit variant connections from their parent component set with zero document store mutation or DOM flicker.
+            </p>
+          </div>
+
+          <div class="glass-card rounded-2xl p-5 border border-white/10">
+            <div class="flex items-center gap-3 mb-2">
+              <div class="w-8 h-8 rounded-lg bg-sky-500/20 text-sky-400 flex items-center justify-center font-bold text-sm">⚡</div>
+              <h3 class="text-sm font-bold text-white">Smart Cubic Bézier Connection Noodles</h3>
+            </div>
+            <p class="text-xs text-zinc-400 leading-relaxed">
+              Drag interactive prototype wires between artboard frames or component variants with automatic endpoint alignment and midpoint trigger badges.
+            </p>
+          </div>
+
+          <div class="glass-card rounded-2xl p-5 border border-white/10">
+            <div class="flex items-center gap-3 mb-2">
+              <div class="w-8 h-8 rounded-lg bg-violet-500/20 text-violet-400 flex items-center justify-center font-bold text-sm">💻</div>
+              <h3 class="text-sm font-bold text-white">Dev Mode / Multi-Language Code Generation</h3>
+            </div>
+            <p class="text-xs text-zinc-400 leading-relaxed">
+              Inspect any canvas element or interactive component with real-time code export in CSS, Tailwind, React, SwiftUI, and Jetpack Compose.
+            </p>
+          </div>
+        </div>
+
+      </div>
     </div>
   </section>
 
@@ -623,13 +747,13 @@
               First-Class Model Context Protocol (MCP) Support
             </h2>
             <p class="text-sm text-zinc-300 mt-4 leading-relaxed">
-              CanvasForge Studio is built from the ground up to integrate with the Model Context Protocol. Rather than isolating designs in a proprietary cloud silo, your canvas elements, components, and design tokens are discoverable by AI assistants.
+              VC-Canvas Studio is built from the ground up to integrate with the Model Context Protocol. Rather than isolating designs in a proprietary cloud silo, your canvas elements, components, and design tokens are discoverable by AI assistants.
             </p>
 
             <div class="mt-6 space-y-3 text-xs text-zinc-300 font-mono">
               <div class="flex items-center gap-3">
                 <span class="text-emerald-400 font-bold">✔</span>
-                <span>CanvasForge Design Engine server for programmatic vector generation</span>
+                <span>VC-Canvas Design Engine server for programmatic vector generation</span>
               </div>
               <div class="flex items-center gap-3">
                 <span class="text-sky-400 font-bold">✔</span>
@@ -660,7 +784,7 @@
             </div>
             <pre class="overflow-x-auto text-[11px] leading-relaxed text-zinc-300">
 {
-  <span class="text-sky-400">"name"</span>: <span class="text-violet-300">"CanvasForge Design Engine"</span>,
+  <span class="text-sky-400">"name"</span>: <span class="text-violet-300">"VC-Canvas Design Engine"</span>,
   <span class="text-sky-400">"version"</span>: <span class="text-violet-300">"1.0.0"</span>,
   <span class="text-sky-400">"protocol"</span>: <span class="text-violet-300">"MCP v1.0"</span>,
   <span class="text-sky-400">"tools"</span>: [
@@ -797,13 +921,13 @@
           <!-- Creator Details -->
           <div class="text-center sm:text-left flex-1">
             <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-violet-500/20 text-violet-300 text-xs font-semibold mb-2 border border-violet-500/30">
-              Creator & Lead UX Architect
+              Creative UX Director · AI-Native UX Architect · Design Director
             </div>
 
             <h3 class="text-2xl sm:text-3xl font-extrabold text-white">Venkatesh Ammireddy</h3>
             
             <p class="text-sm text-zinc-300 mt-2 leading-relaxed">
-              Designed and engineered CanvasForge Studio with a mission to liberate digital designers and frontend developers from bloated cloud dependencies and subscription fees. Blending offline-first speed, infinite vector precision, and forward-looking Model Context Protocol (MCP) AI integrations.
+              Designed and engineered VC-Canvas Studio with a mission to liberate digital designers and frontend developers from bloated cloud dependencies and subscription fees. Blending offline-first speed, infinite vector precision, and forward-looking Model Context Protocol (MCP) AI integrations.
             </p>
 
             <div class="mt-6 flex flex-wrap items-center justify-center sm:justify-start gap-3">
@@ -864,7 +988,7 @@
     <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
       <div class="flex items-center gap-3">
         <img src="images/icon.png" class="w-6 h-6 rounded-md">
-        <span class="font-bold text-zinc-300">CanvasForge Studio</span>
+        <span class="font-bold text-zinc-300">VC-Canvas Studio</span>
         <span>•</span>
         <span>Created by <a href="https://venkateshcreations.github.io/portfolio/" target="_blank" class="text-violet-400 hover:underline">Venkatesh Ammireddy</a></span>
       </div>
@@ -899,7 +1023,7 @@
       <h3 id="modal-feature-title" class="text-2xl font-extrabold text-white">Coming Soon!</h3>
       
       <p class="text-xs text-zinc-300 mt-3 leading-relaxed">
-        CanvasForge Studio v1.0.0 is currently undergoing final polishing and packaging. The official Windows installer and public GitHub repository are launching very soon.
+        VC-Canvas Studio v1.0.0 is currently undergoing final polishing and packaging. The official Windows installer and public GitHub repository are launching very soon.
       </p>
 
       <div class="mt-6 p-4 rounded-xl bg-dark-950/90 border border-white/10 text-left text-xs font-mono text-zinc-400">
@@ -1017,7 +1141,7 @@
       const img = document.getElementById('lightbox-img');
       const captionEl = document.getElementById('lightbox-caption');
       if (img) img.src = src;
-      if (captionEl) captionEl.textContent = caption || 'CanvasForge Studio';
+      if (captionEl) captionEl.textContent = caption || 'VC-Canvas Studio';
       modal.classList.remove('hidden');
       modal.classList.add('flex');
     }
@@ -1052,6 +1176,63 @@
           card.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)';
         });
       });
+    }
+
+    // Interactive Component Live Demo Controls
+    let isDemoActive = false;
+    function demoHoverEnter() {
+      if (isDemoActive) return;
+      const card = document.getElementById('interactive-demo-card');
+      const tag = document.getElementById('demo-variant-tag');
+      const dot = document.getElementById('demo-inner-dot');
+      const label = document.getElementById('demo-state-label');
+      const sub = document.getElementById('demo-sub-label');
+      if (card && dot && tag && label && sub) {
+        card.style.backgroundColor = '#0284c7';
+        card.style.borderColor = '#38bdf8';
+        card.style.transform = 'scale(1.04)';
+        tag.textContent = '❖ Property 1=Variant 2';
+        tag.className = 'absolute -top-3 left-4 px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-sky-950/90 text-sky-200 border border-sky-400/50 shadow-md';
+        dot.style.backgroundColor = '#ffffff';
+        dot.style.color = '#0284c7';
+        dot.textContent = '★';
+        label.textContent = 'Variant 2 (Hover State)';
+        sub.textContent = 'Active swap triggered';
+      }
+    }
+
+    function demoHoverLeave() {
+      if (isDemoActive) return;
+      const card = document.getElementById('interactive-demo-card');
+      const tag = document.getElementById('demo-variant-tag');
+      const dot = document.getElementById('demo-inner-dot');
+      const label = document.getElementById('demo-state-label');
+      const sub = document.getElementById('demo-sub-label');
+      if (card && dot && tag && label && sub) {
+        card.style.backgroundColor = '#181a20';
+        card.style.borderColor = 'rgba(255, 255, 255, 0.1)';
+        card.style.transform = 'scale(1)';
+        tag.textContent = '❖ Property 1=Default';
+        tag.className = 'absolute -top-3 left-4 px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-purple-950/80 text-purple-300 border border-purple-500/40';
+        dot.style.backgroundColor = '#10b981';
+        dot.style.color = '#ffffff';
+        dot.textContent = '✓';
+        label.textContent = 'Default State';
+        sub.textContent = 'Hover or Click me';
+      }
+    }
+
+    function demoToggleActive() {
+      isDemoActive = !isDemoActive;
+      if (isDemoActive) {
+        demoHoverEnter();
+        const label = document.getElementById('demo-state-label');
+        const sub = document.getElementById('demo-sub-label');
+        if (label) label.textContent = 'Variant 2 (Locked Active)';
+        if (sub) sub.textContent = 'Click again to reset';
+      } else {
+        demoHoverLeave();
+      }
     }
 
     // Escape key listener for modals
